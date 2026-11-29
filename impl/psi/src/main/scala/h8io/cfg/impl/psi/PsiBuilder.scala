@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import java.time.Duration
+import scala.concurrent.duration.FiniteDuration
 import scala.collection.mutable
 
 /** Builds a [[PsiLoader]]: every method gives a new builder. */
@@ -50,7 +50,7 @@ final class PsiBuilder private (settings: Settings) {
     * counted, a source read twice twice, each at least 0; and `time` from the start of the load, not negative, which a
     * wait already begun may outrun by the read timeout at most. A source given as text is not counted.
     */
-  def withReadLimit(bytes: Int, time: Duration): PsiBuilder =
+  def withReadLimit(bytes: Int, time: FiniteDuration): PsiBuilder =
     new PsiBuilder(settings.copy(readBytes = bytes, readTime = time))
 
   /** The loader, or every error of its configuration: the directives' first, then the markers', the formatters', and
@@ -86,7 +86,7 @@ final class PsiBuilder private (settings: Settings) {
     }
     if (depthLimit < 1) report(InvalidDepthLimit(depthLimit))
     if (nodeLimit < 0 || characterLimit < 0) report(InvalidSizeLimit(nodeLimit, characterLimit))
-    if (readBytes < 0 || readTime.isNegative) report(InvalidReadLimit(readBytes, readTime))
+    if (readBytes < 0 || readTime.length < 0) report(InvalidReadLimit(readBytes, readTime))
     errors.result().toList match {
       case Nil => Right(new PsiLoader(settings))
       case first :: rest => Left(PsiBuildErrors(::(first, rest)))
@@ -141,7 +141,7 @@ final case class InvalidDepthLimit(limit: Int) extends PsiBuildError
 final case class InvalidSizeLimit(nodes: Int, characters: Int) extends PsiBuildError
 
 /** A read limit below 0 bytes, or of a negative time. */
-final case class InvalidReadLimit(bytes: Int, time: Duration) extends PsiBuildError
+final case class InvalidReadLimit(bytes: Int, time: FiniteDuration) extends PsiBuildError
 
 /** Every error of a [[PsiBuilder]]'s configuration, in the order the handlers were registered. */
 final case class PsiBuildErrors(errors: ::[PsiBuildError])

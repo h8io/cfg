@@ -1,17 +1,14 @@
 package h8io.cfg.impl.psi
 
 import java.io.IOException
-import java.time.Duration
+import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
 /** What reading the sources of one load may take, in all: `bytes`, every read counted, a source read twice twice, and
   * `time`, from the start of the load. The first read to go past either is the load's error; every read after it is
   * dropped, its source taken as empty, and not reported.
   */
-private[psi] final class ReadBudget(bytes: Int, time: Duration) {
+private[psi] final class ReadBudget(bytes: Int, time: FiniteDuration) {
   private val started = System.nanoTime
-
-  /** `time` in nanoseconds, a duration too long for them taken as forever. */
-  private val nanos = if (time.compareTo(Duration.ofNanos(Long.MaxValue)) > 0) Long.MaxValue else time.toNanos
 
   private var read = 0L
 
@@ -26,7 +23,7 @@ private[psi] final class ReadBudget(bytes: Int, time: Duration) {
     * no timeout at all; past the time, the read fails.
     */
   def timeout(source: String, timeout: Int): Int = {
-    val left = nanos - (System.nanoTime - started)
+    val left = time.toNanos - (System.nanoTime - started)
     if (left <= 0) exceed(ReadTimeExceeded(source, time))
     // a millisecond more than what is left, so that the wait ends after the time, and is never 0
     else math.min(timeout.toLong, left / 1000000 + 1).toInt
@@ -50,7 +47,7 @@ private[psi] object ReadBudget {
   def DefaultBytes: Int = 10000000
 
   /** How long reading the sources of a load may take unless the builder says otherwise. */
-  val DefaultTime: Duration = Duration.ofSeconds(60)
+  val DefaultTime: FiniteDuration = 60.seconds
 
   /** A read stopped by the budget, which holds its error. */
   final class Exceeded(val error: PsiError) extends IOException(error.message)

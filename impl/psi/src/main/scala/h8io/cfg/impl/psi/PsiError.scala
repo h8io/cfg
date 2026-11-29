@@ -1,7 +1,7 @@
 package h8io.cfg.impl.psi
 
 import java.io.IOException
-import java.time.Duration
+import scala.concurrent.duration.FiniteDuration
 
 /** An error found while loading a Psi configuration. Every error points at the place it is about, says what is wrong
   * there and, where it can, what to do about it. The texts are for people and may change in any release; a program
@@ -47,7 +47,7 @@ final case class ReadLimitExceeded(source: String, limit: Int) extends PsiError 
 /** Reading the sources of a load taking longer than `limit`: at the source being read then, after which every read of
   * the load is dropped and not reported.
   */
-final case class ReadTimeExceeded(source: String, limit: Duration) extends PsiError {
+final case class ReadTimeExceeded(source: String, limit: FiniteDuration) extends PsiError {
   def location: SourceLocation = SourceLocation(source, 1, 1)
 
   def message: String = "reading the sources of this load takes longer than " + Message.duration(limit)
@@ -241,7 +241,7 @@ final case class InvalidEscape(location: SourceLocation, escape: String) extends
   override def hint: Option[String] = Some("write a backslash as '\\\\'")
 }
 
-/** A key written bare that does not match `Id.SafeKeyPattern` and has to be quoted in backticks. */
+/** A key written bare that fails `Id.isSafeKey` and has to be quoted in backticks. */
 final case class InvalidKey(location: SourceLocation, key: String) extends PsiError {
   def message: String = Message.quote(key) + " cannot be a bare key"
 

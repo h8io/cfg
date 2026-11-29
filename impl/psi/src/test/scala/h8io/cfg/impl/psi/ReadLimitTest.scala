@@ -7,11 +7,11 @@ import org.scalatest.matchers.should.Matchers
 import java.net.{InetAddress, ServerSocket, URI, URL}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
-import java.time.Duration
 import java.util.zip.{ZipEntry, ZipOutputStream}
+import scala.concurrent.duration.{Duration, DurationInt, FiniteDuration}
 
 class ReadLimitTest extends AnyFlatSpec with Matchers {
-  private def loader(bytes: Int, time: Duration = Duration.ofSeconds(60)): PsiLoader =
+  private def loader(bytes: Int, time: FiniteDuration = 60.seconds): PsiLoader =
     Psi.builder
       .withSystemProperties(Map.empty)
       .withReadLimit(bytes, time)
@@ -27,14 +27,14 @@ class ReadLimitTest extends AnyFlatSpec with Matchers {
     result.fold(_.errors, root => fail(root.toString))
 
   "The read limit" should "be at least 0 bytes and a time not negative" in {
-    Psi.builder.withReadLimit(0, Duration.ZERO).build.isRight shouldBe true
-    for ((bytes, time) <- List((-1, Duration.ZERO), (0, Duration.ofMillis(-1)), (-1, Duration.ofMillis(-1))))
+    Psi.builder.withReadLimit(0, Duration.Zero).build.isRight shouldBe true
+    for ((bytes, time) <- List((-1, Duration.Zero), (0, (-1).millis), (-1, (-1).millis)))
       Psi.builder.withReadLimit(bytes, time).build shouldBe
         Left(PsiBuildErrors(::(InvalidReadLimit(bytes, time), Nil)))
   }
 
   it should "not count a source given as text" in {
-    loader(0, Duration.ZERO).parse("s", "a: 1").map(_.size) shouldBe Right(1)
+    loader(0, Duration.Zero).parse("s", "a: 1").map(_.size) shouldBe Right(1)
   }
 
   "Reading" should "take as many bytes as the limit, and no more, the source that goes past reported alone" in {
@@ -79,20 +79,20 @@ class ReadLimitTest extends AnyFlatSpec with Matchers {
         dir,
         "f" + i.toString + ".psi",
         (0 until 10).map(k => "k" + k.toString + ": #include(file: \"f" + (i - 1).toString + "\")").mkString("\n"))
-    errors(loader(ReadBudget.DefaultBytes, Duration.ofHours(1))(url(dir.resolve("f6.psi")))).map(_.getClass) shouldBe
+    errors(loader(ReadBudget.DefaultBytes, 1.hour)(url(dir.resolve("f6.psi")))).map(_.getClass) shouldBe
       List(classOf[ReadLimitExceeded])
   }
 
   "A load" should "stop reading once its time is gone, the source being read reported alone" in {
     val dir = Files.createTempDirectory("psi")
     val a = write(dir, "a.psi", "a: 1")
-    errors(loader(100, Duration.ZERO)(url(a), url(a))) shouldBe List(ReadTimeExceeded(url(a).toString, Duration.ZERO))
+    errors(loader(100, Duration.Zero)(url(a), url(a))) shouldBe List(ReadTimeExceeded(url(a).toString, Duration.Zero))
     // a server that takes the connection and never answers, its wait cut to the time left
     val server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress)
     try {
       val base = "http://127.0.0.1:" + server.getLocalPort.toString + "/"
       for (target <- List(base + "a.psi", "jar:" + base + "c.jar!/a.psi")) {
-        val time = Duration.ofMillis(300)
+        val time = 300.millis
         val started = System.nanoTime
         errors(loader(100, time)(URI.create(target).toURL)) shouldBe List(ReadTimeExceeded(target, time))
         (System.nanoTime - started) should be < 10000000000L
@@ -118,7 +118,7 @@ class ReadLimitTest extends AnyFlatSpec with Matchers {
     serving.start()
     try {
       val target = "http://127.0.0.1:" + server.getLocalPort.toString + "/a.psi"
-      val time = Duration.ofMillis(300)
+      val time = 300.millis
       errors(loader(100, time)(URI.create(target).toURL)) shouldBe List(ReadTimeExceeded(target, time))
     } finally {
       serving.join()
@@ -126,8 +126,8 @@ class ReadLimitTest extends AnyFlatSpec with Matchers {
     }
   }
 
-  it should "take a time too long for nanoseconds as forever" in {
+  it should "take the longest time a FiniteDuration holds" in {
     val a = write(Files.createTempDirectory("psi"), "a.psi", "a: 1")
-    loader(100, Duration.ofSeconds(Long.MaxValue))(url(a)).map(_.size) shouldBe Right(1)
+    loader(100, Duration.fromNanos(Long.MaxValue))(url(a)).map(_.size) shouldBe Right(1)
   }
 }

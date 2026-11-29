@@ -266,7 +266,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
     key("/** doc") shouldBe Lexed(Nil, List(UnterminatedComment(loc(1, 1))))
   }
 
-  "A bare key" should "match Id.SafeKeyPattern" in {
+  "A bare key" should "match Id.isSafeKey" in {
     key("a_b-1 ключ _x") shouldBe Lexed(List(bare("a_b-1"), bare("ключ"), bare("_x")), Nil)
   }
 
@@ -881,6 +881,6 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   "Id.path" should "lex in key mode to a single key with the same name, whatever the name" in
     forAll { (name: String) =>
       key(Id.Key(name, Id.Root).path) shouldBe
-        Lexed(List(Name(name, quoted = !Id.SafeKeyPattern.matcher(name).matches())), Nil)
+        Lexed(List(Name(name, quoted = !Id.isSafeKey(name))), Nil)
     }
 }

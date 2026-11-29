@@ -302,7 +302,7 @@ private[psi] final class Lexer(
       case _ =>
         while (has(offset) && !endsKey(offset)) offset += 1
         val key = text.substring(start, offset)
-        if (!Id.SafeKeyPattern.matcher(key).matches()) report(InvalidKey(_, key), start)
+        if (!Id.isSafeKey(key)) report(InvalidKey(_, key), start)
         Name(key, quoted = false)
     }
 
@@ -329,7 +329,7 @@ private[psi] final class Lexer(
         val word = text.substring(start, offset)
         if (IntegerPattern.matcher(word).matches()) Integer(word)
         else {
-          if (!Id.SafeKeyPattern.matcher(word).matches()) report(InvalidLiteral(_, word), start)
+          if (!Id.isSafeKey(word)) report(InvalidLiteral(_, word), start)
           Name(word, quoted = false)
         }
     }

@@ -2,8 +2,6 @@ package h8io.cfg.impl.psi
 
 import h8io.cfg.{Id, Node}
 
-import java.net.URL
-
 /** Ψ (Psi) backend for the `cfg` protocol. The format is described in the user's guide, https://cfg.h8.io/psi/.
   *
   * Load one or more Psi sources and receive a `Node.IMap[Id.Root]`, or every error found on the way.
@@ -38,19 +36,10 @@ import java.net.URL
   * A triple-quoted block's built-in markers shape its lines; a loader's own markers, registered through the
   * [[builder]], are functions of the block's finished value, run left to right after its substitutions are resolved.
   */
-object Psi {
+object Psi extends PsiPlatform {
 
   /** A builder of a loader with directives, markers, formatters or limits of its own. */
   def builder: PsiBuilder = PsiBuilder.empty
-
-  /** Loads and merges the sources at `urls`, in order, each named in locations by its URL as given. */
-  def apply(urls: URL*): Either[PsiErrors, Node.IMap[Id.Root]] = loader.apply(urls*)
-
-  /** Loads every `reference` on the class path, then the first `application` found ([[PsiLoader.standard]]). */
-  def standard(): Either[PsiErrors, Node.IMap[Id.Root]] = loader.standard()
-
-  /** Loads every `reference` on the class path, then the sources at `urls` ([[PsiLoader.withReferences]]). */
-  def withReferences(urls: URL*): Either[PsiErrors, Node.IMap[Id.Root]] = loader.withReferences(urls*)
 
   /** Loads a source held as `text`, named `name` in locations. */
   def parse(name: String, text: String): Either[PsiErrors, Node.IMap[Id.Root]] = loader.parse(name, text)
@@ -60,12 +49,13 @@ object Psi {
     */
   def check(name: String, text: String): List[PsiError] = loader.check(name, text)
 
-  private val loader: PsiLoader = new PsiLoader(Settings())
+  private[psi] val loader: PsiLoader = new PsiLoader(Settings())
 
   /** Loads `sources` with no directive of its own, `#prop` reading `properties`. */
   private[psi] def load(
       sources: Seq[Either[PsiError, Source]],
-      properties: Map[String, String]): Either[PsiErrors, Node.IMap[Id.Root]] =
-    new PsiLoader(Settings(properties = Some(properties)))
-      .load(sources, new ReadBudget(ReadBudget.DefaultBytes, ReadBudget.DefaultTime))
+      properties: Map[String, String]): Either[PsiErrors, Node.IMap[Id.Root]] = {
+    val loader = new PsiLoader(Settings(properties = Some(properties)))
+    loader.load(sources, loader.budget())
+  }
 }
