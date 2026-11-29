@@ -22,7 +22,8 @@ Every loader depends on `cfg`, so one of them is all a project needs:
 libraryDependencies += "io.h8" %% "cfg-yaml" % "@VERSION@"
 ```
 
-Every artifact is built for Scala 2.13 and 3.
+Every artifact is built for Scala 2.13 and 3. `cfg` and `cfg-psi` are built for Scala.js as well, with `%%%`; in
+JavaScript Psi parses sources given as text, reading no URL ([Loading](psi/api.md#in-javascript)).
 
 ## Which loader
 

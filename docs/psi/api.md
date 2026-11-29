@@ -22,6 +22,15 @@ import h8io.cfg.impl.psi.*
 val loaded = Psi.parse("app.psi", "server { host: localhost, port: 8080 }")
 ```
 
+### In JavaScript
+
+`cfg-psi` is built for Scala.js too (`"io.h8" %%% "cfg-psi"`), where no URL is read: `Psi.parse`, `Psi.check` and
+`Psi.builder` are there, with directives, markers and formatters of a program's own; `Psi(urls*)`, `Psi.standard()`,
+`Psi.withReferences`, the URL methods of `DirectiveContext` and `Target` are not. Neither is `#include`: a call to it
+is an unknown directive, and the name stays reserved, so that a source means the same wherever it is loaded. `#prop`
+and `#env` read what `withSystemProperties` and `withEnvironment` give, JavaScript having almost no system properties
+and no environment of its own. A character an error points at is written by its code alone, `U+00A0`, with no name.
+
 ### From the class path
 
 A program that names no source loads its configuration as Typesafe Config's `ConfigFactory.load()` does, from the

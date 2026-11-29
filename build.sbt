@@ -101,35 +101,43 @@ Test / scalacOptions += "-Wconf:msg=possible missing interpolator:s"
 
 libraryDependencies ++= TestBundle % Test
 
-val cfg = (project in file("cfg"))
+// Scala.js reads no URL, and the loaders of YAML and HOCON stand on Java libraries: cfg and Psi alone are built for it.
+// Their code is the JVM's, measured there; the JavaScript builds run what of the tests needs no file or URL.
+val cfg = crossProject(JVMPlatform, JSPlatform)
+  .crossType(CrossType.Full)
+  .in(file("cfg"))
   .settings(name := ProjectName)
+  .jsSettings(coverageEnabled := false)
 
 val hocon = (project in file("impl/hocon"))
   .settings(name := "cfg-hocon", libraryDependencies += Config)
-  .dependsOn(cfg)
+  .dependsOn(cfg.jvm)
 
 val yaml = (project in file("impl/yaml"))
   .settings(name := "cfg-yaml", libraryDependencies += SnakeYaml)
-  .dependsOn(cfg)
+  .dependsOn(cfg.jvm)
 
 // Psi, the format of our own (design/format.md)
-val psi = (project in file("impl/psi"))
+val psi = crossProject(JVMPlatform, JSPlatform)
+  .crossType(CrossType.Full)
+  .in(file("impl/psi"))
   .settings(name := "cfg-psi")
+  .jsSettings(coverageEnabled := false)
   .dependsOn(cfg)
 
 // Psi's imports of YAML and HOCON (format.md §6), apart so that Psi and the loaders depend on nothing more
 val psiYaml = (project in file("impl/psi-yaml"))
   .settings(name := "cfg-psi-yaml")
-  .dependsOn(psi, yaml)
+  .dependsOn(psi.jvm, yaml)
 
 val psiHocon = (project in file("impl/psi-hocon"))
   .settings(name := "cfg-psi-hocon")
-  .dependsOn(psi, hocon)
+  .dependsOn(psi.jvm, hocon)
 
 val root = (project in file("."))
   .enablePlugins(ScoverageSummaryPlugin)
   .settings(name := "cfg-all", publish / skip := true)
-  .aggregate(cfg, hocon, psi, psiHocon, psiYaml, yaml)
+  .aggregate(cfg.jvm, cfg.js, hocon, psi.jvm, psi.js, psiHocon, psiYaml, yaml)
 
 val pages = (project in file("pages"))
   .settings(
@@ -147,7 +155,8 @@ val pages = (project in file("pages"))
     // sbt 2 moves every target under the root's target/out; npm and release.sh expect the site's inputs here
     cleanFiles += baseDirectory.value / "target",
     ScalaUnidoc / unidoc / target := baseDirectory.value / "target" / s"scala-${scalaBinaryVersion.value}" / "unidoc",
-    ScalaUnidoc / unidoc / unidocProjectFilter := inAnyProject -- inProjects(root, thisProjectRef.value),
+    ScalaUnidoc / unidoc / unidocProjectFilter :=
+      inAnyProject -- inProjects(root, thisProjectRef.value, cfg.js, psi.js),
     // sbt-unidoc concatenates the modules' separately resolved classpaths, so snakeyaml-engine 3.0.1 (pulled by
     // typesafe-config-yaml into hocon) shadows 3.2 (yaml). Use this project's own classpath, resolved as a whole.
     ScalaUnidoc / unidoc / fullClasspath := (Compile / fullClasspath).value,
@@ -156,5 +165,5 @@ val pages = (project in file("pages"))
     mdocVariables :=
       Map("VERSION" -> (if (isSnapshot.value) previousStableVersion.value else None).getOrElse(version.value))
   )
-  .dependsOn(cfg, hocon, psi, psiHocon, psiYaml, yaml)
+  .dependsOn(cfg.jvm, hocon, psi.jvm, psiHocon, psiYaml, yaml)
   .enablePlugins(ScalaUnidocPlugin, MdocPlugin)
