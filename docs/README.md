@@ -23,7 +23,8 @@ libraryDependencies += "io.h8" %% "cfg-yaml" % "@VERSION@"
 ```
 
 Every artifact is built for Scala 2.13 and 3. `cfg` and `cfg-psi` are built for Scala.js as well, with `%%%`; in
-JavaScript Psi parses sources given as text, reading no URL ([Loading](psi/api.md#in-javascript)).
+JavaScript Psi parses sources given as text, reading no URL ([Loading](psi/api.md#in-javascript)). For JavaScript
+itself, Psi is the npm package `@h8io/psi`.
 
 ## Which loader
 

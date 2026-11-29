@@ -87,6 +87,12 @@ how the module was built, step by step; every step is done.
   the JVM's. What reads URLs lives in the `…Platform` traits under `jvm/`, `js/` holding their empty counterparts; tests
   that read files, resources or URLs, or start threads, are under `jvm/`. Coverage is measured on the JVM only.
   The loaders of YAML and HOCON stand on Java libraries and are the JVM's alone.
+- **`impl/psi-npm`** (sbt project `psiNpm`, npm package `@h8io/psi`, package `h8io.cfg.impl.psi.npm`) — Psi for
+  JavaScript itself: a facade over `psi.js` (`@JSExportTopLevel`), linked from 2.13 into one ES module, its
+  declarations written by hand (`src/main/npm/index.d.ts`, which follows every change of the facade). Not on Maven
+  Central. `psiNpm/npmPackage` builds the package into `target/npm`; `src/test/node` tests it from there with
+  `node --test`, as `test.sh` and `release.sh` do; the `npm` job of `release.yaml` publishes it after a release.
+  What comes in from JavaScript is checked (`Checks`), a full link checking no cast.
 - **root** (artifact `cfg-all`) — aggregate; not published.
 - **pages** — documentation site (sources in `docs/`, one page a topic); not aggregated in root. Its own sources,
   `pages/src`, hold what the docs' mdoc blocks share (`Example.psi` shows a Psi source and what it loads as), and are

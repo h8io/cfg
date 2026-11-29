@@ -1,0 +1,164 @@
+// The package as a program uses it: built by `sbt psiNpm/npmPackage` into target/npm, run by `node --test`.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as psi from "../../../../../target/npm/psi.mjs";
+
+const { parse, parseNode, check, loader, tagged, PsiErrors, PsiBuildErrors, HandlerError } = psi;
+
+function errorsOf(body) {
+  try {
+    body();
+  } catch (e) {
+    return e;
+  }
+  assert.fail("nothing thrown");
+}
+
+test("exports what the declarations declare", () => {
+  assert.deepEqual(Object.keys(psi).sort(),
+    ["HandlerError", "PsiBuildErrors", "PsiErrors", "check", "loader", "parse", "parseNode", "tagged"]);
+});
+
+test("parse gives plain JavaScript, every scalar a string", () => {
+  assert.deepEqual(parse("app.psi", "server { host: localhost, port: 8080, tls: true }\nlist: [1, null]"),
+    { server: { host: "localhost", port: "8080", tls: "true" }, list: ["1", null] });
+});
+
+test("parse keeps a key __proto__ a field, as JSON.parse does", () => {
+  const loaded = parse("s", "__proto__: x");
+  assert.equal(Object.getPrototypeOf(loaded), Object.prototype);
+  assert.deepEqual(Object.keys(loaded), ["__proto__"]);
+  assert.equal(Object.getOwnPropertyDescriptor(loaded, "__proto__").value, "x");
+});
+
+test("parseNode keeps tags, locations, paths and the order of keys", () => {
+  const root = parseNode("s", "b: 1\n`1`: one\nx: @t [a, null]");
+  assert.equal(root.kind, "map");
+  assert.equal(root.size, 3);
+  assert.deepEqual(root.keys(), ["b", "1", "x"]);
+  assert.deepEqual(Object.keys(root.toJS()), ["1", "b", "x"]);
+  const x = root.get("x");
+  assert.equal(x.kind, "seq");
+  assert.equal(x.tag, "t");
+  assert.equal(x.length, 2);
+  assert.equal(x.get(0).kind, "scalar");
+  assert.equal(x.get(0).value, "a");
+  assert.equal(x.get(0).path, "x[0]");
+  assert.equal(x.get(1).kind, "null");
+  assert.equal(x.get(2), undefined);
+  assert.equal(root.get("nope"), undefined);
+  assert.deepEqual({ ...x.get(0).location }, { source: "s", line: 3, column: 8, description: "s:3:8" });
+  assert.deepEqual(root.entries().map(([key, node]) => [key, node.kind]), [["b", "scalar"], ["1", "scalar"], ["x", "seq"]]);
+  assert.deepEqual(x.items().map(node => node.kind), ["scalar", "null"]);
+  assert.equal(String(root), "b: 1\n`1`: one\nx: @t\n  - a\n  - null\n");
+});
+
+test("a substituted node is located where it stands, and described with where it came from", () => {
+  const location = parseNode("s", "a: 1\nb: ${a}").get("b").location;
+  assert.equal(location.line, 2);
+  assert.equal(location.column, 4);
+  assert.match(location.description, /s:2:4.*\$\{a\}.*s:1:4/);
+});
+
+test("a load throws PsiErrors, every error with its place, and the report as the message", () => {
+  const e = errorsOf(() => parse("b", "a: ${nope}\nc: ${gone}"));
+  assert.ok(e instanceof PsiErrors);
+  assert.ok(e instanceof Error);
+  assert.equal(e.name, "PsiErrors");
+  assert.equal(e.errors.length, 2);
+  assert.deepEqual({ ...e.errors[0], message: undefined, hint: undefined },
+    { source: "b", line: 1, column: 4, message: undefined, hint: undefined });
+  assert.match(e.message, /^2 errors in 1 source\nb\n  1:4: /);
+});
+
+test("check gives the errors of the syntax alone", () => {
+  assert.deepEqual(check("c", "a: 1"), []);
+  const errors = check("c", "a: ${nope}\nb: [");
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].line, 2);
+});
+
+test("#include is unknown, and its name reserved", () => {
+  const e = errorsOf(() => parse("s", "#include(file: x)*"));
+  assert.match(e.errors[0].message, /include/);
+  const built = errorsOf(() => loader({ directives: { include: { apply: () => undefined } } }));
+  assert.ok(built instanceof PsiBuildErrors);
+  assert.equal(built.errors.length, 1);
+});
+
+test("#prop and #env read what the loader is given, nothing by default", () => {
+  assert.ok(errorsOf(() => parse("s", "a: #env(HOME)")) instanceof PsiErrors);
+  const load = loader({ properties: { "app.port": "80" }, environment: { HOME: "/h" } });
+  assert.deepEqual(load.parse("s", "a: #env(HOME)\nb: #prop(\"app.port\")"), { a: "/h", b: "80" });
+});
+
+test("a directive gives values, nodes, tagged values, parsed sources and nothing", () => {
+  const load = loader({
+    directives: {
+      value: { parameters: ["k", { name: "o", required: false }],
+        apply: (args, context) => ({ k: args.k, o: args.o, n: 3, f: false, skip: undefined, at: context.source }) },
+      node: { apply: () => parseNode("n", "z: @y 1").get("z") },
+      tag: { apply: () => tagged("q", [1, tagged("r", "s")]) },
+      parsed: { apply: (args, context) => context.parse("inner", "p: 1\nq: ${a.k}") },
+      none: { apply: () => undefined },
+    },
+  });
+  const root = load.parseNode("d", "a: #value(k: 1)\nb: #node()\nc: #tag()\nd: #parsed()\ne: #none()");
+  assert.deepEqual(root.toJS(), { a: { k: "1", n: "3", f: "false", at: "d" }, b: "1", c: ["1", "s"], d: { p: "1", q: "1" } });
+  assert.equal(root.get("d").get("q").location.source, "inner");
+  assert.equal(root.get("b").tag, "y");
+  assert.equal(root.get("c").tag, "q");
+  assert.equal(root.get("c").get(1).tag, "r");
+  assert.equal(root.get("a").get("k").location.line, 1);
+});
+
+test("a handler fails by throwing HandlerError; anything else goes on", () => {
+  const load = loader({
+    directives: {
+      fails: { apply: () => { throw new HandlerError("no", "try"); } },
+      breaks: { apply: () => { throw new RangeError("bug"); } },
+    },
+  });
+  const e = errorsOf(() => load.parse("e", "x: #fails()"));
+  assert.ok(e instanceof PsiErrors);
+  assert.equal(e.errors[0].message, "'#fails': no");
+  assert.equal(e.errors[0].hint, "try");
+  assert.ok(errorsOf(() => load.parse("e", "x: #breaks()")) instanceof RangeError);
+  assert.equal(new HandlerError("m").hint, undefined);
+});
+
+test("a value too deep or with a cycle fails its directive", () => {
+  const cycle = {};
+  cycle.self = cycle;
+  const load = loader({ depthLimit: 8, directives: { cycle: { apply: () => cycle } } });
+  const e = errorsOf(() => load.parse("f", "x: #cycle()"));
+  assert.match(e.errors[0].message, /deeper than the depth limit, 8/);
+});
+
+test("markers and formatters run over values and nodes", () => {
+  const load = loader({
+    markers: { up: { apply: (args, value) => value.toUpperCase() } },
+    formatters: {
+      count: { parameters: [{ name: "plus", required: false }],
+        apply: args => node => String(node.length + Number(args.plus ?? 0)) },
+    },
+  });
+  assert.deepEqual(load.parse("m", 'a: """up\n  hi\n  """\nz: [1, 2]\nc: "${z; count(plus: 1)}"'),
+    { a: "HI", z: ["1", "2"], c: "3" });
+});
+
+test("a value of the wrong type is a TypeError", () => {
+  assert.ok(errorsOf(() => parse(1, "x")) instanceof TypeError);
+  assert.ok(errorsOf(() => loader({ depthLimit: 1.5 })) instanceof TypeError);
+  assert.ok(errorsOf(() => loader({ directives: { d: {} } })) instanceof TypeError);
+  const load = loader({ directives: { d: { apply: () => () => 1 } }, markers: { m: { apply: () => 1 } } });
+  assert.ok(errorsOf(() => load.parse("t", "x: #d()")) instanceof TypeError);
+  assert.ok(errorsOf(() => load.parse("t", 'x: """m\n  a\n  """')) instanceof TypeError);
+});
+
+test("loader reports every error of its options at once", () => {
+  const e = errorsOf(() => loader({ depthLimit: 0, nodeLimit: -1, markers: { "a b": { apply: v => v } } }));
+  assert.ok(e instanceof PsiBuildErrors);
+  assert.equal(e.errors.length, 3);
+  assert.match(e.message, /^3 errors in the loader's configuration\n/);
+});

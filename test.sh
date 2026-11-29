@@ -7,5 +7,7 @@ set -euxo pipefail
 sbt --server scalafmtSbtCheck scalafmtCheckAll \
     cleanFull pages/clean +coverage +testFull \
     +coverageSummary +coverageAggregate +coverageSummaryCheck \
-    +doc +packagedArtifacts +pages/unidoc pages/mdoc
+    +doc +packagedArtifacts +pages/unidoc pages/mdoc psiNpm/npmPackage
+# the npm package @h8io/psi as a program uses it, from target/npm
+node --test impl/psi-npm/src/test/node/psi.test.mjs
 (cd pages && npm ci && npm run build)

@@ -1,0 +1,168 @@
+/** A loaded tree as plain JavaScript: every scalar a string, since Psi types nothing, and tags dropped. A key that reads
+ * as an array index, such as `"1"`, comes first in an object, as JavaScript orders them; `parseNode` keeps the order. */
+export type Value = string | null | Value[] | { [key: string]: Value };
+
+/** What a directive may give as a value: numbers and booleans are written as JavaScript writes them, a field
+ * `undefined` is left out, a node is itself, and a tagged value takes its tag. */
+export type Input = string | number | boolean | null | Input[] | { [key: string]: Input | undefined } | Node | Tagged;
+
+export interface Location {
+  /** Where the value stands in a source; undefined for one set at launch, or given in JavaScript. */
+  readonly source: string | undefined;
+  readonly line: number | undefined;
+  readonly column: number | undefined;
+  /** Where it was written and, for a substituted value, where it was taken from. */
+  readonly description: string;
+}
+
+interface NodeBase {
+  /** The tag written, by name only: `@x` gives `x`. */
+  readonly tag: string | undefined;
+  readonly location: Location;
+  /** The path from the root, as Psi writes it: `server.hosts[0]`. */
+  readonly path: string;
+  /** This node as plain JavaScript. */
+  toJS(): Value;
+  /** This node written as Psi. */
+  toString(): string;
+}
+
+export interface ScalarNode extends NodeBase {
+  readonly kind: "scalar";
+  readonly value: string;
+}
+
+export interface NullNode extends NodeBase {
+  readonly kind: "null";
+}
+
+export interface MapNode extends NodeBase {
+  readonly kind: "map";
+  readonly size: number;
+  /** In the order they first appeared. */
+  keys(): string[];
+  get(key: string): Node | undefined;
+  entries(): [string, Node][];
+}
+
+export interface SeqNode extends NodeBase {
+  readonly kind: "seq";
+  readonly length: number;
+  get(index: number): Node | undefined;
+  items(): Node[];
+}
+
+export type Node = ScalarNode | NullNode | MapNode | SeqNode;
+
+export interface PsiError {
+  readonly source: string;
+  readonly line: number;
+  readonly column: number;
+  readonly message: string;
+  readonly hint: string | undefined;
+}
+
+/** Thrown by a load: every error it found; `message` is the whole report, grouped by source. */
+export class PsiErrors extends Error {
+  private constructor();
+  readonly errors: PsiError[];
+}
+
+/** Thrown by `loader` for options that are wrong: every error of them at once. A value of the wrong type is a
+ * `TypeError` instead. */
+export class PsiBuildErrors extends Error {
+  private constructor();
+  readonly errors: string[];
+}
+
+/** Thrown by a handler to fail: reported at the call, with `hint` under it. Anything else a handler throws is not
+ * caught, and goes on out of the load. */
+export class HandlerError extends Error {
+  constructor(message: string, hint?: string);
+  readonly hint: string | undefined;
+}
+
+/** A parameter: a bare name is required, and so is `{ name }` unless `required` is `false`. */
+export type Parameter = string | { name: string; required?: boolean };
+
+/** A value with a tag, as `@tag value` writes it. */
+export interface Tagged {
+  readonly tag: string;
+  readonly value: Input;
+}
+
+/** A source `DirectiveContext.parse` parsed, opaque: given back by a directive, alone. */
+export interface Parsed {
+  readonly __parsed: unique symbol;
+}
+
+/** A value with a tag, as `@tag value` writes it; a tag written inside it gives way. */
+export function tagged(tag: string, value: Input): Tagged;
+
+/** What a directive gives: a value, a parsed source, or `undefined`, nothing at all, which leaves out the field. */
+export type Fragment = Input | Parsed | undefined;
+
+export interface DirectiveContext {
+  /** Where the call stands: its `#`. */
+  readonly location: Location;
+  /** The name of the source the call stands in. */
+  readonly source: string;
+  /** Parses a source held as text, named `name` in locations, its directives expanded; its errors are reported where
+   * it is used. */
+  parse(name: string, text: string): Parsed;
+}
+
+/** `#name(…)`, expanded while the source is read. */
+export interface Directive {
+  readonly parameters?: Parameter[];
+  /** The arguments given, by parameter name. */
+  apply(args: Record<string, string>, context: DirectiveContext): Fragment;
+}
+
+/** A marker of a triple-quoted block, run over its value once its substitutions are resolved. */
+export interface Marker {
+  readonly parameters?: Parameter[];
+  apply(args: Record<string, string>, value: string): string;
+}
+
+/** `${path; name(…)}`: called with its arguments when the source is read, the function it gives with the node found
+ * when the substitution is resolved. */
+export interface Formatter {
+  readonly parameters?: Parameter[];
+  apply(args: Record<string, string>): (node: Node) => string;
+}
+
+export interface Options {
+  directives?: Record<string, Directive>;
+  markers?: Record<string, Marker>;
+  formatters?: Record<string, Formatter>;
+  /** Directives turned off for good, a built-in one among them. */
+  disabledDirectives?: string[];
+  /** What `#prop` reads; nothing by default. */
+  properties?: Record<string, string>;
+  /** What `#env` reads; nothing by default. */
+  environment?: Record<string, string>;
+  /** How deep the tree loaded may go; 128 by default. */
+  depthLimit?: number;
+  /** How many nodes substitutions and directives may add; 1 000 000 by default. */
+  nodeLimit?: number;
+  /** How many characters concatenations may build; 10 000 000 by default. */
+  characterLimit?: number;
+}
+
+export interface Loader {
+  /** Loads a source held as text, named `name` in locations; throws PsiErrors. */
+  parse(name: string, text: string): { [key: string]: Value };
+  /** The same as nodes: tags, locations and the order of keys kept. */
+  parseNode(name: string, text: string): MapNode;
+  /** The errors of the syntax alone, in the order of their lines and columns, nothing run: for an editor. */
+  check(name: string, text: string): PsiError[];
+}
+
+/** A loader with handlers and limits of its own; throws PsiBuildErrors. */
+export function loader(options?: Options): Loader;
+
+/** Loads a source held as text with the loader with nothing added; throws PsiErrors. */
+export function parse(name: string, text: string): { [key: string]: Value };
+export function parseNode(name: string, text: string): MapNode;
+export function check(name: string, text: string): PsiError[];
