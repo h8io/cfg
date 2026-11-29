@@ -12,11 +12,13 @@ sbt compile
 # Run all tests on 2.13 and 3.9
 sbt +testFull
 
-# Run tests for a single module
-sbt cfg/testFull
+# Run tests for a single module (cfg and psi on each platform: cfgJVM, cfgJS, psiJVM, psiJS)
+sbt cfgJVM/testFull
+sbt cfgJS/testFull
 sbt hocon/testFull
 sbt yaml/testFull
-sbt psi/testFull
+sbt psiJVM/testFull
+sbt psiJS/testFull
 sbt psiYaml/testFull
 sbt psiHocon/testFull
 
@@ -48,7 +50,7 @@ Run commands from the repository root.
 
 - Start with the affected module, then `sbt +testFull` for anything shared across Scala versions.
 - Every PR changing `impl/psi` is green on `./test.sh`, which holds it to 100% statement and branch coverage.
-- `impl/psi/src/test/resources/examples/` holds worked examples, each a directory of sources with what they load as,
+- `impl/psi/jvm/src/test/resources/examples/` holds worked examples, each a directory of sources with what they load as,
   written back, in `expected.psi`, or their report in `expected.errors` (`ExamplesTest`). A change to `Render` or to a
   message updates them, and a new feature of the format gets one.
 - A change to agent instructions alone needs its links and diff checked, not the Scala tests.
@@ -69,16 +71,22 @@ how the module was built, step by step; every step is done.
 
 ### Module layout
 
-- **`cfg`** — low-level protocol: core AST and error types. No external dependencies.
+- **`cfg`** (sbt projects `cfgJVM`, `cfgJS`) — low-level protocol: core AST and error types. No external dependencies.
 - **`impl/hocon`** (artifact `cfg-hocon`) — loads HOCON and YAML into the `cfg` AST using `typesafe-config` + `typesafe-config-yaml`.
 - **`impl/yaml`** (artifact `cfg-yaml`) — loads YAML into the `cfg` AST using `snakeyaml-engine` directly, propagating tags.
-- **`impl/psi`** (sbt project `psi`, artifact `cfg-psi`, package `h8io.cfg.impl.psi`) — Ψ (Psi), the project's own
-  format, with a hand-written parser and no dependencies beyond `cfg`; files `.Ψ`, `.ψ` or `.psi`. Published from
-  v0.1.0; its design notes are `design/format.md`.
+- **`impl/psi`** (sbt projects `psiJVM`, `psiJS`, artifact `cfg-psi`, package `h8io.cfg.impl.psi`) — Ψ (Psi), the
+  project's own format, with a hand-written parser and no dependencies beyond `cfg`; files `.Ψ`, `.ψ` or `.psi`.
+  Published from v0.1.0; its design notes are `design/format.md`.
 - **`impl/psi-yaml`**, **`impl/psi-hocon`** (sbt projects `psiYaml`, `psiHocon`, artifacts `cfg-psi-yaml`,
   `cfg-psi-hocon`, packages `h8io.cfg.impl.psi.yaml`, `h8io.cfg.impl.psi.hocon`) — Psi's `#yaml` and `#hocon`, which
   import a file through `cfg-yaml`'s `YAML.parse` and `cfg-hocon`'s `HOCON.isolated`; apart, so that neither Psi nor
   the loaders depend on more (`format.md` §6).
+- **Scala.js** — `cfg` and `psi` are cross-projects (`sbt-scalajs-crossproject`, `CrossType.Full`): the code in
+  `shared/`, the platform's in `jvm/` and `js/`. In JavaScript no URL is read, so Psi there has `parse`, `check` and the
+  builder, and no `#include` (its name stays reserved), and its messages name no character, `Character.getName` being
+  the JVM's. What reads URLs lives in the `…Platform` traits under `jvm/`, `js/` holding their empty counterparts; tests
+  that read files, resources or URLs, or start threads, are under `jvm/`. Coverage is measured on the JVM only.
+  The loaders of YAML and HOCON stand on Java libraries and are the JVM's alone.
 - **root** (artifact `cfg-all`) — aggregate; not published.
 - **pages** — documentation site (sources in `docs/`, one page a topic); not aggregated in root. Its own sources,
   `pages/src`, hold what the docs' mdoc blocks share (`Example.psi` shows a Psi source and what it loads as), and are
