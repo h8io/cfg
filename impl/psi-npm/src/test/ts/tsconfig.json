@@ -1,0 +1,14 @@
+{
+  // index.d.ts as a program in TypeScript sees it: the package in target/npm, found through its package.json
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "skipLibCheck": false,
+    "noUnusedLocals": true,
+    "paths": { "@h8io/psi": ["../../../../../target/npm"] }
+  },
+  "files": ["usage.ts"]
+}

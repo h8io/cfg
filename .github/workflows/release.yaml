@@ -47,6 +47,7 @@ jobs:
         run: |
           sbt --server psiNpm/npmPackage
           node --test impl/psi-npm/src/test/node/psi.test.mjs
+          impl/psi-npm/node_modules/.bin/tsc -p impl/psi-npm/src/test/ts
 
       - name: Publish to npm
         working-directory: target/npm
