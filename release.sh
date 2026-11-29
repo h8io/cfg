@@ -7,6 +7,7 @@ set -euxo pipefail
 # sbt runs twice: Docusaurus is not part of the sbt build and has to fit in between.
 sbt --server cleanFull pages/clean +testFull +pages/unidoc pages/mdoc psiNpm/npmPackage
 node --test impl/psi-npm/src/test/node/psi.test.mjs
+impl/psi-npm/node_modules/.bin/tsc -p impl/psi-npm/src/test/ts
 (cd pages && npm ci && npm run build)
 sbt --server ci-release
 

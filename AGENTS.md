@@ -92,7 +92,9 @@ how the module was built, step by step; every step is done.
   declarations written by hand (`src/main/npm/index.d.ts`, which follows every change of the facade). Not on Maven
   Central. `psiNpm/npmPackage` builds the package into `target/npm`, minified by terser, pinned in
   `impl/psi-npm/package.json` (the build's tools, not the package; npm is needed); `src/test/node` tests it from
-  there with `node --test`, as `test.sh` and `release.sh` do; the `npm` job of `release.yaml` publishes it.
+  there with `node --test`, and `src/test/ts` checks its declarations with `tsc` (`usage.ts`, each
+  `@ts-expect-error` something they must refuse), as `test.sh` and `release.sh` do; the `npm` job of `release.yaml`
+  publishes it.
   What comes in from JavaScript is checked (`Checks`), a full link checking no cast.
 - **root** (artifact `cfg-all`) — aggregate; not published.
 - **pages** — documentation site (sources in `docs/`, one page a topic); not aggregated in root. Its own sources,

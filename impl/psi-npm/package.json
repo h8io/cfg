@@ -1,8 +1,9 @@
 {
   "name": "cfg-psi-npm-build",
   "private": true,
-  "description": "The tools psiNpm/npmPackage builds @h8io/psi with; the package itself is src/main/npm/package.json",
+  "description": "The tools @h8io/psi is built and checked with; the package itself is src/main/npm/package.json",
   "devDependencies": {
-    "terser": "5.51.4"
+    "terser": "5.51.4",
+    "typescript": "7.0.2"
   }
 }
