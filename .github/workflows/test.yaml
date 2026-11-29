@@ -13,3 +13,6 @@ jobs:
   test:
     secrets: inherit
     uses: h8io/gha/.github/workflows/test.yaml@v7
+    with:
+      # a ceiling for a job that hangs; the default 15 minutes is under what two platforms and the npm package take
+      timeout-minutes: 30
