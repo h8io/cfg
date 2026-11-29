@@ -115,9 +115,9 @@ loader path.
   will take a field such as `doc: Option[String]` on `ISome` — a change to `cfg`, for a higher level
   to read (generated reference docs, error messages) — so the lexer emits a doc comment as a token
   and the AST keeps it on the node it precedes from the start.
-- **Bare keys** match `Id.SafeKeyPattern` exactly — `^[\p{L}_][\p{L}\p{N}_-]*$`. Anything else is
-  written as a quoted key. A key that would pass bare may be quoted too: `` `port` `` and `port` are
-  the same key.
+- **Bare keys** match the key pattern, `^[\p{L}_][\p{L}\p{N}_-]*$`, exactly (`Id.isSafeKey`).
+  Anything else is written as a quoted key. A key that would pass bare may be quoted too:
+  `` `port` `` and `port` are the same key.
 - **Names in backticks, values in double quotes.** A quoted key — in a field, a dotted key or a path
   inside `${…}` — is written `` `…` ``; `"…"` and `'…'` are only ever scalars. The role of a token
   is therefore visible to the lexer without context, and `"port": 1` is an error with a hint, not a
@@ -131,7 +131,7 @@ loader path.
 - **Dotted keys** — `a.b.c: v` is sugar for `a { b { c: v } }`. The split happens only on dots
   *between* key tokens: a quoted key is indivisible, so `` `io.h8`: v `` is one key named `io.h8`,
   and ``x.`a.b`.c`` is three levels. This is also what `Id.path` produces — a key containing a dot
-  fails `SafeKeyPattern` and is rendered quoted — so the round-trip property holds.
+  fails the key pattern and is rendered quoted — so the round-trip property holds.
 
   The two rules together buy a property worth keeping: the output of `Id.path` is itself valid
   source. ``server.`odd key`[0]`` renders from a node and parses back to the same address. This
@@ -493,7 +493,7 @@ A tag is a name, not a call: `@name(` is an error, which keeps arguments to tags
 without breaking a v1 file. A value starting with `@` is written in quotes (`user: "@john"`); inside
 an unquoted scalar `@` is ordinary (`admin@host`).
 
-A tag name follows the key rule: bare if it matches `Id.SafeKeyPattern`, in backticks otherwise.
+A tag name follows the key rule: bare if it matches the key pattern, in backticks otherwise.
 `ISome.tag` holds a name only — the prefix and the quotes are syntax of the format, not part of
 the tag: `@duration` gives `duration`, ``@`tag:yaml.org,2002:int` `` gives `tag:yaml.org,2002:int`,
 so there is no need for `!!`. A tag may precede any value, a multi-line string included:
@@ -522,7 +522,7 @@ fixed in the config by nothing short of `:=`.
 
 **`@-name` is reserved** for removing an inherited tag (§7) and is an error in v1; with one tag to a
 value, its name may turn out to be unneeded, which is left for when it is designed. It costs nothing:
-a bare tag name follows `Id.SafeKeyPattern`, which cannot start with `-`, so `@-` never begins a
+a bare tag name follows the key pattern, which cannot start with `-`, so `@-` never begins a
 legal tag. A tag whose name starts with `-` is written in backticks, ``@`-name` ``, and is an
 ordinary tag.
 
@@ -560,7 +560,7 @@ A directive may appear in two positions:
   as a substitution with a `*` does (§9).
 
 A directive name follows the key rule, as a tag name does (§5): bare if it matches
-`Id.SafeKeyPattern`, in backticks otherwise — ``#`my.directive`(…)``. One rule covers every name
+the key pattern, in backticks otherwise — ``#`my.directive`(…)``. One rule covers every name
 in the language: keys, path segments, tags and directives.
 
 **`#name` alone is a call with no arguments**, the same as `#name()`, as a marker with none is
@@ -581,7 +581,7 @@ parameters in order — and positional arguments come before the named ones, as 
 take arguments the same way (§5). An argument's value is a literal in v1; a block or a sequence
 there could be allowed later, the arguments being a map anyway, but never a substitution (below).
 
-A parameter name follows the rule of every other name: bare if it matches `Id.SafeKeyPattern`, in
+A parameter name follows the rule of every other name: bare if it matches the key pattern, in
 backticks otherwise, ``#x(`odd name`: 1)``. An argument given twice by name, or a positional one
 after a named one, is an error the parser reports; one given by position and again by name is
 reported where the handler's parameters are known (plan step 10), as for markers (§5).
@@ -1427,7 +1427,7 @@ mistake is worse than stopping.
    node a path leads to, `${path^meta}`; with no path, `${^meta}`, off the object the reference
    stands in. `^` is the user's placeholder, open to change. Proposed alongside, not decided:
    `${^^meta}` for the parent's, one `^` per level up, as git's `HEAD^^`. Noted so far:
-   - The syntax is free: `^` is outside `Id.SafeKeyPattern`, so `${a.b^id}` splits into a path and a
+   - The syntax is free: `^` is outside the key pattern, so `${a.b^id}` splits into a path and a
      meta-field with no ambiguity, a key with `^` in it is written in backticks as any other, and
      `${a^…}` is an error today, so adding it later breaks no v1 file.
    - With a path, `id` says little — it is the path's last segment — but other meta-fields do:

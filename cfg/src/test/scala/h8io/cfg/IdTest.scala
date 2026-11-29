@@ -2,8 +2,11 @@ package h8io.cfg
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 
-class IdTest extends AnyFlatSpec with Matchers {
+import java.util.regex.Pattern
+
+class IdTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks {
   "Root.path" should "be empty" in {
     Id.Root.path shouldBe empty
   }
@@ -98,5 +101,15 @@ class IdTest extends AnyFlatSpec with Matchers {
     Id.Index(-1, Id.Root).fits(1) shouldBe false
     Id.Index(1, Id.Root).fits(1) shouldBe false
     Id.Index(42, Id.Root).fits(17) shouldBe false
+  }
+
+  "isSafeKey" should "agree with the pattern it stands for on every code point, first and after a letter" in {
+    val pattern = Pattern.compile("^[\\p{L}_][\\p{L}\\p{N}_-]*$")
+    def agrees(key: String): Boolean = Id.isSafeKey(key) == pattern.matcher(key).matches()
+    (Character.MIN_CODE_POINT to Character.MAX_CODE_POINT).iterator.map(c => new String(Character.toChars(c)))
+      .filterNot(c => agrees(c) && agrees("a" + c) && agrees(c + "a"))
+      .toList shouldBe empty
+    agrees("") shouldBe true
+    forAll((key: String) => agrees(key) shouldBe true)
   }
 }

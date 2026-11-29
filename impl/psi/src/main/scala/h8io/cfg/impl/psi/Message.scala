@@ -65,7 +65,7 @@ private[psi] object Message {
   def escape(c: Char): String = "\\u%04X".format(c.toInt)
 
   /** A duration as a reader takes it: in seconds when it is a whole number of them, in milliseconds otherwise. */
-  def duration(duration: java.time.Duration): String =
+  def duration(duration: scala.concurrent.duration.FiniteDuration): String =
     if (duration.toMillis % 1000 == 0) (duration.toMillis / 1000).toString + " s"
     else duration.toMillis.toString + " ms"
 

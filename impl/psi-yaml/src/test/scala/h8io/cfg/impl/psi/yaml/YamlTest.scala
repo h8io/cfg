@@ -10,6 +10,7 @@ import java.net.{InetAddress, InetSocketAddress}
 import java.nio.charset.StandardCharsets
 import java.nio.file.attribute.PosixFilePermissions
 import java.nio.file.{Files, Path}
+import scala.concurrent.duration.DurationInt
 
 class YamlTest extends AnyFlatSpec with Matchers {
   private def loader(build: PsiBuilder => PsiBuilder = identity): PsiLoader =
@@ -98,7 +99,7 @@ class YamlTest extends AnyFlatSpec with Matchers {
 
   it should "read through the load's read limit" in {
     val dir = directory("app.psi" -> "a: #yaml(file: \"big.yaml\")", "big.yaml" -> ("x: " + "y" * 100))
-    val limited = loader(_.withReadLimit(50, java.time.Duration.ofSeconds(60)))
+    val limited = loader(_.withReadLimit(50, 60.seconds))
     limited(dir.resolve("app.psi").toUri.toURL).fold(_.errors, root => fail(root.toString)) match {
       case ReadLimitExceeded(source, 50) :: Nil => source should endWith("big.yaml")
       case other => fail(other.toString)

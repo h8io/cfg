@@ -9,6 +9,7 @@ import java.io.IOException
 import java.net.{URI, URL}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
+import scala.concurrent.duration.DurationInt
 
 class DirectiveTest extends AnyFlatSpec with Matchers {
   private def at(line: Int, column: Int, source: String = "s"): SourceLocation = SourceLocation(source, line, column)
@@ -445,7 +446,7 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
       case other => fail(other.toString)
     }
     read = Nil
-    val limited = Psi.builder.withDirective(reading._1, reading._2).withReadLimit(30, java.time.Duration.ofSeconds(9))
+    val limited = Psi.builder.withDirective(reading._1, reading._2).withReadLimit(30, 9.seconds)
       .build.fold(e => fail(e.toString), x => x)
     limited(app.toUri.toURL).left.map(_.errors.map(_.getClass.getSimpleName)) shouldBe Left(List("ReadLimitExceeded"))
     read shouldBe List(Right(None), Right(None))

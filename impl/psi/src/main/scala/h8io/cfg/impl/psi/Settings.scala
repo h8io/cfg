@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import java.time.Duration
+import scala.concurrent.duration.FiniteDuration
 
 /** What a [[PsiLoader]] is built with, every field validated by [[PsiBuilder.build]].
   *
@@ -23,4 +23,4 @@ private[psi] final case class Settings(
     nodeLimit: Int = PsiLoader.DefaultNodeLimit,
     characterLimit: Int = PsiLoader.DefaultCharacterLimit,
     readBytes: Int = ReadBudget.DefaultBytes,
-    readTime: Duration = ReadBudget.DefaultTime)
+    readTime: FiniteDuration = ReadBudget.DefaultTime)

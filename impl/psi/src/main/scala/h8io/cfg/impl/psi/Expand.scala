@@ -2,8 +2,6 @@ package h8io.cfg.impl.psi
 
 import h8io.cfg.{Id, Node}
 
-import java.io.IOException
-import java.net.URL
 import scala.collection.{immutable, mutable}
 import scala.util.control.ControlThrowable
 
@@ -232,33 +230,19 @@ private[psi] final class Expand private (
     false
   }
 
-  private final class Context(call: AST.Call, stack: List[Source], base: Int) extends DirectiveContext {
+  private final class Context(call: AST.Call, stack: List[Source], base: Int)
+      extends DirectiveContext with ContextPlatform {
     def location: SourceLocation = call.location
 
     def source: String = stack.head.name
 
-    def url: Option[URL] = stack.head.url
+    protected def current: Source = stack.head
 
-    def parse(url: URL): Either[IOException, Fragment] =
-      Source.read(url.toString, url, budget) match {
-        case Right(Some(source)) => Right(nested(source))
-        // the load's budget gone, which the load reports: nothing to give, and no error of the fragment's
-        case Right(None) =>
-          Right(Fragment.Parsed(AST.Document(Vector.empty), SourceLocation(url.toString, 1, 1), Nil, Nil))
-        case Left(SourceUnreadable(_, cause)) => Left(cause)
-        case Left(error) =>
-          Right(Fragment.Parsed(AST.Document(Vector.empty), SourceLocation(url.toString, 1, 1), error :: Nil, Nil))
-      }
+    protected def budget: ReadBudget = Expand.this.budget
 
     def parse(name: String, text: String): Fragment = nested(Source(name, text))
 
-    def find[A](arguments: Node.IMap[Id.Root], extensions: Seq[String])(
-        open: URL => Either[IOException, A]): Either[DirectiveError, Option[A]] =
-      Include.find(arguments, extensions, url)(open)
-
-    def read(url: URL): Either[IOException, Option[Array[Byte]]] = Source.bytes(url.toString, url, budget)
-
-    private def nested(source: Source): Fragment = {
+    protected def nested(source: Source): Fragment = {
       val root = SourceLocation(source.name, 1, 1)
       if (stack.exists(_.key == source.key)) {
         val chain = (source :: stack).reverse.map(_.name)

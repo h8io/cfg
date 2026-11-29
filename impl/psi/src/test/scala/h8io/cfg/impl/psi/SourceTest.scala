@@ -7,12 +7,12 @@ import org.scalatest.matchers.should.Matchers
 import java.io.{FileNotFoundException, IOException}
 import java.net.{InetAddress, ServerSocket, SocketTimeoutException, URI, URL}
 import java.nio.charset.StandardCharsets
-import java.time.Duration
+import scala.concurrent.duration.DurationInt
 import java.nio.file.{Files, Path, StandardCopyOption}
 import java.util.zip.{ZipEntry, ZipOutputStream}
 
 class SourceTest extends AnyFlatSpec with Matchers with EitherValues with Inside {
-  private def budget: ReadBudget = new ReadBudget(Int.MaxValue, Duration.ofDays(1))
+  private def budget: ReadBudget = new ReadBudget(Int.MaxValue, 1.day)
 
   private def read(name: String, url: URL): Either[PsiError, Source] =
     Source.read(name, url, budget).map(_.getOrElse(fail("dropped by the budget")))

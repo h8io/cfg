@@ -1,7 +1,6 @@
 package h8io.cfg
 
-import java.util.regex.Pattern
-import scala.annotation.switch
+import scala.annotation.{switch, tailrec}
 
 /** A path addressing a position in the config tree.
   *
@@ -60,9 +59,35 @@ object Id {
     def path: String = parent.path + '[' + index + ']'
   }
 
-  private[cfg] val SafeKeyPattern: Pattern = Pattern.compile("^[\\p{L}_][\\p{L}\\p{N}_-]*$")
+  /** Whether `key` is written bare, as `^[\p{L}_][\p{L}\p{N}_-]*$` matches it: a letter or `_`, then letters, numbers,
+    * `_` and `-`, each a code point. Checked by hand, not by that pattern: Scala.js takes the classes of Unicode
+    * properties only from ECMAScript 2018, which the program linking the library would have to choose.
+    */
+  private[cfg] def isSafeKey(key: String): Boolean = {
+    import Character.{charCount, isLetter}
+    @tailrec def rest(i: Int): Boolean =
+      i >= key.length || {
+        val c = key.codePointAt(i)
+        (c == '_' || c == '-' || isLetter(c) || isNumber(c)) && rest(i + charCount(c))
+      }
+    key.nonEmpty && {
+      val c = key.codePointAt(0)
+      (c == '_' || isLetter(c)) && rest(charCount(c))
+    }
+  }
+
+  /** Whether the code point `c` is a number, as `\p{N}` takes it: a decimal digit, a letter number or another number.
+    */
+  private def isNumber(c: Int): Boolean = {
+    import Character.*
+    (getType(c): @switch) match {
+      case DECIMAL_DIGIT_NUMBER | LETTER_NUMBER | OTHER_NUMBER => true
+      case _ => false
+    }
+  }
+
   @inline private def quote(key: String): String =
-    if (SafeKeyPattern.matcher(key).matches()) key
+    if (isSafeKey(key)) key
     else ((key foldLeft new StringBuilder(key.length + 1, "`")) { (builder, char) =>
       (char: @switch) match {
         case '`' | '\\' => builder += '\\' += char
