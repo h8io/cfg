@@ -1,0 +1,24 @@
+{
+  "name": "@h8io/psi",
+  "version": "0.0.0",
+  "description": "Ψ (Psi), a configuration format: deep merge, substitutions, directives and tags, every error reported rather than thrown at the first",
+  "keywords": ["psi", "config", "configuration", "parser", "hocon", "yaml"],
+  "homepage": "https://cfg.h8.io/psi/",
+  "bugs": "https://github.com/h8io/cfg/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/h8io/cfg.git",
+    "directory": "impl/psi-npm"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./psi.mjs"
+    }
+  },
+  "types": "./index.d.ts",
+  "files": ["psi.mjs", "index.d.ts", "README.md", "LICENSE"],
+  "sideEffects": false
+}

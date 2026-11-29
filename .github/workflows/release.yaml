@@ -17,3 +17,37 @@ jobs:
     with:
       java-version: 17
       publish-pages: true
+
+  # The npm package @h8io/psi, once the release to Maven Central has gone through: release.sh has built and tested it
+  # there already, before anything was published, so that a broken one stops the release while it can still stop.
+  # Published by trusted publishing, with no token: npm takes the workflow's OIDC identity, and adds provenance.
+  npm:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: coursier/setup-action@v3
+        with:
+          apps: sbt
+          jvm: temurin:17
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          registry-url: https://registry.npmjs.org
+
+      - name: Build the package
+        run: |
+          sbt --server psiNpm/npmPackage
+          node --test impl/psi-npm/src/test/node/psi.test.mjs
+
+      - name: Publish to npm
+        working-directory: target/npm
+        run: npm publish --access public

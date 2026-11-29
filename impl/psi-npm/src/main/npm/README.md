@@ -1,0 +1,45 @@
+# @h8io/psi
+
+Ψ (Psi) for JavaScript: a configuration format with deep merge, substitutions, directives and tags, which reports every
+error it finds rather than stopping at the first. The format is described in the guide, <https://cfg.h8.io/psi/>.
+
+```js
+import { parse, parseNode, check, loader, PsiErrors } from "@h8io/psi";
+
+parse("app.psi", "server { host: localhost, port: 8080 }");
+// { server: { host: "localhost", port: "8080" } }
+```
+
+- **Everything is a string.** Psi types nothing: `port: 8080` loads as `"8080"`, and the program reads it as what it
+  expects.
+- **`parse`** gives plain JavaScript, tags dropped. **`parseNode`** gives nodes: `kind`, `tag`, `location`, `path`, and
+  the keys of a map in the order they first appeared, which a plain object loses for a key such as `"1"`.
+- **Errors are collected.** A load throws `PsiErrors`: `message` is the whole report, `errors` each error with its
+  `source`, `line`, `column`, `message` and `hint`. **`check`** gives the errors of the syntax alone, running nothing,
+  for an editor.
+- **Nothing is read.** A source is given as text; there is no `#include`, and its name is reserved, so that a source
+  means the same on the JVM. `#prop` and `#env` read the `properties` and `environment` given to `loader`, nothing by
+  default.
+
+## A loader of its own
+
+```js
+const load = loader({
+  environment: { HOME: "/home/app" },
+  directives: {
+    // #version() gives a map
+    version: { parameters: [], apply: () => ({ major: 1, minor: 2 }) },
+  },
+  markers: {
+    upper: { parameters: [], apply: (args, value) => value.toUpperCase() },
+  },
+  formatters: {
+    count: { parameters: [], apply: () => (node) => String(node.kind === "seq" ? node.length : 1) },
+  },
+  depthLimit: 64,
+});
+```
+
+A handler fails by throwing `HandlerError(message, hint)`, reported where it was called; anything else it throws goes on
+out of the load. A directive gives a value — strings, numbers, booleans, `null`, arrays, objects, nodes, or
+`tagged(tag, value)` — a source parsed by `context.parse(name, text)`, or `undefined` for nothing at all.

@@ -31,6 +31,10 @@ is an unknown directive, and the name stays reserved, so that a source means the
 and `#env` read what `withSystemProperties` and `withEnvironment` give, JavaScript having almost no system properties
 and no environment of its own. A character an error points at is written by its code alone, `U+00A0`, with no name.
 
+A program in JavaScript itself takes the npm package `@h8io/psi`, of the same version, with its declarations for
+TypeScript: `parse` gives plain JavaScript, `parseNode` nodes with their tags and locations, a load throws `PsiErrors`,
+and `loader({ directives, markers, formatters, … })` takes handlers written in JavaScript. Its README is the guide.
+
 ### From the class path
 
 A program that names no source loads its configuration as Typesafe Config's `ConfigFactory.load()` does, from the

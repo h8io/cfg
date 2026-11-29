@@ -1,3 +1,4 @@
+import org.scalajs.linker.interface.OutputPatterns
 import Dependencies.*
 import h8io.sbt.dependencies.*
 import sbt.*
@@ -134,10 +135,40 @@ val psiHocon = (project in file("impl/psi-hocon"))
   .settings(name := "cfg-psi-hocon")
   .dependsOn(psi.jvm, hocon)
 
+val npmPackage = taskKey[File]("Builds the npm package @h8io/psi into target/npm")
+
+// Psi for JavaScript itself, the npm package @h8io/psi: a facade over psi.js linked into one ES module, with
+// declarations written by hand; on npm alone, not on Maven Central. Cross-built as the rest, packed from 2.13.
+val psiNpm = (project in file("impl/psi-npm"))
+  .enablePlugins(ScalaJSPlugin)
+  .settings(
+    name := "cfg-psi-npm",
+    publish / skip := true,
+    coverageEnabled := false,
+    scalaJSLinkerConfig ~=
+      (_.withModuleKind(ModuleKind.ESModule).withOutputPatterns(OutputPatterns.fromJSFile("%s.mjs")).withMinify(true)),
+    npmPackage := Def.uncached {
+      val _ = (Compile / fullLinkJS).value
+      val linked = (Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      val sources = sourceDirectory.value / "main" / "npm"
+      val out = (ThisBuild / baseDirectory).value / "target" / "npm"
+      IO.delete(out)
+      IO.copyFile(linked / "main.mjs", out / "psi.mjs")
+      IO.copyFile(sources / "index.d.ts", out / "index.d.ts")
+      IO.copyFile(sources / "README.md", out / "README.md")
+      IO.copyFile((ThisBuild / baseDirectory).value / "LICENSE", out / "LICENSE")
+      IO.write(
+        out / "package.json",
+        IO.read(sources / "package.json").replace("\"version\": \"0.0.0\"", "\"version\": \"" + version.value + "\""))
+      out
+    }
+  )
+  .dependsOn(psi.js)
+
 val root = (project in file("."))
   .enablePlugins(ScoverageSummaryPlugin)
   .settings(name := "cfg-all", publish / skip := true)
-  .aggregate(cfg.jvm, cfg.js, hocon, psi.jvm, psi.js, psiHocon, psiYaml, yaml)
+  .aggregate(cfg.jvm, cfg.js, hocon, psi.jvm, psi.js, psiHocon, psiNpm, psiYaml, yaml)
 
 val pages = (project in file("pages"))
   .settings(
@@ -156,7 +187,7 @@ val pages = (project in file("pages"))
     cleanFiles += baseDirectory.value / "target",
     ScalaUnidoc / unidoc / target := baseDirectory.value / "target" / s"scala-${scalaBinaryVersion.value}" / "unidoc",
     ScalaUnidoc / unidoc / unidocProjectFilter :=
-      inAnyProject -- inProjects(root, thisProjectRef.value, cfg.js, psi.js),
+      inAnyProject -- inProjects(root, thisProjectRef.value, cfg.js, psi.js, psiNpm),
     // sbt-unidoc concatenates the modules' separately resolved classpaths, so snakeyaml-engine 3.0.1 (pulled by
     // typesafe-config-yaml into hocon) shadows 3.2 (yaml). Use this project's own classpath, resolved as a whole.
     ScalaUnidoc / unidoc / fullClasspath := (Compile / fullClasspath).value,
