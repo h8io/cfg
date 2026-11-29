@@ -153,7 +153,22 @@ val psiNpm = (project in file("impl/psi-npm"))
       val sources = sourceDirectory.value / "main" / "npm"
       val out = (ThisBuild / baseDirectory).value / "target" / "npm"
       IO.delete(out)
-      IO.copyFile(linked / "main.mjs", out / "psi.mjs")
+      IO.createDirectory(out)
+      // Scala.js shortens only the names it owns; terser, pinned in impl/psi-npm/package.json, takes the rest
+      def run(command: String*): Unit = {
+        val code = scala.sys.process.Process(command, baseDirectory.value).!
+        if (code != 0) throw new MessageOnlyException(command.mkString(" ") + " failed with exit code " + code)
+      }
+      run("npm", "ci", "--no-audit", "--no-fund")
+      run(
+        (baseDirectory.value / "node_modules" / ".bin" / "terser").getPath,
+        (linked / "main.mjs").getPath,
+        "--module",
+        "--compress",
+        "--mangle",
+        "--output",
+        (out / "psi.mjs").getPath
+      )
       IO.copyFile(sources / "index.d.ts", out / "index.d.ts")
       IO.copyFile(sources / "README.md", out / "README.md")
       IO.copyFile((ThisBuild / baseDirectory).value / "LICENSE", out / "LICENSE")
