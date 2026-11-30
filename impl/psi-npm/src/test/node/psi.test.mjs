@@ -67,7 +67,7 @@ test("a load throws PsiErrors, every error with its place, and the report as the
   assert.equal(e.name, "PsiErrors");
   assert.equal(e.errors.length, 2);
   assert.deepEqual({ ...e.errors[0], message: undefined, hint: undefined },
-    { source: "b", line: 1, column: 4, message: undefined, hint: undefined });
+    { kind: "UnresolvedSubstitution", source: "b", line: 1, column: 4, message: undefined, hint: undefined });
   assert.match(e.message, /^2 errors in 1 source\nb\n  1:4: /);
 });
 
@@ -76,6 +76,11 @@ test("check gives the errors of the syntax alone", () => {
   const errors = check("c", "a: ${nope}\nb: [");
   assert.equal(errors.length, 1);
   assert.equal(errors[0].line, 2);
+});
+
+test("an error's kind is its type in cfg-psi, which tells a marker the loader may not know from a broken source", () => {
+  assert.deepEqual(check("c", "b: \"\"\"bang\n  x\n  \"\"\"\n").map((e) => e.kind), ["UnknownMarker"]);
+  assert.deepEqual(check("c", "a: 1\nb:c\n").map((e) => e.kind), ["ColonWithoutSpace"]);
 });
 
 test("#include is unknown, and its name reserved", () => {

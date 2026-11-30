@@ -55,6 +55,9 @@ export interface SeqNode extends NodeBase {
 export type Node = ScalarNode | NullNode | MapNode | SeqNode;
 
 export interface PsiError {
+  /** The error's type as cfg-psi names it, such as `"UnknownMarker"` or `"ExpectedColon"`: what a program reads an
+   * error by, the message and the hint being for people and changing in any release. */
+  readonly kind: string;
   readonly source: string;
   readonly line: number;
   readonly column: number;

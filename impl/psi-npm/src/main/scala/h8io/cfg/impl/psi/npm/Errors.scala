@@ -8,6 +8,11 @@ import scala.scalajs.js.annotation.JSExportTopLevel
 
 /** An error a load found, as JavaScript sees it. */
 final class PsiErrorJS private[npm] (error: PsiError) extends js.Object {
+
+  /** The error's type as cfg-psi names it, `UnknownMarker` or `ExpectedColon`: what a program reads it by, its message
+    * being for people. Every `PsiError` is a case class.
+    */
+  val kind: String = error.asInstanceOf[Product].productPrefix
   val source: String = error.location.source
   val line: Int = error.location.line
   val column: Int = error.location.column

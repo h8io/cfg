@@ -46,6 +46,7 @@ export const line: number | undefined = root.location.line;
 export const tag: string | undefined = root.tag;
 
 export const errors: PsiError[] = check("app.psi", "a: [");
+export const kinds: string[] = errors.map((e) => e.kind);
 
 export function report(e: unknown): string {
   if (e instanceof PsiErrors) return e.errors.map(error => error.message + (error.hint ?? "")).join("\n");

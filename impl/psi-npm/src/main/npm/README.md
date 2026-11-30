@@ -15,7 +15,7 @@ parse("app.psi", "server { host: localhost, port: 8080 }");
 - **`parse`** gives plain JavaScript, tags dropped. **`parseNode`** gives nodes: `kind`, `tag`, `location`, `path`, and
   the keys of a map in the order they first appeared, which a plain object loses for a key such as `"1"`.
 - **Errors are collected.** A load throws `PsiErrors`: `message` is the whole report, `errors` each error with its
-  `source`, `line`, `column`, `message` and `hint`. **`check`** gives the errors of the syntax alone, running nothing,
+  `kind`, `source`, `line`, `column`, `message` and `hint`. **`check`** gives the errors of the syntax alone, running nothing,
   for an editor.
 - **Nothing is read.** A source is given as text; there is no `#include`, and its name is reserved, so that a source
   means the same on the JVM. `#prop` and `#env` read the `properties` and `environment` given to `loader`, nothing by
