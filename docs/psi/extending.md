@@ -14,7 +14,8 @@ context: where the call stands, the name and URL of the source holding it, a way
 for the target its arguments name as `#include`'s do, each candidate opened by a function of the handler's (`find`,
 with `Target.parameters`), and a way to read a URL's bytes under the load's limits on reading (`read`). It gives back
 an error of its own or a `Fragment`: a Psi source the context parsed, any `cfg` node, `Fragment(node)`, or nothing,
-`Fragment.None`, which adds no field among fields and leaves the field or element out as a value. The nodes of a
+`Fragment.None`, which adds no field among fields, leaves the field or element out as a value, and is the empty
+string in quotes, `{#name(…)}`, where anything but a scalar `Node` is an error. The nodes of a
 fragment count against the load's node limit, every use of it again, except a source the context parsed, the first
 time it is used in the load that parsed it.
 
@@ -84,7 +85,7 @@ object Base64Marker extends Marker {
 
 ## Formatters
 
-A formatter turns what a substitution finds into a string, `${path; name(arguments)}`
+A formatter turns what a substitution finds into text, `{$path; name(arguments)}` in quotes
 ([Substitutions](substitutions.md#formatters)). It is called in two steps: with its arguments when the source is
 read, so that what it refuses is reported with the errors of the syntax, and then with the node, resolved, at the
 position it is defined at. Each step gives an error of its own or what comes next: a function, then the string.
@@ -140,7 +141,7 @@ val app = {
   write("motd.txt", "Hello")
   write(
     "app.psi",
-    "motd: #text(file: motd)\nport: 5432\npadded: ${port; pad(8, with: 0)}\n" +
+    "motd: #text(file: motd)\nport: 5432\npadded: \"{$port; pad(8, with: 0)}\"\n" +
       "greeting: \"\"\"base64\n  aGVsbG8sIHdvcmxk\n  \"\"\"\n")
   dir.resolve("app.psi").toUri.toURL
 }
@@ -151,7 +152,7 @@ With `motd.txt` holding `Hello`, and `app.psi` next to it:
 ```
 motd: #text(file: motd)
 port: 5432
-padded: ${port; pad(8, with: 0)}
+padded: "{$port; pad(8, with: 0)}"
 greeting: """base64
   aGVsbG8sIHdvcmxk
   """
@@ -172,8 +173,8 @@ So is a formatter, at its name, whichever step it fails at. Arguments it refuses
 syntax, before any substitution is resolved, so the second error waits for the first to be fixed:
 
 ```scala mdoc
-println(loader.parse("app.psi", "a: ${b; pad(-1)}\nb: x\nc: ${d; pad(3)}\nd: [x]").fold(_.message, _.toString))
-println(loader.parse("app.psi", "b: x\nc: ${d; pad(3)}\nd: [x]").fold(_.message, _.toString))
+println(loader.parse("app.psi", "a: \"{$b; pad(-1)}\"\nb: x\nc: \"{$d; pad(3)}\"\nd: [x]").fold(_.message, _.toString))
+println(loader.parse("app.psi", "b: x\nc: \"{$d; pad(3)}\"\nd: [x]").fold(_.message, _.toString))
 ```
 
 A builder reports every error of its configuration at once:

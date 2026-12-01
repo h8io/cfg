@@ -143,7 +143,7 @@ class PsiTest extends AnyFlatSpec with Matchers {
   }
 
   it should "resolve substitutions over the tree" in {
-    val root = loaded(Psi.parse("s", "a: ${b}\nb: 1\nc: \"x${?psi-test-none}\""))
+    val root = loaded(Psi.parse("s", "a: $b\nb: 1\nc: \"x{$?psi-test-none}\""))
     root("a") shouldBe Node.IScalar(Id.Key("a", Id.Root), None, "1",
       ReferenceLocation(SourceLocation("s", 1, 4), "b", SourceLocation("s", 2, 4)))
     root("c") shouldBe Node.IScalar(Id.Key("c", Id.Root), None, "x", SourceLocation("s", 3, 4))

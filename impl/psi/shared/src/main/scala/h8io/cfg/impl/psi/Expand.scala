@@ -76,7 +76,34 @@ private[psi] final class Expand private (
         run(call, stack, depth + 1)
           .fold(Option.empty[AST.Value])(placed(call, None, _, depth))
           .map(gave => AST.Contents(AST.Injected.Given(call, gave), tag, location))
+      case concatenation: AST.Concatenation =>
+        Some(concatenation.copy(parts = concatenation.parts.flatMap(part(_, stack, depth + 1))))
+      case AST.Marked(inner, markers) => this.value(inner, stack, depth).map(AST.Marked(_, markers))
       case _ => Some(value)
+    }
+
+  /** A part of a string, a call in quotes expanded, `depth` levels deep: the text it gave, or none when it gave nothing
+    * or failed.
+    */
+  private def part(part: Token.Part, stack: List[Source], depth: Int): Option[Token.Part] =
+    part match {
+      case Token.Calling(call) => run(call, stack, depth).fold(Option.empty[Token.Part])(text(call, _))
+      case _ => Some(part)
+    }
+
+  /** The text of a fragment a call in quotes gave, which must be a scalar. */
+  private def text(call: AST.Call, fragment: Fragment.Some): Option[Token.Part] =
+    fragment match {
+      case Fragment.Built(Node.IScalar(_, _, value, location)) =>
+        Some(Token.Called(value, DirectiveLocation(call.location, call.name, location)))
+      case Fragment.Parsed(_, _, errors, sources) =>
+        this.errors ++= errors
+        included ++= sources
+        report(DirectiveNotScalar(call.location, call.name))
+        None
+      case Fragment.Built(_) =>
+        report(DirectiveNotScalar(call.location, call.name))
+        None
     }
 
   /** The fields of a fragment in statement position `depth` levels deep, which must be a map and fit there. */

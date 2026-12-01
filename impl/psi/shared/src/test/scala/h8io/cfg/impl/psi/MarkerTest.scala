@@ -66,7 +66,7 @@ class MarkerTest extends AnyFlatSpec with Matchers {
   }
 
   they should "get the value with its escapes read and its substitutions resolved" in {
-    val root = loaded(loader(upper), "h: db\nu: @t \"\"\"upper\n  jdbc:${h}\\t\n  \"\"\"\nv: ${u}")
+    val root = loaded(loader(upper), "h: db\nu: @t \"\"\"upper\n  jdbc:{$h}\\t\n  \"\"\"\nv: $u")
     root("u") shouldBe
       Node.IScalar(
         Id.Key("u", Id.Root),
@@ -116,21 +116,21 @@ class MarkerTest extends AnyFlatSpec with Matchers {
 
   "A marker that fails" should "be reported at the marker, what depends on the block not failing with it" in {
     val failing = marker("fails")((_, _) => Left(Problem("no")))
-    errors(loader(upper, failing), "a: \"\"\"upper fails\n  v\n  \"\"\"\nb: ${a}") shouldBe
+    errors(loader(upper, failing), "a: \"\"\"upper fails\n  v\n  \"\"\"\nb: $a") shouldBe
       List(MarkerFailed(at(1, 13), "fails", Problem("no")))
   }
 
   "A marked block" should "be caught in a cycle, and resolved once however many refer to it" in {
     val identity = marker("identity")((_, value) => Right(value))
-    errors(loader(identity), "a: \"\"\"identity\n  ${a}\n  \"\"\"") shouldBe List(SubstitutionCycle(at(2, 3), "a"))
-    errors(loader(identity), "a: \"\"\"identity\n  ${b}\n  \"\"\"\nb: \"\"\"identity\n  ${a}\n  \"\"\"") shouldBe
+    errors(loader(identity), "a: \"\"\"identity\n  {$a}\n  \"\"\"") shouldBe List(SubstitutionCycle(at(2, 3), "a"))
+    errors(loader(identity), "a: \"\"\"identity\n  {$b}\n  \"\"\"\nb: \"\"\"identity\n  {$a}\n  \"\"\"") shouldBe
       List(SubstitutionCycle(at(5, 3), "a"))
-    errors(loader(identity), "a: \"\"\"identity\n  ${missing}\n  \"\"\"\nb: ${a}\nc: ${a}") shouldBe
+    errors(loader(identity), "a: \"\"\"identity\n  {$missing}\n  \"\"\"\nb: $a\nc: $a") shouldBe
       List(UnresolvedSubstitution(at(2, 3), "missing"))
   }
 
   it should "be a scalar with nothing to look into" in {
-    errors(loader(upper), "a: \"\"\"upper\n  v\n  \"\"\"\nb: ${a.x}") shouldBe
+    errors(loader(upper), "a: \"\"\"upper\n  v\n  \"\"\"\nb: $a.x") shouldBe
       List(UnresolvedSubstitution(at(4, 4), "a.x"))
   }
 
@@ -149,7 +149,7 @@ class MarkerTest extends AnyFlatSpec with Matchers {
   }
 
   "A block with markers" should "run them below an optional substitution that finds nothing, the block standing" in {
-    value(loaded(loader(upper), "h: db\nu: \"\"\"upper\n  jdbc:${h}\n  \"\"\"\nu: $?missing")("u")) shouldBe "JDBC:DB"
+    value(loaded(loader(upper), "h: db\nu: \"\"\"upper\n  jdbc:{$h}\n  \"\"\"\nu: $?missing")("u")) shouldBe "JDBC:DB"
     value(loaded(loader(upper), "u: \"\"\"upper\n  abc\n  \"\"\"\nu: $?missing")("u")) shouldBe "ABC"
   }
 }

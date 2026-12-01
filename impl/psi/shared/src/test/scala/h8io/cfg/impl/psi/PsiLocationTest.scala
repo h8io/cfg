@@ -14,7 +14,7 @@ class PsiLocationTest extends AnyFlatSpec with Matchers {
 
   "ReferenceLocation" should "render the reference site first and the origin in parenthese" in {
     ReferenceLocation(app, "db.url", base).description shouldBe
-      "file:/etc/app/app.psi:12:9 (${db.url} from base.psi:3:7)"
+      "file:/etc/app/app.psi:12:9 ($db.url from base.psi:3:7)"
   }
 
   it should "render a chain of substitutions recursively" in {
@@ -22,12 +22,12 @@ class PsiLocationTest extends AnyFlatSpec with Matchers {
       SourceLocation("app.psi", 1, 4),
       "b",
       ReferenceLocation(SourceLocation("app.psi", 2, 4), "c", SourceLocation("app.psi", 3, 4)))
-    chain.description shouldBe "app.psi:1:4 (${b} from app.psi:2:4 (${c} from app.psi:3:4))"
+    chain.description shouldBe "app.psi:1:4 ($b from app.psi:2:4 ($c from app.psi:3:4))"
   }
 
   it should "render an origin of any kind through its description" in {
     val foreign = new Location { def description: String = "elsewhere" }
-    ReferenceLocation(app, "x", foreign).description shouldBe "file:/etc/app/app.psi:12:9 (${x} from elsewhere)"
+    ReferenceLocation(app, "x", foreign).description shouldBe "file:/etc/app/app.psi:12:9 ($x from elsewhere)"
   }
 
   "ConcatenationLocation" should "list its parts without their own site" in {
@@ -37,12 +37,19 @@ class PsiLocationTest extends AnyFlatSpec with Matchers {
         ReferenceLocation(SourceLocation("app.psi", 12, 17), "host", base),
         ReferenceLocation(SourceLocation("app.psi", 12, 25), "port", SystemPropertyLocation("db.port")) :: Nil
       )
-    ).description shouldBe "app.psi:12:9 (${host} from base.psi:3:7, ${port} from system property db.port)"
+    ).description shouldBe "app.psi:12:9 ($host from base.psi:3:7, $port from system property db.port)"
+  }
+
+  it should "name a call by its directive, and describe a part of another kind as it is" in {
+    ConcatenationLocation(
+      app,
+      ::(DirectiveLocation(app, "env", EnvironmentLocation("HOME")), SourceLocation("x.psi", 1, 2) :: Nil)
+    ).description shouldBe "file:/etc/app/app.psi:12:9 (#env from environment variable HOME, x.psi:1:2)"
   }
 
   it should "render a single part" in {
     ConcatenationLocation(app, ::(ReferenceLocation(app, "a", base), Nil)).description shouldBe
-      "file:/etc/app/app.psi:12:9 (${a} from base.psi:3:7)"
+      "file:/etc/app/app.psi:12:9 ($a from base.psi:3:7)"
   }
 
   "MergedLocation" should "list the earlier sites after the last one, the latest first" in {
@@ -59,7 +66,7 @@ class PsiLocationTest extends AnyFlatSpec with Matchers {
     }
     val description = link.description
     description.length shouldBe PsiLocation.DescriptionLimit + 1
-    description should startWith("s:41:4 (${a} from s:40:4 (${a} from")
+    description should startWith("s:41:4 ($a from s:40:4 ($a from")
     description should endWith("…")
     link.hashCode shouldBe link.hashCode
     MergedLocation(link, ::(link, Nil)).description.length shouldBe PsiLocation.DescriptionLimit + 1

@@ -126,7 +126,7 @@ class DepthTest extends AnyFlatSpec with Matchers {
         ("a:\n" + (0 until 64).map(i => "    " * i + "  - k:\n").mkString + "    " * 64 + "  v\n"),
       "braces" -> ("a: " + "{ a: " * 127 + "{ }" + " }" * 127),
       "a chain of substitutions" ->
-        ("a0: x" :: (1 to 128).map(i => "a" + i.toString + ": $" + "{a" + (i - 1).toString + "}").toList).reverse
+        ("a0: x" :: (1 to 128).map(i => "a" + i.toString + ": $a" + (i - 1).toString).toList).reverse
           .mkString("\n")
     )
     val loader = Psi.builder.withSystemProperties(Map.empty).build.fold(e => fail(e.toString), identity)
@@ -177,32 +177,32 @@ class DepthTest extends AnyFlatSpec with Matchers {
 
   "A substitution" should "fail where the value it grafts does not fit, resolved from higher up" in {
     // `z` is resolved first for `r`, a path being looked up with no step for its levels, and grafts `b` 3 levels down
-    errors("r: ${x.y.w.z}\nb { c: 1 }\nx { y { w { z: ${b} } } }") shouldBe
+    errors("r: $x.y.w.z\nb { c: 1 }\nx { y { w { z: $b } } }") shouldBe
       List(DepthExceeded(at(3, 16), 3, fatal = false))
   }
 
   "Resolution" should "fail, once, at the innermost substitution when it goes past the limit" in {
-    loads("a: ${b}\nb: ${c}\nc: ${d}\nd: 1") shouldBe true
-    errors("a: ${b}\nb: ${c}\nc: ${d}\nd: ${e}\ne: 1") shouldBe List(ResolutionTooDeep(at(4, 4), "e", 3))
+    loads("a: $b\nb: $c\nc: $d\nd: 1") shouldBe true
+    errors("a: $b\nb: $c\nc: $d\nd: $e\ne: 1") shouldBe List(ResolutionTooDeep(at(4, 4), "e", 3))
   }
 
   it should "count the levels it descends with the substitutions it follows" in {
-    loads("m { n { o: ${p} } }\np: 1") shouldBe true
-    errors("m { n { o: ${p} } }\np { q: 1 }") shouldBe List(ResolutionTooDeep(at(1, 12), "p", 3))
+    loads("m { n { o: $p } }\np: 1") shouldBe true
+    errors("m { n { o: $p } }\np { q: 1 }") shouldBe List(ResolutionTooDeep(at(1, 12), "p", 3))
     // a path is looked up with no step for its levels
-    loads("m { n { o: \"${p.q}\" } }\np { q: 1 }") shouldBe true
-    errors("m { n { o: \"${p}\" } }\np: ${r}\nr: 1") shouldBe List(ResolutionTooDeep(at(2, 4), "r", 3))
+    loads("m { n { o: \"{$p.q}\" } }\np { q: 1 }") shouldBe true
+    errors("m { n { o: \"{$p}\" } }\np: $r\nr: 1") shouldBe List(ResolutionTooDeep(at(2, 4), "r", 3))
   }
 
   it should "report the innermost substitution once, however many of its branches go past the limit" in {
-    errors("a: ${b}\nb { c { d {}, e {}, f {} } }") shouldBe List(ResolutionTooDeep(at(1, 4), "b", 3))
+    errors("a: $b\nb { c { d {}, e {}, f {} } }") shouldBe List(ResolutionTooDeep(at(1, 4), "b", 3))
   }
 
   it should "go past the limit or not whatever order the keys are written in" in {
     def chain(n: Int, link: String => String): List[String] =
       "a0: x" :: (1 to n).map(i => "a" + i.toString + ": " + link("a" + (i - 1).toString)).toList
-    def graft(key: String) = "$" + "{" + key + "}"
-    def concatenation(key: String) = "\"$" + "{" + key + "}-\""
+    def graft(key: String) = "$" + key
+    def concatenation(key: String) = "\"{$" + key + "}-\""
     for (link <- List(graft _, concatenation _)) {
       val (forward, reverse) = (chain(3, link), chain(4, link))
       loads(forward.mkString("\n")) shouldBe true
@@ -216,11 +216,11 @@ class DepthTest extends AnyFlatSpec with Matchers {
 
   it should "count a substitution resolved before as deep as resolving it went, where it stands in the tree too" in {
     // `a` resolved first, from the root, 2 steps deep: grafted 2 levels down it goes past, as it does in reverse
-    errors("b { c: 1 }\na: ${b}\nx { y: ${a} }") shouldBe List(ResolutionTooDeep(at(3, 8), "a", 3))
-    errors("x { y: ${a} }\na: ${b}\nb { c: 1 }") shouldBe List(ResolutionTooDeep(at(2, 4), "b", 3))
+    errors("b { c: 1 }\na: $b\nx { y: $a }") shouldBe List(ResolutionTooDeep(at(3, 8), "a", 3))
+    errors("x { y: $a }\na: $b\nb { c: 1 }") shouldBe List(ResolutionTooDeep(at(2, 4), "b", 3))
     // `p` resolved for `r` first, 1 step deep, then reached where it stands, 2 levels deep
-    val first = "r: ${x.y.p}\nx { y { p: ${c1} } }\nc1: ${c0}\nc0: v"
-    val last = "x { y { p: ${c1} } }\nc1: ${c0}\nc0: v\nr: ${x.y.p}"
+    val first = "r: $x.y.p\nx { y { p: $c1 } }\nc1: $c0\nc0: v"
+    val last = "x { y { p: $c1 } }\nc1: $c0\nc0: v\nr: $x.y.p"
     loader(4).parse("s", first).isRight shouldBe true
     loader(4).parse("s", last).isRight shouldBe true
     errors(first) shouldBe List(ResolutionTooDeep(at(2, 12), "c1", 3))
@@ -265,7 +265,7 @@ class DepthTest extends AnyFlatSpec with Matchers {
 
   "A chain of substitutions" should "go 128 links at the default limit, and no further, in either order" in {
     def chain(n: Int): List[String] =
-      "a0: x" :: (1 to n).map(i => "a" + i.toString + ": $" + "{a" + (i - 1).toString + "}").toList
+      "a0: x" :: (1 to n).map(i => "a" + i.toString + ": $a" + (i - 1).toString).toList
     for {
       n <- List(128, 129, 100000)
       order <- List(chain(n), chain(n).reverse)
@@ -275,13 +275,13 @@ class DepthTest extends AnyFlatSpec with Matchers {
 
   "A path of any length" should "be followed, rendered and described with no recursion" in {
     val path = Seq.fill(100000)("x").mkString(".")
-    Psi.parse("s", "a: $" + "{?" + path + "}").map(_.size) shouldBe Right(0)
-    Psi.parse("s", "a: $" + "{" + path + "}").left.map(_.errors.map(_.message)) shouldBe
+    Psi.parse("s", "a: $?" + path).map(_.size) shouldBe Right(0)
+    Psi.parse("s", "a: $" + path).left.map(_.errors.map(_.message)) shouldBe
       Left(List("nothing at '" + "x." * 10 + "…' to substitute"))
-    Psi.parse("s", "a: x $" + "{" + path + "}").left.map(_.errors.map(_.message)) shouldBe
+    Psi.parse("s", "a: x $" + path).left.map(_.errors.map(_.message)) shouldBe
       Left(List("a value right after another; values never join"))
-    Psi.parse("s", "#x(1 \"$" + "{" + path + "}\")*").left.map(_.errors.map(_.message)) shouldBe
-      Left(List("expected ',' or a line break, found a quoted string \"$" + "{" + "x." * 8 + "x…"))
+    Psi.parse("s", "#x(1 \"{$" + path + "}\")*").left.map(_.errors.map(_.message)) shouldBe
+      Left(List("expected ',' or a line break, found a quoted string \"{$" + "x." * 8 + "x…"))
   }
 
   "Input of any depth" should "give errors, never overflow the stack, at the default limit" in {
@@ -293,7 +293,7 @@ class DepthTest extends AnyFlatSpec with Matchers {
       Seq.fill(n)("a").mkString(".") + ": 1",
       "#x(" + "(" * n,
       "a: 1 " + "[" * n,
-      (1 to n).map(i => "a" + i.toString + ": $" + "{a" + (i + 1).toString + "}").mkString("\n"),
+      (1 to n).map(i => "a" + i.toString + ": $a" + (i + 1).toString).mkString("\n"),
       // tags alone on their line, their value below: read past with no recursion
       "a:\n  " + "@t " * n + "1",
       "a:\n  - " + "@t " * n + "1",
@@ -306,8 +306,8 @@ class DepthTest extends AnyFlatSpec with Matchers {
     "not overflow the stack" in {
       val n = 100000
       val text =
-        ("a0: null" +: (1 to n).map(i => "a" + i.toString + ": $" + "{a" + (i - 1).toString + "}") :+
-          ("b: \"$" + "{a" + n.toString + "}\"")).mkString("\n")
+        ("a0: null" +: (1 to n).map(i => "a" + i.toString + ": $a" + (i - 1).toString) :+
+          ("b: \"{$a" + n.toString + "}\"")).mkString("\n")
       // a limit as high as the chain: written in order, each link finds the one before resolved, and nothing recurses
       val loader =
         Psi.builder.withDepthLimit(n + 1).withSystemProperties(Map.empty).build.fold(e => fail(e.toString), identity)

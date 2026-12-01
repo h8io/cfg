@@ -3,7 +3,7 @@
 
 base-config: true
 
-src: ${source}
+src: $source
 
 property: 12
 

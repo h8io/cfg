@@ -7,7 +7,7 @@ import h8io.cfg.pages.Example
 
 A directive is `#name(arguments)`, or `#name` with none: a call the loader makes where it stands, which gives a value,
 or marked with a `*`, `#name(arguments)*`, the fields of a map among fields or the elements of a sequence among
-elements. Psi has three, `#prop`, `#env` and `#include`, and a program can [add its
+elements; in quotes, `{#name(arguments)}` puts what it gives in the string ([in a string](#in-a-string)). Psi has three, `#prop`, `#env` and `#include`, and a program can [add its
 own](extending.md) or turn one off. Arguments are literals — strings, integers, bare names — positional ones
 first, then named ones, `name: value`. Where a directive stands decides what it may give, as for a substitution:
 [injections](substitutions.md#injections) say how.
@@ -35,10 +35,34 @@ db {
   host: localhost
   host: #prop("db.host", optional: true)
   port: #env(DB_PORT, default: 5432)
-  url: "${db.host}:${db.port}"
+  url: "{$db.host}:{$db.port}"
 }
 """,
   Psi.builder.withSystemProperties(Map("db.host" -> "db.prod")).withEnvironment(Map.empty).build.toOption.get)
+```
+
+## In a string
+
+Inside `"…"` and `"""…"""`, `{#name(arguments)}` puts what the call gives in the string, as `{$path}` puts what a
+substitution finds: `"{#env(HOME)}/logs"` needs no key to hold the variable.
+
+- What it gives must be a value: a block, a sequence or `null` is an error at the call. A call that gives nothing,
+  `optional: true` with nothing set, reads as the empty string.
+- Its arguments are read by their own rules, as a [formatter's](substitutions.md#formatters) are, so a `"` or a `}`
+  inside a literal closes neither the string nor the call: `"{#env(name: "HOME")}/logs"` is one string.
+- It is part of a string, never an injection: `{#d*}` is an error, and so is a formatter after it,
+  `{#d; join(",")}`. Outside quotes a call is never part of a word: `x{#d}` is an error, and `x#d` is text.
+- `\{#` is the text `{#`, which a Mustache or a Jinja template in `"…"` needs, `{{#if}}` written `{\{#if}}`; a raw
+  string, `'…'` or `'''…'''`, takes it as written.
+
+```scala mdoc:passthrough
+Example.psi(
+  """
+logs: "{#env(LOG_DIR, default: "/var/log")}/orders"
+home: "{#prop("user.home", optional: true)}/.orders"
+template: '{{#if user}}hi{{/if}}'
+""",
+  Psi.builder.withSystemProperties(Map.empty).withEnvironment(Map("LOG_DIR" -> "/srv/log")).build.toOption.get)
 ```
 
 ## Including other sources

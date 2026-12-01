@@ -204,11 +204,18 @@ final case class InvalidArgument(location: SourceLocation, argument: String) ext
   def message: String = "the value of argument " + Message.quote(argument) + " cannot be taken"
 }
 
-/** `\${` in a string argument, which is literal; escaped, it is text. */
+/** A substitution in an argument, `\$a` or `{\$a}` in a string, which is literal; quoted and escaped, it is text. */
 final case class SubstitutionInArgument(location: SourceLocation) extends PsiError {
   def message: String = "a substitution in an argument, which is taken as written"
 
-  override def hint: Option[String] = Some("to mean the text, quote it, and write '\\${' for '${'")
+  override def hint: Option[String] = Some("to mean the text, quote it, and write '\\{$' for '{$'")
+}
+
+/** `{#` in a string argument, a call, which an argument cannot hold; escaped, it is text. */
+final case class CallInArgument(location: SourceLocation) extends PsiError {
+  def message: String = "a call in an argument, which is taken as written"
+
+  override def hint: Option[String] = Some("to mean the text, write '\\{#' for '{#'")
 }
 
 /** With no marker, two lines of a triple-quoted block whose indents are not one a prefix of the other, such as a tab
@@ -302,14 +309,14 @@ final case class MissingDirectiveName(location: SourceLocation) extends PsiError
   override def hint: Option[String] = Some("a comment is written '//' or '/* … */'")
 }
 
-/** Whitespace inside `\${…}`. */
+/** Whitespace inside `{$…}`. */
 final case class WhitespaceInSubstitution(location: SourceLocation) extends PsiError {
-  def message: String = "whitespace inside '${" + "…}'"
+  def message: String = "whitespace inside '{$…}'"
 
   override def hint: Option[String] = Some("remove it")
 }
 
-/** A `\${…}` whose path cannot be read; the error points at the `\${`. */
+/** A substitution whose path cannot be read, `{$…}` in quotes; the error points at the `{$`. */
 final case class InvalidSubstitution(location: SourceLocation) extends PsiError {
   def message: String = "the path of a substitution cannot be read"
 
@@ -371,13 +378,13 @@ final case class ExpectedArgument(location: SourceLocation, found: String) exten
   def message: String = "expected an argument, found " + found
 }
 
-/** A value right after another, as in HOCON's `"jdbc:"\${host}` or `"a" \${b}`: values never join, and a concatenation
-  * is one scalar with `\${…}` inside it, `"jdbc:\${host}"`. The error points at the second value.
+/** A value right after another, as in HOCON's `"jdbc:"\$host` or `"a" \$b`: values never join, and a concatenation is
+  * one scalar with substitutions inside it, `"jdbc:{\$host}"`. The error points at the second value.
   */
 final case class JoinedValues(location: SourceLocation) extends PsiError {
   def message: String = "a value right after another; values never join"
 
-  override def hint: Option[String] = Some("write a concatenation as one string, as in \"jdbc:${" + "host}\"")
+  override def hint: Option[String] = Some("write a concatenation as one string, as in \"jdbc:{$host}\"")
 }
 
 /** A value in backticks, which are for names: a quoted value is written in `"…"`. */
@@ -550,12 +557,12 @@ final case class DepthExceeded(location: SourceLocation, limit: Int, fatal: Bool
   override def hint: Option[String] = Some("nest it less, or build the loader with a higher withDepthLimit")
 }
 
-/** `\${path}` at `location`, the innermost substitution being resolved when resolution went more than `limit` steps
-  * deep, each a level descended or a substitution followed.
+/** `\$path` at `location`, the innermost substitution being resolved when resolution went more than `limit` steps deep,
+  * each a level descended or a substitution followed.
   */
 final case class ResolutionTooDeep(location: SourceLocation, path: String, limit: Int) extends PsiError {
   def message: String =
-    "resolving '$" + "{" + Message.cut(path) + "}' goes more than " + limit.toString +
+    "resolving '$" + Message.cut(path) + "' goes more than " + limit.toString +
       " steps deep, levels and substitutions together"
 
   override def hint: Option[String] =
@@ -573,13 +580,13 @@ final case class FragmentTooLarge(location: SourceLocation, name: String, limit:
     Some("give less, such as a YAML alias used fewer times, or build the loader with a higher withSizeLimit")
 }
 
-/** A graft, of `\${path}` at `location`, that would take the nodes grafts copy into the tree past `limit`: the first
+/** A graft, of `\$path` at `location`, that would take the nodes grafts copy into the tree past `limit`: the first
   * thing resolution would build past either of its size limits, the nodes of the fragments handlers built counted
   * first.
   */
 final case class ResolutionTooLarge(location: SourceLocation, path: String, limit: Int) extends PsiError {
   def message: String =
-    "grafting '$" + "{" + Message.cut(path) + "}' copies more than " + limit.toString +
+    "grafting '$" + Message.cut(path) + "' copies more than " + limit.toString +
       " nodes into the tree, substitutions together"
 
   override def hint: Option[String] =
@@ -597,39 +604,39 @@ final case class ConcatenationTooLong(location: SourceLocation, limit: Int) exte
     Some("concatenate long values fewer times, or build the loader with a higher withSizeLimit")
 }
 
-/** `\${path}`, alone or in a concatenation, at `location`, the `\${`, with nothing at `path` in the tree.
+/** `\$path`, alone or in a concatenation, at `location`, the `$` or the `{$`, with nothing at `path` in the tree.
   */
 final case class UnresolvedSubstitution(location: SourceLocation, path: String) extends PsiError {
   def message: String = "nothing at " + Message.quote(path) + " to substitute"
 
-  override def hint: Option[String] = Some("write '${?" + Message.cut(path) + "}' if it may be missing")
+  override def hint: Option[String] = Some("write '$?" + Message.cut(path) + "' if it may be missing")
 }
 
-/** `\${path}` at `location` that leads back to itself, directly or through other substitutions. Reported once, at the
+/** `\$path` at `location` that leads back to itself, directly or through other substitutions. Reported once, at the
   * reference that closes the cycle.
   */
 final case class SubstitutionCycle(location: SourceLocation, path: String) extends PsiError {
-  def message: String = "'${" + Message.cut(path) + "}' leads back to itself"
+  def message: String = "'$" + Message.cut(path) + "' leads back to itself"
 }
 
-/** `\${path}` at `location`, with an index from the end, that leads back to itself: counting from the end needs every
+/** `\$path` at `location`, with an index from the end, that leads back to itself: counting from the end needs every
   * element of the sequence, and an element walked past to find the end is the reference itself or needs it.
   */
 final case class CycleFromEnd(location: SourceLocation, path: String) extends PsiError {
   def message: String =
-    "'${" + Message.cut(path) + "}' counts from the end of a sequence that needs it to know where its end is"
+    "'$" + Message.cut(path) + "' counts from the end of a sequence that needs it to know where its end is"
 
   override def hint: Option[String] =
     Some("an index from 0 needs only the elements before it; or refer to the sequence from outside it")
 }
 
-/** `\${path}` at `location`, a part of a concatenation, referring to a node that is not a scalar: a map, a sequence or
+/** `\$path` at `location`, a part of a concatenation, referring to a node that is not a scalar: a map, a sequence or
   * `null`, defined at `origin`.
   */
 final case class NonScalarInConcatenation(location: SourceLocation, path: String, origin: PsiLocation)
     extends PsiError {
   def message: String =
-    "'${" + Message.cut(path) + "}' in a string is not a scalar; it is defined at " + origin.description
+    "'$" + Message.cut(path) + "' in a string is not a scalar; it is defined at " + origin.description
 }
 
 /** Among the fields of a block, an unquoted scalar holding a substitution and more than it: an injection stands alone
@@ -651,12 +658,12 @@ final case class TaggedInjection(location: SourceLocation) extends PsiError {
     Some("remove the tag, or the '*' to put the node itself")
 }
 
-/** An injection among the elements of a sequence, at `location`, of `\${path}`, which is not a sequence; `found` is
-  * where its node is defined.
+/** An injection among the elements of a sequence, at `location`, of `\$path`, which is not a sequence; `found` is where
+  * its node is defined.
   */
 final case class InjectionNotSequence(location: SourceLocation, path: String, found: PsiLocation) extends PsiError {
   def message: String =
-    "'${" + Message.cut(path) + "}' injected among elements is not a sequence; it is defined at " + found.description
+    "'$" + Message.cut(path) + "' injected among elements is not a sequence; it is defined at " + found.description
 
   override def hint: Option[String] = Some("remove the '*' to put it as one element")
 }
@@ -670,12 +677,12 @@ final case class DirectiveNotSequence(location: SourceLocation, name: String) ex
   override def hint: Option[String] = Some("remove the '*' to put what it gives as one element")
 }
 
-/** An injection after a key, `a: \${path*}` at `location`, of a node that is neither a map nor a sequence, so that the
+/** An injection after a key, `a: \$path*` at `location`, of a node that is neither a map nor a sequence, so that the
   * node it makes is neither; `found` is where the node is defined.
   */
 final case class InjectionNotContainer(location: SourceLocation, path: String, found: PsiLocation) extends PsiError {
   def message: String =
-    "'${" + Message.cut(path) + "}' injected after a key is neither a map nor a sequence; it is defined at " +
+    "'$" + Message.cut(path) + "' injected after a key is neither a map nor a sequence; it is defined at " +
       found.description
 
   override def hint: Option[String] = Some("remove the '*' to graft it whole")
@@ -697,12 +704,12 @@ final case class InjectionAtRoot(location: SourceLocation) extends PsiError {
   override def hint: Option[String] = Some("inject into a block, or include the source at the root with #include")
 }
 
-/** An injection among the fields of a block, at `location`, of `\${path}`, which is not a map; `found` is where its
-  * node is defined.
+/** An injection among the fields of a block, at `location`, of `\$path`, which is not a map; `found` is where its node
+  * is defined.
   */
 final case class InjectionNotMap(location: SourceLocation, path: String, found: PsiLocation) extends PsiError {
   def message: String =
-    "'${" + Message.cut(path) + "}' injected among fields is not a map; it is defined at " + found.description
+    "'$" + Message.cut(path) + "' injected among fields is not a map; it is defined at " + found.description
 }
 
 /** A loader's marker that failed on a block's value, with its handler's error; the block stands for its value with none
@@ -754,7 +761,7 @@ final case class FormatterFailed(location: SourceLocation, name: String, error: 
   override def hint: Option[String] = error.hint
 }
 
-/** A formatted substitution marked with a `*`, `\${a*; f(…)}`: what a formatter gives is a string, which is neither
+/** A formatted substitution marked with a `*`, `{\$a*; f(…)}`: what a formatter gives is a string, which is neither
   * fields nor elements.
   */
 final case class FormattedInjection(location: SourceLocation) extends PsiError {
@@ -777,13 +784,64 @@ final case class UndashedElement(location: SourceLocation) extends PsiError {
   override def hint: Option[String] = Some("write '- ' before it: '- $a' is one element, '- $a*' the elements of a")
 }
 
-/** A `*` marking a substitution that is not a whole value, element or field line: in a concatenation, `x\$b*`, or in
-  * quotes, `"\${b*}"`, where it would turn a string into an injection.
+/** A `*` marking a substitution or a call that is not a whole value, element or field line: in a concatenation,
+  * `x\$b*`, or in quotes, `"{\$b*}"` or `"{#d*}"`, where it would turn a string into an injection.
   */
 final case class MarkedInString(location: SourceLocation) extends PsiError {
   def message: String = "a '*' marks an injection, and a string cannot hold one"
 
-  override def hint: Option[String] = Some("write '$" + "{…}*' for the text '*' after a substitution")
+  override def hint: Option[String] =
+    Some("write '$a*' alone outside quotes to inject, or '\"{$a}*\"' for the text '*' after a substitution")
+}
+
+/** `\${` outside quotes, read as text: a substitution there is `\$path`, with no braces. */
+final case class BracedSubstitution(location: SourceLocation) extends PsiError {
+  def message: String = "'$" + "{' outside quotes, where a substitution is written with no braces"
+
+  override def hint: Option[String] =
+    Some("write '$path', or quote the value when the braces end the path, as in \"{$name}.txt\"")
+}
+
+/** `{$` or `{#` in an unquoted scalar, read as text: braces around a substitution or a call stand in quotes only.
+  *
+  * @param opening
+  *   what was written, `{$` or `{#`
+  */
+final case class BracesOutsideQuotes(location: SourceLocation, opening: String) extends PsiError {
+  def message: String =
+    Message.quote(opening) + " outside quotes, where braces around " +
+      (if (opening == "{#") "a call" else "a substitution") + " are not written"
+
+  override def hint: Option[String] =
+    Some(
+      if (opening == "{#") "quote the value, as in \"x{#env(name: \"HOME\")}\""
+      else "write '$path' with no braces, or quote the value, as in \"x{$path}.txt\"")
+}
+
+/** A call in quotes, `{#name(…)}`, that cannot be read from here; the error points at the first character that does not
+  * fit, and the call is skipped.
+  */
+final case class InvalidCall(location: SourceLocation) extends PsiError {
+  def message: String = "the call cannot be read from here"
+
+  override def hint: Option[String] =
+    Some("a call in a string is '{#name}' or '{#name(arguments)}', the arguments in parentheses touching its name")
+}
+
+/** A formatter on a call in quotes, `{#d(…); join(",")}`, which takes none. */
+final case class FormattedCall(location: SourceLocation) extends PsiError {
+  def message: String = "a call in a string takes no formatter"
+
+  override def hint: Option[String] = Some("give what it gives a key, and format a substitution of that")
+}
+
+/** A call in quotes, `{#name(…)}`, whose handler gave something other than a scalar, `null` included: a string holds
+  * text only.
+  */
+final case class DirectiveNotScalar(location: SourceLocation, name: String) extends PsiError {
+  def message: String = Message.directive(name) + " in a string gave something other than a scalar"
+
+  override def hint: Option[String] = Some("make it the value of a field")
 }
 
 /** A call of a directive the loader has no handler for. */

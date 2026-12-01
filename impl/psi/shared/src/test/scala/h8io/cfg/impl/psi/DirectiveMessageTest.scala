@@ -13,6 +13,8 @@ class DirectiveMessageTest extends AnyFlatSpec with Matchers {
     text(DisabledDirective(at, "a b")) shouldBe (("directive '#`a b`' is disabled in this loader", None))
     text(DirectiveNotMap(at, "x")) shouldBe
       (("'#x' as a statement gave something other than a map", Some("make it the value of a field")))
+    text(DirectiveNotScalar(at, "x")) shouldBe
+      (("'#x' in a string gave something other than a scalar", Some("make it the value of a field")))
   }
 
   "A handler's failure" should "be shown under its directive, with its hint" in {

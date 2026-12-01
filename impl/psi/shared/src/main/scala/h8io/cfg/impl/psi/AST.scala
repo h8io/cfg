@@ -29,8 +29,8 @@ private[psi] object AST {
     */
   final case class DirectiveStatement(call: Call, doc: Option[String]) extends Statement
 
-  /** An injection, `$path*` or `${path*}` alone among the fields of a block: the fields of the map at `path`, merged
-    * there as if written there.
+  /** An injection, `\$path*` alone among the fields of a block: the fields of the map at `path`, merged there as if
+    * written there.
     */
   final case class InjectionStatement(path: Id.Branch, optional: Boolean, location: SourceLocation, doc: Option[String])
       extends Statement
@@ -80,14 +80,14 @@ private[psi] object AST {
   /** `[ … ]`. */
   final case class Sequence(elements: Vector[Element], tag: Option[String], location: PsiLocation) extends Value
 
-  /** `\${path}` or `\${?path}` unquoted and alone: the node it refers to, grafted whole, as a field's value or as an
+  /** `\$path` or `\$?path` unquoted and alone: the node it refers to, grafted whole, as a field's value or as an
     * element of a sequence.
     */
   final case class Substitution(path: Id.Branch, optional: Boolean, tag: Option[String], location: SourceLocation)
       extends Value
 
-  /** An injection after a key, `a: $b*` or `a: #d(…)*`: a node of what it finds or gives, a map holding its fields or a
-    * sequence holding its elements, with the tag written before it and none of the found node's own.
+  /** An injection after a key, `a: \$b*` or `a: #d(…)*`: a node of what it finds or gives, a map holding its fields or
+    * a sequence holding its elements, with the tag written before it and none of the found node's own.
     */
   final case class Contents(item: Injected, tag: Option[String], location: SourceLocation) extends Value
 
@@ -108,17 +108,13 @@ private[psi] object AST {
     final case class Referring(reference: Token.Reference) extends Injected
   }
 
-  /** A scalar with `\${…}` inside it, or quoted around one alone, such as `"\${a}"`: always a scalar.
+  /** A scalar with substitutions or calls inside it, unquoted, `jdbc:\$host/db`, or quoted, even around one alone, such
+    * as `"{\$a}"`: always a scalar.
     *
     * @param parts
-    *   text and substitutions in the order written, as the lexer read them
+    *   text, substitutions and calls in the order written, as the lexer read them, a call as what it gave once expanded
     */
   final case class Concatenation(parts: Vector[Token.Part], tag: Option[String], location: SourceLocation) extends Value
-
-  /** `\${path; name(…)}` unquoted and alone: the text the formatter gives for the node found, a scalar; nothing when an
-    * optional one finds nothing.
-    */
-  final case class Formatted(part: Token.Formatted, tag: Option[String], location: SourceLocation) extends Value
 
   /** A block, a scalar or a concatenation, with the loader's markers to run over its value once its substitutions are
     * resolved.

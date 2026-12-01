@@ -1,10 +1,10 @@
 5 errors in 1 source
 formatter-errors.psi
-  4:26: a second formatter in one substitution
+  4:27: a second formatter in one substitution
         hint: give a substitution one formatter
-  5:27: whitespace inside '${…}'
+  5:28: whitespace inside '{$…}'
         hint: remove it
-  8:19: unknown formatter 'csv'
-  9:19: argument 'separator' is required and not given
-  12:11: a formatted substitution cannot inject: a string is no fields or elements
+  8:20: unknown formatter 'csv'
+  9:20: argument 'separator' is required and not given
+  12:12: a formatted substitution cannot inject: a string is no fields or elements
          hint: remove the '*', or the formatter

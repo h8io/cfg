@@ -54,14 +54,14 @@ test("parseNode keeps tags, locations, paths and the order of keys", () => {
 });
 
 test("a substituted node is located where it stands, and described with where it came from", () => {
-  const location = parseNode("s", "a: 1\nb: ${a}").get("b").location;
+  const location = parseNode("s", "a: 1\nb: $a").get("b").location;
   assert.equal(location.line, 2);
   assert.equal(location.column, 4);
-  assert.match(location.description, /s:2:4.*\$\{a\}.*s:1:4/);
+  assert.match(location.description, /s:2:4 \(\$a from s:1:4\)/);
 });
 
 test("a load throws PsiErrors, every error with its place, and the report as the message", () => {
-  const e = errorsOf(() => parse("b", "a: ${nope}\nc: ${gone}"));
+  const e = errorsOf(() => parse("b", "a: $nope\nc: $gone"));
   assert.ok(e instanceof PsiErrors);
   assert.ok(e instanceof Error);
   assert.equal(e.name, "PsiErrors");
@@ -73,7 +73,7 @@ test("a load throws PsiErrors, every error with its place, and the report as the
 
 test("check gives the errors of the syntax alone", () => {
   assert.deepEqual(check("c", "a: 1"), []);
-  const errors = check("c", "a: ${nope}\nb: [");
+  const errors = check("c", "a: $nope\nb: [");
   assert.equal(errors.length, 1);
   assert.equal(errors[0].line, 2);
 });
@@ -104,7 +104,7 @@ test("a directive gives values, nodes, tagged values, parsed sources and nothing
         apply: (args, context) => ({ k: args.k, o: args.o, n: 3, f: false, skip: undefined, at: context.source }) },
       node: { apply: () => parseNode("n", "z: @y 1").get("z") },
       tag: { apply: () => tagged("q", [1, tagged("r", "s")]) },
-      parsed: { apply: (args, context) => context.parse("inner", "p: 1\nq: ${a.k}") },
+      parsed: { apply: (args, context) => context.parse("inner", "p: 1\nq: $a.k") },
       none: { apply: () => undefined },
     },
   });
@@ -148,7 +148,7 @@ test("markers and formatters run over values and nodes", () => {
         apply: args => node => String(node.length + Number(args.plus ?? 0)) },
     },
   });
-  assert.deepEqual(load.parse("m", 'a: """up\n  hi\n  """\nz: [1, 2]\nc: "${z; count(plus: 1)}"'),
+  assert.deepEqual(load.parse("m", 'a: """up\n  hi\n  """\nz: [1, 2]\nc: "{$z; count(plus: 1)}"'),
     { a: "HI", z: ["1", "2"], c: "3" });
 });
 

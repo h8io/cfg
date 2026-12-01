@@ -52,14 +52,13 @@ private[psi] object Token {
   /** `#name`, before its arguments */
   final case class Directive(name: String) extends Kind
 
-  /** `$path*`, `${path*}` or their optional forms, unquoted and alone: an injection, the substitution marked with a
-    * `*`.
-    */
+  /** `\$path*` or `\$?path*`, unquoted and alone: an injection, the substitution marked with a `*`. */
   final case class Spread(reference: Reference) extends Kind
 
-  /** A scalar in value position, as text and the substitutions inside it, in order: unquoted, or `quoted` in any of
-    * `"…"`, `"""…"""`, `'…'` and `'''…'''`, its escapes interpreted and the layout of a block applied. Consecutive text
-    * is one part; `""` has no parts. `markers` are the loader's markers on a block, to run over its value.
+  /** A scalar in value position, as text and the substitutions and calls inside it, in order: unquoted, or `quoted` in
+    * any of `"…"`, `"""…"""`, `'…'` and `'''…'''`, its escapes interpreted and the layout of a block applied.
+    * Consecutive text is one part; `""` has no parts. `markers` are the loader's markers on a block, to run over its
+    * value.
     */
   final case class Scalar(parts: Vector[Part], quoted: Boolean, markers: Vector[MarkerParser.MarkerCall] = Vector.empty)
       extends Kind
@@ -68,12 +67,17 @@ private[psi] object Token {
 
   final case class Text(value: String) extends Part
 
-  /** `${path}` or `$path`, `${?path}` or `$?path` when `optional`, found at `location`. */
+  /** `\$path`, or `{\$path}` in quotes, `\$?path` or `{\$?path}` when `optional`, found at `location`. */
   final case class Reference(path: Id.Branch, optional: Boolean, location: SourceLocation) extends Part
 
-  /** `\${path; name(…)}`: a reference, and the formatter called on what it finds, bound to its arguments.
-    */
+  /** `{\$path; name(…)}`, in quotes: a reference, and the formatter called on what it finds, bound to its arguments. */
   final case class Formatted(reference: Reference, formatting: Formatting) extends Part
+
+  /** `{#name(…)}` in quotes, a call whose result is part of the string: not expanded yet. */
+  final case class Calling(call: AST.Call) extends Part
+
+  /** What a call in quotes gave once expanded, a scalar's `value`, at `location`, behind the call. */
+  final case class Called(value: String, location: DirectiveLocation) extends Part
 
   /** A formatter bound to its arguments: its `name`, the `call` as written after the `;` and the whitespace after it,
     * and the `location` of its name.
@@ -97,10 +101,10 @@ private[psi] object Token {
       format: Node.Some => Either[FormatterError, String])
       extends Formatting
 
-  /** Whether `part` is a substitution, formatted or not. */
+  /** Whether `part` is a substitution, formatted or not, or a call: what makes a scalar a concatenation. */
   def substitutes(part: Part): Boolean =
     part match {
-      case _: Reference | _: Formatted => true
+      case _: Reference | _: Formatted | _: Calling | _: Called => true
       case Text(_) => false
     }
 
@@ -138,9 +142,9 @@ private[psi] object Token {
       case Tag(name) => Message.quote("@" + named(name))
       case Integer(value) => Message.quote(value)
       case Directive(name) => Message.quote("#" + named(name))
-      case Spread(reference) => Message.quote(written(Vector(reference)).dropRight(1) + "*}")
+      case Spread(reference) => Message.quote(written(Vector(reference), quoted = false) + "*")
       case Scalar(parts, quoted, _) =>
-        val text = written(parts)
+        val text = written(parts, quoted)
         if (quoted) "a quoted string " + Message.cut("\"" + text + "\"") else Message.quote(text)
     }
 
@@ -149,12 +153,18 @@ private[psi] object Token {
     */
   private def named(name: String): String = if (name.isEmpty) "" else Id.Key(name, Id.Root).path
 
-  /** A scalar's parts as text, a substitution as `${path}`. */
-  def written(parts: Vector[Part]): String =
+  /** A scalar's parts as text, a substitution as `\$path` outside quotes and `{\$path}` in them, a call as
+    * `{#name(…)}`.
+    */
+  def written(parts: Vector[Part], quoted: Boolean): String =
     parts.iterator.map {
       case Text(value) => value
-      case Reference(path, optional, _) => "${" + (if (optional) "?" else "") + Message.path(path) + "}"
+      case Reference(path, optional, _) =>
+        val reference = "$" + (if (optional) "?" else "") + Message.path(path)
+        if (quoted) "{" + reference + "}" else reference
       case Formatted(Reference(path, optional, _), formatting) =>
-        "${" + (if (optional) "?" else "") + Message.path(path) + "; " + formatting.call + "}"
+        "{$" + (if (optional) "?" else "") + Message.path(path) + "; " + formatting.call + "}"
+      case Calling(call) => "{#" + named(call.name) + (if (call.arguments.isEmpty) "" else "(…)") + "}"
+      case Called(value, _) => value
     }.mkString
 }

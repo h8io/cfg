@@ -255,9 +255,9 @@ class IncludeTest extends AnyFlatSpec with Matchers {
 
   "Errors in an included source" should "come right after those of the source including it" in {
     val dir = Files.createTempDirectory("psi")
-    val m = write(dir, "m.psi", "x: ${nope1}\n#include(file: \"i\")*")
-    write(dir, "i.psi", "y: ${nope2}")
-    val n = write(dir, "n.psi", "z: ${nope3}")
+    val m = write(dir, "m.psi", "x: $nope1\n#include(file: \"i\")*")
+    write(dir, "i.psi", "y: $nope2")
+    val n = write(dir, "n.psi", "z: $nope3")
     loader(m.toUri.toURL, n.toUri.toURL).left.map(_.errors) shouldBe
       Left(
         List(
@@ -269,10 +269,10 @@ class IncludeTest extends AnyFlatSpec with Matchers {
 
   they should "be told apart, and each come after its own includer, when two are included by the same name" in {
     val dir = Files.createTempDirectory("psi")
-    val m = write(dir, "m/root.psi", "x: ${nope1}\n#include(file: \"common.psi\")*")
-    val n = write(dir, "n/root.psi", "y: ${nope3}\n#include(file: \"common.psi\")*")
-    write(dir, "m/common.psi", "a: ${nope2}")
-    write(dir, "n/common.psi", "b: ${nope4}")
+    val m = write(dir, "m/root.psi", "x: $nope1\n#include(file: \"common.psi\")*")
+    val n = write(dir, "n/root.psi", "y: $nope3\n#include(file: \"common.psi\")*")
+    write(dir, "m/common.psi", "a: $nope2")
+    write(dir, "n/common.psi", "b: $nope4")
     loader(m.toUri.toURL, n.toUri.toURL).left.map(_.errors) shouldBe
       Left(
         List(

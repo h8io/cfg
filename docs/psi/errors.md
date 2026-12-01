@@ -14,12 +14,12 @@ server {
   port: 8080 timeout: 5s
 }
 name: my service
-url: "jdbc:${db.host}"
+url: "jdbc:{$db.host}"
 """)
 ```
 
 Errors in the syntax come first. Substitutions are resolved only when there are none, so that a field the syntax lost
-is not reported as missing: `${db.host}` above is reported once the rest is fixed.
+is not reported as missing: `{$db.host}` above is reported once the rest is fixed.
 
 ## Limits
 

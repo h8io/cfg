@@ -3,7 +3,7 @@
 service {
   name: orders
   version: "2.14.0"
-  environment: ${?deploy.environment}
+  environment: $?deploy.environment
 }
 
 http {
@@ -23,9 +23,9 @@ database {
   host: db.internal
   port: 5432
   name: orders
-  url: "jdbc:postgresql://${database.host}:${database.port}/${database.name}"
+  url: "jdbc:postgresql://{$database.host}:{$database.port}/{$database.name}"
   user: orders_app
-  password: @secret ${?secrets.orders-db}
+  password: @secret $?secrets.orders-db
   pool { min: 2, max: 16, idle-timeout: 10m }
   migrations.locations: [classpath:db/migration, classpath:db/seed]
   health-query: """<

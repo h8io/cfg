@@ -100,11 +100,36 @@ class LexicalMessageTest extends AnyFlatSpec with Matchers {
   }
 
   "Substitutions" should "say what cannot be read" in {
-    text(WhitespaceInSubstitution(at)) shouldBe (("whitespace inside '${" + "…}'", Some("remove it")))
+    text(WhitespaceInSubstitution(at)) shouldBe (("whitespace inside '{$" + "…}'", Some("remove it")))
     text(InvalidSubstitution(at)) shouldBe
       ((
         "the path of a substitution cannot be read",
         Some(
           "a path is keys joined by dots and indexes in brackets, -1 the last, a key that is not bare in backticks")))
+  }
+
+  "Braces" should "say where a substitution and a call are written with them, and how otherwise" in {
+    text(BracedSubstitution(at)) shouldBe
+      ((
+        "'$" + "{' outside quotes, where a substitution is written with no braces",
+        Some("write '$" + "path', or quote the value when the braces end the path, as in \"{$" + "name}.txt\"")))
+    text(BracesOutsideQuotes(at, "{$")) shouldBe
+      ((
+        "'{$' outside quotes, where braces around a substitution are not written",
+        Some("write '$" + "path' with no braces, or quote the value, as in \"x{$" + "path}.txt\"")))
+    text(BracesOutsideQuotes(at, "{#")) shouldBe
+      ((
+        "'{#' outside quotes, where braces around a call are not written",
+        Some("quote the value, as in \"x{#env(name: \"HOME\")}\"")))
+  }
+
+  "A call in quotes" should "say what cannot be read" in {
+    text(InvalidCall(at)) shouldBe
+      ((
+        "the call cannot be read from here",
+        Some(
+          "a call in a string is '{#name}' or '{#name(arguments)}', the arguments in parentheses touching its name")))
+    text(FormattedCall(at)) shouldBe
+      (("a call in a string takes no formatter", Some("give what it gives a key, and format a substitution of that")))
   }
 }

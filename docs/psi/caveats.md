@@ -35,22 +35,52 @@ port: 8080 # the default
 ## An unquoted `$` is a substitution
 
 Outside quotes `$` always opens a [substitution](substitutions.md), and a path takes all it can: `$name.txt` is the
-path `name.txt`, not `name` and the text `.txt`. Braces end a path, `${name}.txt`, and quotes make `$` text:
+path `name.txt`, not `name` and the text `.txt`. A path that has to end there is written in quotes, where the braces
+end it, `"{$name}.txt"`, and where a `$` alone is text:
 
 ```scala mdoc:passthrough
 Example.psi("""
 name: report
-file: ${name}.txt
+file: "{$name}.txt"
 price: "$5"
+""")
+```
+
+## `${…}` in quotes is text
+
+In quotes only `{$` substitutes: `"${HOME}/bin"`, as a shell, Spring or HOCON writes it, is the text `${HOME}/bin`,
+with no error. A value written for HOCON loads with the text where a value was meant. Outside quotes `${…}` is an
+error, which says to drop the braces.
+
+```scala mdoc:passthrough
+Example.psi("""
+home: /home/app
+shell: "${home}/bin"
+psi: "{$home}/bin"
+""")
+```
+
+## `{#` in quotes is a call
+
+In `"…"` and `"""…"""`, `{$` opens a substitution and `{#` a [call](directives.md#in-a-string), so a Mustache,
+Handlebars or Jinja template there, with its `{{#if}}` and `{# … #}`, is read as calls. Write a template in
+`'''…'''`, which substitutes nothing, or each `{#` as `\{#`:
+
+```scala mdoc:passthrough
+Example.psi("""
+raw: '''
+  {{#items}}{{name}}{{/items}}
+  '''
+escaped: "{\{#items}}{{name}}{{/items}}"
 """)
 ```
 
 ## An optional substitution in a string can vanish
 
-`${?path}` with nothing at `path` is left out: a field disappears, an element is dropped, and inside a string it is
-empty, so that `"jdbc:${?db.host}/orders"` silently loses its host. `${?path; join(",")}` is no different: with
-nothing at `path` no formatter is called, and `[${?hosts; join(",")}]` is an empty sequence rather than one holding an
-empty string.
+`$?path` with nothing at `path` is left out: a field disappears, and an element is dropped. Inside a string it is
+empty, so that `"jdbc:{$?db.host}/orders"` silently loses its host, and a value in quotes is never left out:
+`a: "{$?b}"` is `""` when `b` is missing, where `a: $?b` leaves `a` out. `{$?path; join(",")}` is no different: with
+nothing at `path` no formatter is called, and the string is empty.
 
 ## A replacing value brings its own tag only
 
@@ -89,7 +119,7 @@ stood where the substitution is written ([substitutions](substitutions.md)):
 ```scala mdoc:passthrough
 Example.psi("""
 host: localhost
-url: "http://${host}/"
+url: "http://{$host}/"
 host: example.com
 """)
 ```
@@ -169,7 +199,7 @@ To keep the tag, write it again, `injected: @t`, or merge the field in rather th
 
 `$prefix*`, a whole value, is an [injection](substitutions.md#injections), not the text of `prefix` followed by `*`,
 and in a longer value, `$dir*.log`, it is an error. A glob or any other text with a `*` right after a substitution is
-written with braces, which end the path before it:
+written in quotes, where the braces end the path before it:
 
 ```scala mdoc:passthrough
 Example.psi("""
@@ -181,15 +211,15 @@ logs: $dir*.log
 ```scala mdoc:passthrough
 Example.psi("""
 dir: /var/log
-logs: ${dir}/*.log
+logs: "{$dir}/*.log"
 prefix: app
-pattern: ${prefix}*
+pattern: "{$prefix}*"
 """)
 ```
 
-## A formatter needs braces
+## A formatter needs quotes
 
-`${path; name(…)}` formats only in braces ([formatters](substitutions.md#formatters)). With none, `$hosts` is a
+`{$path; name(…)}` formats only in quotes ([formatters](substitutions.md#formatters)). Outside them, `$hosts` is a
 substitution and `;join(-)` text after it, a concatenation, and the error says that a sequence is no part of a
 string, with no word of a formatter:
 
@@ -211,16 +241,16 @@ quoted: "$hosts; join(-)"
 
 ## A formatter gives a string, and no tag
 
-A formatted substitution is one string, never the fields or elements of what it finds: marked with a `*`,
-`${hosts*; join(",")}`, it is an error. Nor does it keep the node's tag, as `${path}` does: it has only the one written
-before it:
+A formatted substitution is part of a string, never the fields or elements of what it finds: marked with a `*`,
+`{$hosts*; join(",")}`, it is an error. Nor does the string keep the node's tag, as `$path` does: it has only the one
+written before it:
 
 ```scala mdoc:passthrough
 Example.psi("""
 hosts: @hosts [a, b]
-copy: ${hosts}
-joined: ${hosts; join(",")}
-tagged: @csv ${hosts; join(",")}
+copy: $hosts
+joined: "{$hosts; join(",")}"
+tagged: @csv "{$hosts; join(",")}"
 """)
 ```
 

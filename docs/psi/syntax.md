@@ -16,7 +16,7 @@ backticks is never split.
 
 - An unquoted value runs to the first whitespace, `,`, `}` or `]`: `url: http://host:8080/path`. A value with
   whitespace in it is quoted.
-- `"…"` takes the escapes `\"`, ``\` ``, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, `\uXXXX` and `\$`.
+- `"…"` takes the escapes `\"`, ``\` ``, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, `\uXXXX` and `\{`.
 - `'…'` is raw, as Perl's single quotes: only `\'` and `\\` are escapes, so a regular expression is written as it is.
 - `null`, unquoted, is the one reserved word. `true`, `false` and every other word are plain strings.
 

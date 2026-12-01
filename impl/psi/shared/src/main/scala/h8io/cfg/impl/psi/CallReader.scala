@@ -153,7 +153,7 @@ private[psi] abstract class CallReader(
       if (i > start) Some(line.subSequence(start, i).toString) else invalid
     }
 
-  /** A string with the escapes of `"…"`; `\${` is an error, an argument being literal. */
+  /** A string with the escapes of `"…"`; `{$` and `{#` are errors, an argument being literal. */
   protected def quoted(): Option[String] = {
     val start = i
     i += 1
@@ -167,7 +167,8 @@ private[psi] abstract class CallReader(
         }
         i = end
       } else {
-        if (at(i, '$') && at(i + 1, '{')) error(SubstitutionInArgument.apply, i)
+        if (at(i, '{') && at(i + 1, '$')) error(SubstitutionInArgument.apply, i)
+        else if (at(i, '{') && at(i + 1, '#')) error(CallInArgument.apply, i)
         value += line.charAt(i)
         i += 1
       }
