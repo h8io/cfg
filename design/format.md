@@ -49,12 +49,12 @@ loader path.
 |---|---|
 | Syntax shape | Nested blocks with braces (HOCON/JSON-like) or significant indentation, mixed freely, as in Scala 3 (§4) |
 | Explicit tags | Yes, on scalars **and** containers |
-| Substitutions | Yes, `${…}`, HOCON-style lookup order |
+| Substitutions | Yes: `$path` for a value, `{$path}` inside quotes (§9) |
 | Includes | Yes, but as a **directive**, not a keyword |
 | Include placement | Anywhere in the tree, not just at file top level |
 | Include sources | Relative paths, classpath resources; optional variant that tolerates a missing file |
 | Comments | `//` and nesting `/* */`; `/** */` reserved for doc comments (§3) |
-| Multi-line strings | Triple quotes, with the escapes of `"…"` and `${…}`; always a block; indent markers, Java's rule by default (§5) |
+| Multi-line strings | Triple quotes, with the escapes of `"…"`, `{$…}` and `{#…}`; always a block; indent markers, Java's rule by default (§5) |
 | Raw strings | `'…'` and `'''…'''`, as Perl's single quotes: no substitutions, `\'` and `\\` the only escapes (§5) |
 | Special words | Avoided — `#`-prefixed directives instead, as an open, extensible set. `null` is the one exception |
 | Error model | `Either`, no Cats; as many errors per run as can be reported honestly (§11) |
@@ -119,11 +119,11 @@ loader path.
   Anything else is written as a quoted key. A key that would pass bare may be quoted too:
   `` `port` `` and `port` are the same key.
 - **Names in backticks, values in double quotes.** A quoted key — in a field, a dotted key or a path
-  inside `${…}` — is written `` `…` ``; `"…"` and `'…'` are only ever scalars. The role of a token
+  after `$` — is written `` `…` ``; `"…"` and `'…'` are only ever scalars. The role of a token
   is therefore visible to the lexer without context, and `"port": 1` is an error with a hint, not a
   second spelling. Both forms share one escape set, and so does `"""…"""` (§5): `\"`, ``\` ``,
   `\\`, `\b`, `\f`, `\n`, `\r`, `\t` and `\uXXXX` — the set `Id.quote` produces today, plus ``\` ``
-  and `\$`. Both quotes are
+  and `\{`. Both quotes are
   escapable in both forms, so there is one escape grammar rather than one per delimiter; `Id.quote`
   itself only needs ``\` `` and `\\`. Any other `\` is an error. Neither form may hold a raw
   newline — that is what `\n` and `"""…"""` are for — so an unterminated quote is reported on its own
@@ -148,16 +148,25 @@ loader path.
   the quotes gone. Inside an unquoted scalar `'` is an ordinary character: `it's`. `~` gets no
   rule — it is the string `~`, and `null` is written out.
 
-  `${` opens a substitution (§9) in every kind of scalar: unquoted (`jdbc:${host}/db`), in
-  `"…"` (`"jdbc:${host}/db"`) and in `"""…"""`. A literal `${` is written `\${`, which is what
-  the `\$` escape is for: `"\${not.a.substitution}"`. Inside backticks there are no
-  substitutions — a name is never computed — but `\$` is accepted there too, the escape set being
-  one. Inside `"""…"""` a literal `${` is `\${` as well, the escape set being the same (§5).
+  **Outside quotes a `$` always opens a substitution**, `$path`, with no braces (§9; sessions 25
+  and 48): `a: $b`, `jdbc:$host/db`. One that opens none — no path after it, as in `5$` or `$ x` —
+  is an error with a hint to quote the value, and is read as text. `${` outside quotes is an error
+  too, with a hint to drop the braces, or to quote the value when they ended the path,
+  `"{$name}.txt"` (session 48); it is read as text.
 
-  **Outside quotes a `$` always opens a substitution** (session 25): `${path}`, or `$path` with
-  no braces (§9). One that opens none — no path after it, as in `5$` or `$ x` — is an error with
-  a hint to quote the value, and is read as text. Inside quotes nothing changes: only `${` opens a
-  substitution, and a `$` alone is text, `"$5"`.
+  **Inside `"…"` and `"""…"""`, `{$` opens a substitution and `{#` a call** (§6, §9; session 48):
+  `"jdbc:{$host}/db"`, `"{#env(name: "HOME")}/logs"`. Everything else is text there: `$` and `#`
+  alone, and `${`, so `"$5"`, `"${HOME}"` and `"#fff"` are what they say, Spring's, logback's and
+  the shell's `${…}` included. A literal `{$` or `{#` is written `\{$` and `\{#`, which is what the
+  `\{` escape is for; `\{` before any other character is a `{` as well, the escape set being one.
+  Inside backticks there are no substitutions — a name is never computed — but `\{` is accepted
+  there too. Raw strings, `'…'` and `'''…'''`, substitute nothing (§5).
+
+  **In an unquoted scalar `{$` and `{#` are errors**, with a hint to quote the value: a `{` at the
+  start of a value opens a block, `a: {$b*}` being a block of an injection, so braces around a
+  substitution or a call could not be told from one there, and are allowed nowhere outside quotes,
+  `x{$y}` included. A `{` before anything else is ordinary inside an unquoted scalar, and `#` is
+  too (§6): outside quotes a call never concatenates.
 - **`:` after a key** must be followed by whitespace or the end of the line, so `a:b` in a block is an
   error with a hint rather than a field. Inside a value `:` is ordinary: `url: http://host:8080`.
   `:=` is the replacing form of `:` (§7) and follows the same rule: `a:=b` is an error.
@@ -317,12 +326,12 @@ only one more place for it.
 
 **Sequences** — `[a, b, c]`; a newline also separates, and a trailing separator is allowed.
 
-**Triple-quoted scalars** — `"""…"""`, with the escape set of `"…"` (§3) and `${…}`, which is
-substituted here as in any scalar (§3, §9). As in Java's text blocks, a triple-quoted string is not
+**Triple-quoted scalars** — `"""…"""`, with the escape set of `"…"` (§3) and its `{$…}` and
+`{#…}`, substituted here as in `"…"` (§3, §6, §9). As in Java's text blocks, a triple-quoted string is not
 raw: what it saves over `"…"` is escaping quotes and writing newlines, not escaping backslashes. A
 backslash is `\\`; any other `\` outside the set is an error,
 as in `"…"`, so a forgotten one is reported rather than kept. `\"""` still writes a literal `"""`
-— `\"` and then two quotes, which do not close — and `\${` a literal `${`. A lone CR, NEL, U+2028
+— `\"` and then two quotes, which do not close — and `\{$` a literal `{$`. A lone CR, NEL, U+2028
 and U+2029 (§3) are written `\r`, `\u0085`, `\u2028`, `\u2029`, and a control character (§3) as
 `\uXXXX`, `\b` or `\f`.
 
@@ -330,10 +339,10 @@ Escapes are interpreted **after the layout rules** below — the indent, trailin
 — again as in Java: what an escape produces is kept as written. So `\t` or `\u0020` at the end of a
 line survives the stripping of trailing whitespace, and `\n` survives folding.
 
-**Raw strings** — `'…'` and `'''…'''`, as Perl's single quotes: no substitutions, `${` being text,
+**Raw strings** — `'…'` and `'''…'''`, as Perl's single quotes: no substitutions, `{$` and `{#` being text,
 and two escapes, `\'` for a quote and `\\` for a backslash. Any other `\` is an ordinary character,
-so `'^\d+"$'` is a regex as written, and `'''…'''` holds a shell script or a Helm template, `${`
-and all, untouched. `'it\'s'` is `it's`, and a value ending in `\` ends in `\\`: `'C:\dir\\'`.
+so `'^\d+"$'` is a regex as written, and `'''…'''` holds a Mustache or a Jinja template, `{{#`
+and `{#` and all, untouched. `'it\'s'` is `it's`, and a value ending in `\` ends in `\\`: `'C:\dir\\'`.
 As in Perl, a doubled backslash collapses — `'\\host\share'` is `\host\share` — so a UNC path is
 written `'\\\\host\share'`.
 
@@ -373,7 +382,7 @@ line. A marker is a name — a run of the symbols `! # $ % & * + - . : ; < = > ?
 by the key rule (§3) — followed, if it takes any, by its arguments in parentheses, written as a
 directive's are (§6): `name: literal` or a literal alone, the name bare or in backticks, separated
 by `,` with a trailing one allowed and an empty one an error, a literal being a
-string in `"…"` (with its escapes, `${` an error) or `'…'`, an integer, or a bare name. As in
+string in `"…"` (with its escapes, `{$` and `{#` errors) or `'…'`, an integer, or a bare name. As in
 Scala, positional arguments go to the parameters in order and come before the named ones:
 `width(2)` and `width(n: 2)` are one. Markers are separated by whitespace; none may stand before
 the first or after the last.
@@ -544,11 +553,12 @@ wherever it stands what a substitution standing there does, what the call gives 
 the substitution finds, and the other way round. What sets them apart is when: a call is expanded
 before merging, a substitution resolved after it (§8), and only what follows from that differs —
 a call may stand at the root, where an injection would refer to the tree it builds (§9). What is
-merged with either at its key merges once it is known, as `:` merges (§7, session 36). The
-one exception is a string: a substitution concatenates in a scalar, `jdbc:$host/db`, and a call
-does not, `#` inside an unquoted scalar being ordinary.
+merged with either at its key merges once it is known, as `:` merges (§7, session 36). In quotes
+the rule holds as well (session 48): `{#…}` concatenates as `{$…}` does. The one exception left is
+an unquoted scalar: a substitution concatenates there, `jdbc:$host/db`, and a call does not, `#`
+inside an unquoted scalar being ordinary.
 
-A directive may appear in two positions:
+A directive may appear in three positions:
 
 - **statement position**, inside any block or at the top of a file, marked with a `*` as an
   injection is (session 42): `#include(file: "x")*` must produce a map, which is merged into the
@@ -557,7 +567,17 @@ A directive may appear in two positions:
 - **value position**, on the right of `:` or as a sequence element — it produces a single node,
   after a key, after a `- ` and as an element of `[…]`, whatever it gives. Marked, `- #d(…)*` and
   `[…, #d(…)*, …]` put the elements of a sequence it gives, and `a: #d(…)*` a node of what it gives,
-  as a substitution with a `*` does (§9).
+  as a substitution with a `*` does (§9);
+- **in a string**, `"…"` or `"""…"""`, written `{#name(…)}` (session 48): what it gives is part of
+  the scalar, as what `{$path}` finds is in a concatenation (§9). Its arguments are read by their
+  own rules, as a formatter's are in quotes: a `"` or a `}` in an argument's literal closes neither
+  the string nor the call, so `"{#env(name: "HOME")}/logs"` is one string. It is expanded in phase
+  1 as every call is, and its fragment resolved with the concatenation, in phase 4 (§8), since a
+  fragment parsed from a source may hold substitutions: what it gives must then be a scalar, an
+  error at the call otherwise, `null` included, as for a substitution in a concatenation, and
+  *nothing* reads as the empty string, as `{$?path}` finding nothing does. A `*` there,
+  `{#d(…)*}`, is an error, a string being neither fields nor elements, and so is a formatter,
+  `{#d(…); join(",")}`, which can be added later without breaking a file.
 
 A directive name follows the key rule, as a tag name does (§5): bare if it matches
 the key pattern, in backticks otherwise — ``#`my.directive`(…)``. One rule covers every name
@@ -592,9 +612,10 @@ other, and integers: an optional `-` and decimal digits with no leading zeros, a
 Every one reaches the handler as a string (below), which these rules keep to one spelling per
 number. Arguments are
 **literal only — no substitutions**. This is not a simplification, it is forced by the phase order in
-§8: directives are expanded during parsing, while `${…}` is resolved after every source has been
-merged, so a directive argument written as `${base}"/x"` would have to be resolved before the value
-it refers to exists.
+§8: directives are expanded during parsing, while a substitution is resolved after every source has
+been merged, so a directive argument written as `"{$base}/x"` would have to be resolved before the
+value it refers to exists. `{$` and `{#` in an argument in `"…"` are errors, and so is `$path`
+outside quotes, each read as the text written; a call does not nest in a call's arguments either.
 
 Directives are an open set. The loader is built with a set of handlers; the format itself only fixes
 the call syntax. An unknown directive is an error, never a silently ignored field — otherwise a typo
@@ -646,7 +667,7 @@ What a handler gives back is an error of its own, reported as the directive's fa
 *nothing*, `Fragment.None` (session 34), or a *fragment*: Psi's own unexpanded tree, opaque to the handler, which it gets in one of
 two ways:
 
-- from its context, by parsing another source — what `#include` does. A `${…}` in that source stays
+- from its context, by parsing another source — what `#include` does. A substitution in that source stays
   unresolved until phase 4, so an included file may still refer to the file that included it (§8).
   A source that cannot be read is handed back to the handler to decide on, so that an optional
   include can give nothing; every other error in it, and a cycle, goes with the fragment, which
@@ -662,8 +683,8 @@ In statement position, `#d(…)*`, the fragment must be a map, merged into the b
 stands as the fields it holds would be if written there; in value position any node, standing as one,
 and a sequence putting its elements among the elements of a sequence when the call is marked,
 `- #d(…)*` (§9). *Nothing* adds no field
-in statement position and, in value position, drops the field or the element, as `${?…}` with
-nothing to graft does (§9).
+in statement position and, in value position, drops the field or the element, as `$?…` with
+nothing to graft does (§9), and in a string reads as the empty string.
 
 **Cycles, for every directive** (session 19). Every cycle runs through the context's way to parse
 another source, which the framework keeps a stack of. Two sources are the same when their keys are:
@@ -674,7 +695,7 @@ an error, as a backstop for a key that changes on every step (`?n=1`, `?n=2`, �
 source parsed twice not through itself, a diamond, is no cycle: it is parsed again each time.
 
 **A tag before a directive in value position** replaces the tag of the node it produces, which keeps
-its own when none is written, as a tag before a whole-value `${…}` does with the grafted node's (§9):
+its own when none is written, as a tag before a whole-value `$path` does with the grafted node's (§9):
 `a: @t #include(…)`. Before an injection among fields or elements, `#d(…)*`, a tag is an error, the
 fields and elements keeping their own, and after a key, `a: @t #d(…)*`, it goes to the node made (§9).
 
@@ -835,38 +856,38 @@ in practice it matters for maps, and anywhere the author wants the intent to be 
   `:=` in an included file resets what the including block held before the `#include`, and `:=` in
   the second URL resets what the first defined.
 - With no earlier value `:=` behaves like `:`.
-- `a := ${b}` is always allowed: whatever `${b}` resolves to, nothing before it survives.
+- `a := $b` is always allowed: whatever `$b` resolves to, nothing before it survives.
 
 **A merge with a substitution waits for it** (session 36; sessions 3 to 35 rejected it). Merging runs
 in phase 3 and substitutions resolve in phase 4 (§8), so when one side of a `:` merge is a whole-value
-`${…}`, phase 3 cannot know whether it is merging two maps or replacing one value with another. It
+substitution, phase 3 cannot know whether it is merging two maps or replacing one value with another. It
 keeps both as they are, layers at the key, and merges them once resolved, as `:` merges anything:
 maps merge, the later tag if written, and anything else replaces what was before it. A call merges so
 already, expanded before merging (§6); a substitution now does the same, only later.
 
 ```
-a: ${server}
+a: $server
 a { port: 1 }      // the fields of server, port 1 over its port; port 1 alone when server is no map
 
 b { port: 1 }
-b: ${server}       // server's fields over port 1 when it is a map; server alone when it is not
+b: $server         // server's fields over port 1 when it is a map; server alone when it is not
 
-c: ${x}
-c: 5               // 5, whatever ${x} turns out to be, as before
+c: $x
+c: 5               // 5, whatever $x turns out to be, as before
 ```
 
-The same holds for `${?x}`, which finding nothing puts nothing, so that `a: ${?x}` and `a.port: 1`
-give `a { port: 1 }`, and `a: 1` then `a: ${?x}` gives `a: 1`, whatever stood before it (session 44), and for a block of injections alone (§9), calls in it included, and `a: $b*`:
+The same holds for `$?x`, which finding nothing puts nothing, so that `a: $?x` and `a.port: 1`
+give `a { port: 1 }`, and `a: 1` then `a: $?x` gives `a: 1`, whatever stood before it (session 44), and for a block of injections alone (§9), calls in it included, and `a: $b*`:
 what each injection finds or gives is known only once it is resolved. It holds at every depth of a recursive merge, and
 `a.port: 1` is `a { port: 1 }` (§4). What a value that is no map replaces, layers before it
-included, is not resolved, as what a value written over it is not; a lookup through the key, `${a.port}`,
+included, is not resolved, as what a value written over it is not; a lookup through the key, `$a.port`,
 merges its layers first. `:=` replaces whatever stood there, as it always did. A block written over
 such a layer is kept as written and merged once the layer is resolved, field by field, as it would be
 where the substitution stands: a `:=` in it replaces at any depth, and a value in it replaces what is
 before it in turn.
 
 There is deliberately no append operator. Appending to a sequence or concatenating values is a job for
-an expression in value position — `a: ${b} + ${c}` — which can be added later (§13); replacement
+an expression in value position — `a: $b + $c` — which can be added later (§13); replacement
 cannot be expressed any other way.
 
 ## 8. Phase order
@@ -911,17 +932,21 @@ file — Psi reads no `config.file`, nothing set at launch reaching a load on it
 
 ## 9. Substitutions
 
-- `${path}` in place of a whole value grafts the referenced node, whatever it is — scalar, block or
+A substitution is written two ways, by where it stands (session 48): **`$path` outside quotes**, a
+value or part of an unquoted scalar, and **`{$path}` inside `"…"` and `"""…"""`**, always part of
+a string. There is no third spelling: `${path}` outside quotes is an error (§3), and inside quotes
+it is text.
+
+- `$path` in place of a whole value grafts the referenced node, whatever it is — scalar, block or
   sequence — after a key, after a `- ` and as an element of `[…]`. Marked with a `*`, `$path*`, it
   is an injection (below); alone among fields or alone on its line among `- ` elements, unmarked, it
   is an error.
-- **A path is written as `Id.path` renders one** (§3), right after `${` or `${?` and right up to
-  `}`, with no whitespace: keys joined by dots, quoted in backticks when
-  not bare, and indices into sequences in brackets — `${x.y[7].z}`, `${a[0][1]}`,
-  ``${server.`odd key`[0]}``. An index is a decimal with no leading zeros, as `Id.path`
-  prints it, so `[07]` is an error. An index past the end of a sequence resolves to
-  nothing, as a missing key does: an error for `${…}`, an omitted field for `${?…}`.
-- **An index after a `-` counts from the end** (session 41): `${hosts[-1]}` is the last element,
+- **A path is written as `Id.path` renders one** (§3), right after `$` or `$?`, with no
+  whitespace: keys joined by dots, quoted in backticks when not bare, and indices into sequences in
+  brackets — `$x.y[7].z`, `$a[0][1]`, ``$server.`odd key`[0]``. An index is a decimal with no
+  leading zeros, as `Id.path` prints it, so `[07]` is an error. An index past the end of a sequence
+  resolves to nothing, as a missing key does: an error for `$path`, an omitted field for `$?path`.
+- **An index after a `-` counts from the end** (session 41): `$hosts[-1]` is the last element,
   `[-2]` the one before it. The one thing a path takes that `Id.path` never renders: the path is
   kept as written, and errors name it so, `hosts[-1]`, never the position it resolved to. `[-0]`
   and `[-01]` are errors, and `[-n]` before the first element is nothing, as past the last. Counting
@@ -933,48 +958,51 @@ file — Psi reads no `config.file`, nothing set at launch reaching a load on it
   `a: [x, $a[-1]]` refers to itself, a cycle like any other. An index from 0 needs only the elements
   before it, and `a: [x, $a[0]]` stays `[x, x]`. No slices: a part of a sequence is a new value,
   which is value expressions (§13 item 1).
-- **Outside quotes the braces may be left out**, `$path` and `$?path` meaning `${path}` and
-  `${?path}` (session 25): `a: $b`, `url: jdbc:$host/db`. With no `}` to end it, the path takes all
-  it can — a key, then `.key` and `[index]` as long as they follow — and stops before anything
-  else, which is text again: `$host/db` is the path `host` and the text `/db`, but `$host-name`
-  is the path `host-name`, a `-` being part of a key, and `$name.txt` the path `name.txt`. A `.`
-  not followed by a key, and a `[` not followed by an index, end the path and are text. Braces end
-  a path where it would go on: `${name}.txt`. Inside quotes the braces stay, a `$` alone being
-  text (§3).
-- A tag written before a whole-value `${…}` replaces the grafted node's own, which it keeps when
-  none is written: with `b: @x { … }`, `a: @y ${b}` gives `a` the tag `y`, and `a: ${b}` the tag `x`.
+- **Outside quotes the path takes all it can** (session 25), with no `}` to end it: a key, then
+  `.key` and `[index]` as long as they follow, and stops before anything else, which is text again:
+  `$host/db` is the path `host` and the text `/db`, but `$host-name` is the path `host-name`, a `-`
+  being part of a key, and `$name.txt` the path `name.txt`. A `.` not followed by a key, and a `[`
+  not followed by an index, end the path and are text. A path that has to end where it would go on
+  is written in quotes, where the braces end it: `"{$name}.txt"`, `"{$host}-name"`.
+- **Inside quotes the path runs from `{$` or `{$?` right up to the `}`**, or to the `;` of a
+  formatter (below): `"jdbc:{$host}/db"`, `"{$?suffix}"`. Anything else before the `}` is an error,
+  whitespace included, as in a path outside quotes.
+- A tag written before a whole-value `$path` replaces the grafted node's own, which it keeps when
+  none is written: with `b: @x { … }`, `a: @y $b` gives `a` the tag `y`, and `a: $b` the tag `x`.
   The rule is the one of a merge (§7), so a graft and a merge never disagree about tags.
 - A concatenation builds a new scalar, which carries only the tag written before it: in
-  `@t "jdbc:${host}/db"` the result is tagged `t` alone, whatever `host` carries.
-- **A concatenation is one scalar with `${…}` inside it**: unquoted, `jdbc:${host}/db`, or quoted,
-  `"jdbc:${host}/db"` and `"""…${x}…"""`. A `${…}` inside quotes concatenates even alone: `"${a}"` is
-  a concatenation, not a graft. The referenced node must then be a scalar, and the result is a
-  scalar. Values never join: `"jdbc:"${host}"/db"`, HOCON's spelling, is an error with a hint to move
-  the substitution inside the quotes — it follows from the rule that after a value comes only a
-  separator, a comment or a closing bracket (§3), and so does `"a" ${b}`, whitespace never joining
-  values.
-- `${?path}` is optional: when it does not resolve, the field is omitted entirely, so a later lookup
-  yields `Node.INone` rather than an error. As an element of a sequence, it drops the element, the
-  ones after it moving up. As a part of a concatenation, it reads as the empty string.
+  `@t "jdbc:{$host}/db"` the result is tagged `t` alone, whatever `host` carries.
+- **A concatenation is one scalar with substitutions or calls inside it**: unquoted,
+  `jdbc:$host/db`, or quoted, `"jdbc:{$host}/db"` and `"""…{$x}…"""`, a call `{#d(…)}` among them in
+  quotes (§6). A `{$…}` concatenates even alone: `"{$a}"` is a concatenation, not a graft. The
+  referenced node must then be a scalar, and the result is a scalar. Values never join:
+  `"jdbc:"$host"/db"`, HOCON's spelling, is an error with a hint to move the substitution inside the
+  quotes — it follows from the rule that after a value comes only a separator, a comment or a
+  closing bracket (§3), and so does `"a" $b`, whitespace never joining values.
+- `$?path` and `{$?path}` are optional: when it does not resolve, the field is omitted entirely, so
+  a later lookup yields `Node.INone` rather than an error. As an element of a sequence, it drops the
+  element, the ones after it moving up. As a part of a concatenation, it reads as the empty string;
+  so a value written in quotes is never left out, `a: "{$?b}"` being `""` when `b` is missing.
 - **Nothing set at launch reaches the sources on its own** (session 25): no system property
   overrides a value, and the environment is not read, but where a `#prop` or an `#env` stands
   (§6). The config names what it takes from the launch, and nothing it holds is replaced behind
   its back.
-- **`${path}` is looked up in the merged tree only.** A path the sources do not define does not
+- **A path is looked up in the merged tree only.** A path the sources do not define does not
   resolve, whatever the system properties or the environment hold; a value from either has to be
-  given a key in the sources first, by `#prop` or `#env`.
+  given a key in the sources first, by `#prop` or `#env`, or read where it is used, in quotes by
+  `{#prop(…)}` or `{#env(…)}` (§6).
 - **A grafted node takes its new position**, the id of the field it is grafted at, not that of the
   node it came from; its location keeps the origin (§10). The graft is made in the merged tree,
   before the nodes are wrapped, so `Node` never hands a container a foreign id.
-- The graft keeps `null`: `b: ${a}` with `a: null` gives an `INull` at `b`, which is not the same
-  as `${?a}` over a missing `a`.
-- Cycles are an error naming the path. Self-reference (`a: ${a}" x"` reading the pre-merge value) is
+- The graft keeps `null`: `b: $a` with `a: null` gives an `INull` at `b`, which is not the same
+  as `$?a` over a missing `a`.
+- Cycles are an error naming the path. Self-reference (`a: "{$a} x"` reading the pre-merge value) is
   **not** supported in v1; it is reported as a cycle.
 
 **Injections** (sessions 25, 26, 31, 34 and 42) put what a node holds where a node would stand: the
 fields of a map among the fields of a block, the elements of a sequence among the elements of a
 sequence. **An injection is marked with a `*`** right after the substitution (session 42): `$a*`,
-`$?a*`, `${a*}`, `${?a*}`. Unmarked, a substitution is always one node, so that what a block or a
+`$?a*`. Unmarked, a substitution is always one node, so that what a block or a
 sequence holds can be read off the text, whatever the substitutions find: `[$b, $c]` has two
 elements, and `[$b*, $c]` the elements of `b` and then `c`.
 
@@ -1021,11 +1049,10 @@ elements, and `[$b*, $c]` the elements of `b` and then `c`.
 - **An optional injection finding nothing puts nothing**, among fields and among elements alike;
   after a key, `a: $?b*`, the key is left out, as an optional graft's is.
 - **The `*` marks a substitution that is the whole item**, a value, an element or a line among
-  fields. In a concatenation it is an error, `x$b*` and `$dir*.log`, with a hint to write `${dir}*`
-  for the text: a glob written `$prefix*` must not turn into an injection unnoticed. In quotes it is
-  text, as everything is. With braces the `*` goes inside, `${b*}`; `${b}*` is the substitution and
-  the text `*`, a string after a key or a `- `, and an error alone among fields, where a scalar
-  holding more than the substitution is one.
+  fields. In a concatenation it is an error, `x$b*` and `$dir*.log`, with a hint to write `"{$dir}*.log"`
+  for the text: a glob written `$prefix*` must not turn into an injection unnoticed. In quotes a
+  substitution is always part of a string, so `{$b*}` is an error with a hint to write `$b*` outside
+  quotes, and `"{$b}*"` is the substitution and the text `*`.
 - **An index into a sequence counts the elements its injections put**, and resolves only those
   before the element it names: in `a: [x, $b*, $a[0]]`, `$a[0]` is `x`, and `$b` is not resolved to
   find it. An element that is no injection is one element, and is never resolved to count.
@@ -1042,35 +1069,34 @@ elements, and `[$b*, $c]` the elements of `b` and then `c`.
   limit where its contents stand (§11).
 
 **Formatters** (session 38) turn what a substitution finds into a string:
-`${path; name(arguments)}`, as ST4's `<hosts; separator=",">`. With `hosts: [a, b]`,
-`url: "jdbc:${hosts; join(",")}/db"` is `jdbc:a,b/db`. A formatter is a function of its arguments
+`{$path; name(arguments)}`, as ST4's `<hosts; separator=",">`. With `hosts: [a, b]`,
+`url: "jdbc:{$hosts; join(",")}/db"` is `jdbc:a,b/db`. A formatter is a function of its arguments
 giving a function from a node to a string, and the set of them is open, as directives and markers
 are (§5, §6).
 
-- **Written in braces only**: `${path; name}` or `${path; name(…)}`, `${?path; …}` optional. After
+- **Written in quotes only** (session 48; in braces only from session 38): `{$path; name}` or
+  `{$path; name(…)}`, `{$?path; …}` optional, the string being what it gives. After
   the path come `;`, whitespace if any, and a call written as a marker is (§5): a name by the key
   rule, bare or in backticks, then, if it takes any, its arguments in parentheses touching it, as a
   directive's are (§6), literals only, `name: literal` or a literal alone. No whitespace before the
-  `;` nor before the `}`, as none is allowed in a path; one line, as `${…}` always is. `$path`, with
-  no braces, takes no formatter, its `;` being text.
+  `;` nor before the `}`, as none is allowed in a path; one line, as `{$…}` always is. `$path`,
+  outside quotes, takes no formatter, its `;` being a separator or text.
 - **One formatter in a substitution**, the user's call: a second `;` is an error. A chain, each
   next one given a scalar of what the one before gave, can be added later without breaking a file.
 - **In quotes the call is read by its own rules**, the user's call, as Scala reads `s"${f("x")}"`:
   a `"` or a `}` inside an argument's literal closes neither the string around it nor the
-  substitution. `"hosts: ${h; join(", ")}"` is one string, `${a; wrap("{", "}")}` one substitution.
+  substitution. `"hosts: {$h; join(", ")}"` is one string, `"{$a; wrap("{", "}")}"` one substitution.
   In `"""…"""` likewise; `'…'` and `'''…'''` substitute nothing (§5). An argument in `"…"` has its
-  escapes, `${` an error, as a directive's (§6).
-- **What it gives is a scalar**, the string, carrying only the tag written before it, as a
-  concatenation's does: `a: @t ${hosts; join(",")}` is tagged `t`, `a: ${hosts; join(",")}` has none.
-  After a key or a `- ` it is that scalar; in a concatenation, its text; in `[…]`, one element.
-  **It never injects**: `${hosts*; join(",")}` is an error, a string being neither fields nor
-  elements. What is
-  merged at its key merges with it once it is resolved, as with any substitution (§7, session 36): a
-  map there replaces it.
+  escapes, `{$` and `{#` errors, as a directive's (§6).
+- **What it gives is text in the string it stands in**, which carries only the tag written before
+  it, as a concatenation does: `a: @t "{$hosts; join(",")}"` is tagged `t`,
+  `a: "{$hosts; join(",")}"` has none. **It never injects**: `{$hosts*; join(",")}` is an error, a
+  string being neither fields nor elements.
 - **What it formats is anything the path finds**, scalar, `null`, map or sequence, resolved, as a
   graft would take it; the formatter decides what it can format, and an error of its own reports
-  the rest. An optional substitution that finds nothing calls no formatter: the field is left out,
-  or the concatenation reads it as the empty string, as without one.
+  the rest. An optional substitution that finds nothing calls no formatter: the concatenation
+  reads it as the empty string, as without one. A field left out when the substitution finds
+  nothing has no spelling with a formatter (session 48).
 - **A formatter is called in two steps**: with its arguments, when the source is read (phase 1,
   §8), so that a call the loader does not know, an argument to no parameter, given twice, or a
   required one missing, and the handler's refusal of its arguments, are reported with the errors of
@@ -1121,10 +1147,10 @@ sealed trait PsiLocation extends Location
 
 // written here
 final case class SourceLocation(source: String, line: Int, column: Int) extends PsiLocation
-// grafted here by `${path}`; `origin` is where the value came from
+// grafted here by `$path`; `origin` is where the value came from
 final case class ReferenceLocation(at: SourceLocation, path: String, origin: Location) extends PsiLocation
-// a scalar built by concatenation; one entry per `${…}`, each with its own column
-final case class ConcatenationLocation(at: SourceLocation, parts: ::[ReferenceLocation]) extends PsiLocation
+// a scalar built by concatenation; one entry per substitution or call, each with its own column
+final case class ConcatenationLocation(at: SourceLocation, parts: ::[PsiLocation]) extends PsiLocation
 // a map defined in several places, merged (§7); `at` the last, `earlier` the rest, the latest first
 final case class MergedLocation(at: PsiLocation, earlier: ::[PsiLocation]) extends PsiLocation
 // the root of a load given no source, an empty map written nowhere
@@ -1138,20 +1164,20 @@ final case class EnvironmentLocation(name: String) extends PsiLocation
 ```
 
 `origin` is a `Location`, not a `SourceLocation`, so chains fall out on their own: with
-`a: ${b}`, `b: ${c}`, `c: 1`, the node at `a` is `ReferenceLocation(a-site, "b",
+`a: $b`, `b: $c`, `c: 1`, the node at `a` is `ReferenceLocation(a-site, "b",
 ReferenceLocation(b-site, "c", SourceLocation(c-site)))`. A system property and an environment
 variable get a location of their own instead of a fake file position, behind the `#prop` or the
 `#env` that read it: `app.psi:3:7 (#prop from system property db.port)`.
 
 `description` puts the reference site first, because that is where the reader has to go:
-`file:/etc/app/app.psi:12:9 (${db.url} from base.psi:3:7)`. The other cases follow the same shape:
+`file:/etc/app/app.psi:12:9 ($db.url from base.psi:3:7)`. The other cases follow the same shape:
 
 | Location | `description` |
 |---|---|
 | `SourceLocation` | `app.psi:12:9` |
-| `ReferenceLocation` | `app.psi:12:9 (${db.url} from base.psi:3:7)` |
-| — in a chain | `app.psi:1:4 (${b} from app.psi:2:4 (${c} from app.psi:3:4))` |
-| `ConcatenationLocation` | `app.psi:12:9 (${host} from base.psi:3:7, ${port} from system property db.port)` |
+| `ReferenceLocation` | `app.psi:12:9 ($db.url from base.psi:3:7)` |
+| — in a chain | `app.psi:1:4 ($b from app.psi:2:4 ($c from app.psi:3:4))` |
+| `ConcatenationLocation` | `app.psi:12:9 ($host from base.psi:3:7, #env from environment variable PORT)` |
 | `MergedLocation` | `app.psi:12:1 (also app.psi:7:1, base.psi:3:1)` |
 | `NoSourceLocation` | `no source` |
 | `DirectiveLocation` | `app.psi:1:4 (#yaml from db.yaml:3:8)` |
@@ -1159,7 +1185,8 @@ variable get a location of their own instead of a fake file position, behind the
 | `EnvironmentLocation` | `environment variable HOME` |
 
 A part of a concatenation is rendered without its own site, which shares the concatenation's line;
-the part's `ReferenceLocation` still holds it.
+the part's `ReferenceLocation` or `DirectiveLocation` still holds it. A substitution is named
+`$path` wherever it was written, `{$path}` in quotes included, and a call `#name` (session 48).
 
 **A description is cut off at 10 000 characters**, an ellipsis after it (session 27). A location
 shares the locations it refers to, so its size is linear in the source; but a concatenation that
@@ -1171,14 +1198,14 @@ not what locations describe. The beginning, the site the reader goes to first, i
 million characters for the same 297 bytes. The hash of a location is computed once, for the same
 reason, and two locations are compared each pair of the locations under them once (session 30).
 
-**Grafted containers.** With `a: ${server}`, *every* node in the grafted subtree gets a
+**Grafted containers.** With `a: $server`, *every* node in the grafted subtree gets a
 `ReferenceLocation` — the reference site of `a`, the path it was taken by (`server.port`), and that
 node's own origin. Marking only the root would leave an error at `a.port` pointing at `server`'s
 line with no hint of how it ended up under `a`.
 
-**Concatenation.** `url: "jdbc:${host}/db"` is a new scalar written at the reference site, so its
-primary coordinates are that site, and it carries one `ReferenceLocation` per `${…}` in the order
-written — every source the value was assembled from.
+**Concatenation.** `url: "jdbc:{$host}/db"` is a new scalar written at the reference site, so its
+primary coordinates are that site, and it carries one `ReferenceLocation` per substitution and one
+`DirectiveLocation` per call (§6), in the order written — every source the value was assembled from.
 
 ## 11. Errors
 
@@ -1228,7 +1255,7 @@ mistake is worse than stopping.
   batch was empty, as the next.
 - **Substitution errors report root causes only.** Every unresolved reference, cycle and
   concatenation of a non-scalar is reported, but a node that depends on an already failed node is
-  dropped silently: with `a: ${missing}` and `b: ${a}`, only `missing` is named. An injection
+  dropped silently: with `a: $missing` and `b: $a`, only `missing` is named. An injection
   that fails fails its block, and nothing more is merged into it, but what follows it in the block
   still reports its own errors: the injections after it, each on its own, and the fields, merged
   apart from the block and, between two injections, from each other, what an injection would have
@@ -1371,8 +1398,8 @@ mistake is worse than stopping.
 
 ## 13. Open questions
 
-1. **Value expressions**, e.g. `${b} + ${c}` for sequence concatenation — the replacement for an
-   append operator (§7). Not in v1. Whitespace never joins values (§3), so `${b} + ${c}` is an error
+1. **Value expressions**, e.g. `$b + $c` for sequence concatenation — the replacement for an
+   append operator (§7). Not in v1. Whitespace never joins values (§3), so `$b + $c` is an error
    today and the syntax stays free. **Parked** by the user as hard from every angle — do not reopen
    it until it is raised again. Injections (§9, sessions 25, 26, 31, 34 and 42) do the jobs that came
    first: `[$b*, $c*]` concatenates sequences, and `b { $a*, x: 3 }` extends a map.
@@ -1387,15 +1414,16 @@ mistake is worse than stopping.
      substitution for each block would make every reader learn which one is in force where. ST4
      lets a template use `<…>` or `$…$`, whichever does not clash with its content. The case for
      it: a shell script, a Helm template or a Spring config in a `"""` block is full of `${`, each
-     of which needs `\${` in v1 — the common case is settled by `'''…'''`, which substitutes
-     nothing (§5). A marker on the opening quotes could turn substitution off or change its syntax;
+     of which needed `\${` in v1 — the common case is settled by `'''…'''`, which substitutes
+     nothing (§5), and since session 48 by `${` being text in quotes, `{$` opening a substitution
+     there. A marker on the opening quotes could turn substitution off or change its syntax;
      markers do not combine in v1 (§5), and this one would have to combine with the indent markers.
      Turning substitution off is what `'''…'''` does; changing its syntax stays out.
    - ~~**A template applied to a collection with a separator**~~, `<hosts; separator=",">` — as a
      string, settled in session 38 by the formatter `join` (§9). Joining values into a node, a
      sequence out of two, stays with value expressions (item 1), parked.
    - ~~**Options inside `${…}`**~~ — settled in session 38 as formatters (§9),
-     `${hosts; join(",")}`: a call of a handler registered with the loader, not a fixed set of
+     `{$hosts; join(",")}` since session 48: a call of a handler registered with the loader, not a fixed set of
      options.
 
 5. ~~**Cycles, for every directive.**~~ — closed in session 19, settled in §6.
@@ -1409,10 +1437,10 @@ mistake is worse than stopping.
    config text, where it makes templates of substitutions:
 
    ```
-   defaults { name: ${@id}, host: "${@id}.internal" }   // `${@id}` a placeholder syntax
+   defaults { name: $@id, host: "{$@id}.internal" }   // `$@id` a placeholder syntax
    servers {
-     alpha: ${defaults}     // name: alpha, host: alpha.internal
-     beta:  ${defaults}
+     alpha: $defaults     // name: alpha, host: alpha.internal
+     beta:  $defaults
    }
    ```
 
@@ -1424,15 +1452,17 @@ mistake is worse than stopping.
    the source, the tags) and whether their set is fixed or open, with handlers like directives.
 
    **Session 16, the user's addition: meta-fields of any node.** A meta-field is read off whatever
-   node a path leads to, `${path^meta}`; with no path, `${^meta}`, off the object the reference
+   node a path leads to, `$path^meta`; with no path, `$^meta`, off the object the reference
    stands in. `^` is the user's placeholder, open to change. Proposed alongside, not decided:
-   `${^^meta}` for the parent's, one `^` per level up, as git's `HEAD^^`. Noted so far:
-   - The syntax is free: `^` is outside the key pattern, so `${a.b^id}` splits into a path and a
+   `$^^meta` for the parent's, one `^` per level up, as git's `HEAD^^`. Noted so far:
+   - The syntax is free: `^` is outside the key pattern, so `$a.b^id` splits into a path and a
      meta-field with no ambiguity, a key with `^` in it is written in backticks as any other, and
-     `${a^…}` is an error today, so adding it later breaks no v1 file.
+     `{$a^…}` is an error today, so adding it later breaks no v1 file. Outside quotes it is not
+     (session 48): `$a^id` is the path `a` and the text `^id`, a concatenation, so meta-fields there
+     would break such a value, or `^` after a path outside quotes has to become an error first.
    - With a path, `id` says little — it is the path's last segment — but other meta-fields do:
-     `${workers^size}`, `${db^tag}`, `${db.url^source}`. The user had no use for `${field^id}` yet.
-   - With the options of item 4, presumably node, meta-field, then options: `${a^size; …}`.
+     `$workers^size`, `$db^tag`, `$db.url^source`. The user had no use for `$field^id` yet.
+   - With the options of item 4, presumably node, meta-field, then options: `{$a^size; …}`.
 7. ~~**`#define`: a key with no value, expected at launch.**~~ — closed in session 25: `#prop` and
    `#env` stand where a value set at launch is expected, which is what `#define` was to name, and
    their `optional` and `default` say what happens when it is not set (§6).
@@ -3066,3 +3096,42 @@ Fixed on a fifth review, put to the user with the fixes:
   `[x b"c]`, whose fix, quoting the value or a `,`, keeps it. Forgetting every
   error in the word, my first try, lost those, and the whitespace before it too, which the lexer
   reports with the word.
+
+### Session 48 — 2026-12-01
+
+- **`$path` outside quotes, `{$path}` and `{#call(…)}` inside them; `${…}` gone** (§3, §5, §6, §9,
+  §10), the user's idea: one spelling of a substitution for each place, the braces of a graft being
+  needed nowhere. Outside quotes `$path` is the only form, and `${` an error with a hint; inside
+  `"…"` and `"""…"""` `{$` opens a substitution and `{#` a call, and everything else is text, `$`,
+  `#` and `${` included. What it buys: Spring's, logback's and the shell's `${…}` stand in quotes
+  as written, where each needed `\${`, as HOCON leaves them in its quotes; and a call concatenates
+  in quotes, `"{#env(name: "HOME")}/logs"`, with no key in the tree to hold it, so session 35's
+  rule of where a call and a substitution stand loses its exception there. The user asked for the
+  other brackets to be weighed as well: `{` won, as I put it, `($` and `[$` being common in
+  regular expressions, `^($|x)` and `[$@]`, and `<$` among the markup a string holds; `{` before
+  `$` or `#` is rare in text. What it costs, put to the user before it was taken:
+  - Mustache's and Handlebars' `{{#if}}` and Jinja's `{# … #}` now need `\{#` or `'''…'''`, where
+    the shell's `${` did; the trade was judged worth it, `${` being far the more common in configs.
+  - `\$` is gone from the escape set, a `$` needing none in quotes, and `\{` takes its place.
+  - A formatter is written in quotes only, `a: "{$hosts; join(",")}"`, its result always a string
+    in a concatenation; an optional one finding nothing reads as `""`, and a key left out when a
+    formatted value is missing, which `a: ${?hosts; join(",")}` gave, has no spelling any more.
+  - A file written for the old syntax with `"${x}"` loads without an error, the text `${x}` in
+    place of the value; outside quotes `${x}` fails loudly.
+  - `$a^id`, outside quotes, is a concatenation, so the meta-fields of §13 item 6 would take that
+    spelling from a valid value, or `^` after a path outside quotes has to become an error first.
+- **Braces around a substitution or a call are an error outside quotes, `x{$y}` included** (§3),
+  my proposal, taken with the rest when the user said to write it up: a value starting with `{`
+  opens a block, `a: {$b*}` a block of an injection, so they could not be told apart at the start
+  of a value, and one rule for every position is simpler than one for the start and another for
+  the middle. A path that has to end where it would go on is written in quotes, `"{$name}.txt"`.
+- **A call in a string comes with its semantics now, not reserved for later** (§6), taken in this
+  write-up for the user to review: expanded in phase 1, its fragment resolved with the
+  concatenation in phase 4, a scalar required, *nothing* the empty string, as `{$?…}`. A `*` there
+  is an error, and so is a formatter on a call, `{#d(…); join(",")}`, which can be added later
+  without breaking a file.
+- **Locations name a substitution `$path` and a call `#name`** (§10), whichever way it was written;
+  a concatenation's parts are a `ReferenceLocation` per substitution and a `DirectiveLocation` per
+  call. `Render` writes a value holding `{$` or `{#` with `\{`, and a substitution it writes back as
+  `$path`, or `{$path; f(…)}` in quotes with a formatter. Breaks every source with `${…}`: before
+  1.0, compatibility is not kept.
