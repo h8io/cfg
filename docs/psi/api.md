@@ -91,7 +91,7 @@ left to `parse`. A loader's own `check` knows its markers and formatters; `Psi`'
 `UnknownFormatter`, which a tool that does not know the loader may pass over.
 
 ```scala mdoc
-Psi.check("app.psi", "a: 1\nb:c\nd: ${nowhere}")
+Psi.check("app.psi", "a: 1\nb:c\nd: $nowhere")
 ```
 
 ## Building a loader
@@ -108,7 +108,7 @@ Psi.check("app.psi", "a: 1\nb:c\nd: ${nowhere}")
 | `withSizeLimit(nodes, characters)` | limits what a load adds to its sources, the nodes grafts copy and directives' fragments bring and the characters concatenations build, rather than to 1 000 000 and 10 000 000: about 350 000 nodes fill a 64 MB heap |
 | `withDirective(name, directive)` | adds a directive of its own, called `#name` ([Extending](extending.md#directives)) |
 | `withMarker(name, marker)` | adds a marker of its own, written `name` ([Extending](extending.md#markers)) |
-| `withFormatter(name, formatter)` | adds a formatter of its own, called `${path; name(…)}` ([Extending](extending.md#formatters)) |
+| `withFormatter(name, formatter)` | adds a formatter of its own, called `{$path; name(…)}` in quotes ([Extending](extending.md#formatters)) |
 
 `build` gives the `PsiLoader`, with `apply(urls*)`, `parse(name, text)` and `check(name, text)` as `Psi` has, or every error of its
 configuration at once: a name registered twice, the built-in directives `include`, `prop` and `env`, the built-in

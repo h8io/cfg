@@ -9,11 +9,11 @@ job {
 paths {
   root: "s3a://warehouse/revenue"
   input: [
-    "${paths.root}/raw/orders"
-    "${paths.root}/raw/refunds"
+    "{$paths.root}/raw/orders"
+    "{$paths.root}/raw/refunds"
   ]
-  output: "${paths.root}/daily"
-  checkpoint: "${paths.root}/_checkpoints/${job.name}"
+  output: "{$paths.root}/daily"
+  checkpoint: "{$paths.root}/_checkpoints/{$job.name}"
 }
 
 spark {

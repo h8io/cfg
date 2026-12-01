@@ -574,10 +574,11 @@ A directive may appear in three positions:
   the scalar, as what `{$path}` finds is in a concatenation (§9). Its arguments are read by their
   own rules, as a formatter's are in quotes: a `"` or a `}` in an argument's literal closes neither
   the string nor the call, so `"{#env(name: "HOME")}/logs"` is one string. It is expanded in phase
-  1 as every call is, and its fragment resolved with the concatenation, in phase 4 (§8), since a
-  fragment parsed from a source may hold substitutions: what it gives must then be a scalar, an
+  1 as every call is, and what it gives is checked there too (session 49): it must be a scalar, an
   error at the call otherwise, `null` included, as for a substitution in a concatenation, and
-  *nothing* reads as the empty string, as `{$?path}` finding nothing does. A `*` there,
+  reported with the errors of the syntax and the directives (§11); its text joins the
+  concatenation in phase 4 (§8). *Nothing* reads as the empty string, as `{$?path}` finding
+  nothing does. A `*` there,
   `{#d(…)*}`, is an error, a string being neither fields nor elements, and so is a formatter,
   `{#d(…); join(",")}`, which can be added later without breaking a file.
 
@@ -3207,3 +3208,25 @@ Fixed on a fifth review, put to the user with the fixes:
   open by the user, leaning to all: which directives may be called late (§13 item 13). Session
   35's rule loses no ground: a late call stands where a substitution would, and nothing sets the
   two apart.
+
+### Session 49 — 2026-12-01
+
+- **What a call in a string gives is checked in phase 1, not with the concatenation in phase 4**
+  (§6), found in the implementation of session 48's design and taken by the user: a source a
+  handler parses is always a map, never a scalar, and a node it builds holds no substitution, so
+  everything that decides whether the call gives a scalar is known when it is expanded. Waiting
+  for phase 4, as session 48 wrote, would only move the error to the second batch, behind every
+  substitution, with nothing to resolve first. The scalar's text is kept with its location behind
+  the call and joins the concatenation in phase 4, as before.
+- **A call in a string stands where its `{` does** (§10), as `{$path}` does at its `{`: the call's
+  location, and the site of its `DirectiveLocation` in the concatenation, both name the `{`.
+- **Braces outside quotes are one error, read as text up to the `}` that closes them** (§3, §11):
+  `${…}`, and `{$` or `{#` inside a word, are read on to the next `}` on their line, a quote or a
+  brace inside a literal closing nothing, so that `${hosts; join(", ")}`, written before session
+  48, or `x{#env(name: "HOME")}` is one error and not a run of them. Among fields, `${a}*` reports
+  that alone: the parser adds no error of its own about an injection that is not one, the lexer
+  having said why.
+- **What a loader's formatter gives counts against the size limit** (§11), as `join`'s always has:
+  session 38 left it out where a formatter stood alone, which no longer exists, and a
+  concatenation holding a formatter's text was counted already. Every formatter now stands in a
+  concatenation, so all of them count.

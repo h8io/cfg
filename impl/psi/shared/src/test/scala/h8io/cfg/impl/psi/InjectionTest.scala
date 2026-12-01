@@ -37,7 +37,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     }
 
   it should "be written with braces or without, optional or not" in {
-    for (injection <- List("$a*", "${a*}", "$?a*", "${?a*}"))
+    for (injection <- List("$a*", "$a*", "$?a*", "$?a*"))
       shown("a { x: 1 }\nb { " + injection + ", y: 2 }", "b") shouldBe "x: 1\ny: 2"
   }
 
@@ -93,13 +93,13 @@ class InjectionTest extends AnyFlatSpec with Matchers {
   "A substitution or a call alone among the fields of a block, unmarked" should "be an error" in {
     errors("a { x: 1 }\nb { $a, y: 2 }") shouldBe List(UnmarkedInjection(at(2, 5)))
     errors("a { x: 1 }\nb:\n  $a\n  y: 2") shouldBe List(UnmarkedInjection(at(3, 3)))
-    errors("a { x: 1 }\nb:\n  y: 2\n  ${a}") shouldBe List(UnmarkedInjection(at(4, 3)))
+    errors("a { x: 1 }\nb:\n  y: 2\n  $a") shouldBe List(UnmarkedInjection(at(4, 3)))
     errors("a { x: 1 }\nb:\n  $a\n  $a") shouldBe List(UnmarkedInjection(at(3, 3)), UnmarkedInjection(at(4, 3)))
     errors("b { #include(file: x), y: 2 }") shouldBe List(UnmarkedInjection(at(1, 5)))
     errors("b:\n  y: 2\n  #include") shouldBe List(UnmarkedInjection(at(3, 3)))
-    // a formatted substitution is a string, a value with no key
-    errors("h: [x]\nb { ${h; join(\",\")} }") shouldBe List(ValueAmongFields(at(2, 5)))
-    errors("h: [x]\nb:\n  y: 2\n  ${h; join(\",\")}") shouldBe List(ValueAmongFields(at(4, 3)))
+    // a formatted substitution stands in quotes, which hold a string, never a key
+    errors("h: [x]\nb { \"{$h; join(\",\")}\" }") shouldBe List(QuotedKey(at(2, 5), "{$h; join(\",\")}"))
+    errors("h: [x]\nb:\n  y: 2\n  \"{$h; join(\",\")}\"") shouldBe List(ValueAmongFields(at(4, 3)))
   }
 
   "A substitution in brackets" should "be one element, whatever it finds" in {
@@ -107,14 +107,14 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     shown("a: x\nb: [a, $a, z]", "b") shouldBe "- a\n- x\n- z"
     shown("a { x: 1 }\nb: [$a]", "b") shouldBe "- x: 1"
     shown("a: @u x\nb: [@t $a]", "b") shouldBe "- @t x"
-    shown("b: [a, $?nope, ${?nope}, z]", "b") shouldBe "- a\n- z"
+    shown("b: [a, $?nope, $?nope, z]", "b") shouldBe "- a\n- z"
   }
 
   it should "put the elements of a sequence there when marked" in {
     shown("a: [x, y]\nb: [a, $a*, z]", "b") shouldBe "- a\n- x\n- y\n- z"
-    shown("a: [x, y]\nb: [a, ${a*}, z]", "b") shouldBe "- a\n- x\n- y\n- z"
+    shown("a: [x, y]\nb: [a, $a*, z]", "b") shouldBe "- a\n- x\n- y\n- z"
     shown("a: []\nb: [a, $a*, z]", "b") shouldBe "- a\n- z"
-    shown("b: [a, $?nope*, ${?nope*}, z]", "b") shouldBe "- a\n- z"
+    shown("b: [a, $?nope*, $?nope*, z]", "b") shouldBe "- a\n- z"
   }
 
   it should "be an error marked when it finds no sequence, or has a tag" in {
@@ -130,7 +130,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
 
   it should "put the elements of a sequence there when marked, on the dash's line or below it" in {
     shown("a: [x, y]\nb:\n  - a\n  - $a*\n  - z", "b") shouldBe "- a\n- x\n- y\n- z"
-    shown("a: [x, y]\nb:\n  - $a*\n  - ${?nope*}\n  -\n    $a*", "b") shouldBe "- x\n- y\n- x\n- y"
+    shown("a: [x, y]\nb:\n  - $a*\n  - $?nope*\n  -\n    $a*", "b") shouldBe "- x\n- y\n- x\n- y"
   }
 
   it should "be an error marked when it finds no sequence, or has a tag" in {
@@ -158,7 +158,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     shown("a: @u { x: 1 }\nb: @t $a*", "b") shouldBe "@t\n  x: 1"
     shown("a: @u { x: 1 }\nb:\n  @t $a*", "b") shouldBe "@t\n  x: 1"
     shown("a: @u { x: 1 }\nb: @t\n  $a*", "b") shouldBe "@t\n  x: 1"
-    shown("a: [x]\nb:\n  ${a*}", "b") shouldBe "- x"
+    shown("a: [x]\nb:\n  $a*", "b") shouldBe "- x"
     loaded("b: $?nope*\nc: 1")("b") shouldBe Node.INone(Id.Key("b", Id.Root))
   }
 
@@ -183,7 +183,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
 
   "Marked injections alone in a block, two or more" should "be fields' places, merging the maps they find" in {
     shown("a { x: 1, y: 2 }\nc { y: 3 }\nb:\n  $a*\n  $c*", "b") shouldBe "x: 1\ny: 3"
-    shown("a { x: 1 }\nb: @t\n  $?nope*\n  $a*\n  ${?nope*}", "b") shouldBe "@t\n  x: 1"
+    shown("a { x: 1 }\nb: @t\n  $?nope*\n  $a*\n  $?nope*", "b") shouldBe "@t\n  x: 1"
     shown("a { x: 1 }\nc { y: 2 }\nb:\n  - p\n  -\n    $a*\n    $c*", "b") shouldBe "- p\n- x: 1\n  y: 2"
     // with none finding anything the map is empty
     shown("b:\n  $?nope*\n  $?none*\nc: 1", "b") shouldBe "{}"
@@ -219,15 +219,18 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     errors("a: x\nb: x$a*") shouldBe List(MarkedInString(at(2, 5)))
     errors("a: x\nb: $a*.log") shouldBe List(MarkedInString(at(2, 4)))
     errors("a: x\nb: $a*$a*") shouldBe List(MarkedInString(at(2, 4)), MarkedInString(at(2, 7)))
-    errors("a: x\nb: \"${a*}\"") shouldBe List(MarkedInString(at(2, 5)))
-    errors("a: [x]\nb: ${a*; join(\",\")}") shouldBe List(FormattedInjection(at(2, 4)))
-    // with braces closed before it, it is text after the substitution
-    value(loaded("a: x\nb: ${a}*")("b")) shouldBe "x*"
-    value(loaded("a: x\nb: ${a}*.log")("b")) shouldBe "x*.log"
+    errors("a: x\nb: \"{$a*}\"") shouldBe List(MarkedInString(at(2, 5)))
+    errors("a: [x]\nb: \"{$a*; join(\",\")}\"") shouldBe List(FormattedInjection(at(2, 5)))
+    // in quotes, after the braces, it is text after the substitution
+    value(loaded("a: x\nb: \"{$a}*\"")("b")) shouldBe "x*"
+    value(loaded("a: x\nb: \"{$a}*.log\"")("b")) shouldBe "x*.log"
     // in quotes a `$` alone is text
     value(loaded("b: \"$a*\"")("b")) shouldBe "$a*"
     // and among fields a scalar holding more than the substitution is no injection
-    errors("a { x: 1 }\nb { ${a}* }") shouldBe List(MisplacedInjection(at(2, 5)))
+    errors("a { x: 1 }\nb { $a/x* }") shouldBe List(MisplacedInjection(at(2, 5)))
+    // nor are braces outside quotes, which open nothing there, the only error
+    errors("a { x: 1 }\nb { ${a}* }\nc.${a}: 1") shouldBe
+      List(BracedSubstitution(at(2, 5)), BracedSubstitution(at(3, 3)))
   }
 
   "A directive" should "inject marked as a substitution does, and stand as one node unmarked" in {
@@ -400,9 +403,9 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     errors("a { x: 1 }\nb { $a: 1 }") shouldBe List(MisplacedInjection(at(2, 5)))
     errors("a { x: 1 }\nb { $a/x }") shouldBe List(MisplacedInjection(at(2, 5)))
     // nor is a key ever computed
-    errors("a.$b: 1") shouldBe List(InvalidKey(at(1, 3), "$" + "{b}:"))
+    errors("a.$b: 1") shouldBe List(InvalidKey(at(1, 3), "$" + "b:"))
     // a quoted one, which is no key, is written back as it was
-    errors("\"$" + "{a}$" + "{b}\": 1") shouldBe List(QuotedKey(at(1, 1), "$" + "{a}$" + "{b}"))
+    errors("\"{$a}{$b}\": 1") shouldBe List(QuotedKey(at(1, 1), "{$a}{$b}"))
   }
 
   "What an injection brings in" should "merge with a substitution once it is resolved" in {
@@ -430,10 +433,10 @@ class InjectionTest extends AnyFlatSpec with Matchers {
       parsed.errors shouldBe Nil
       Render.document(Merge(::((parsed.value, at(1, 1)), Nil)).value)
     }
-    merged("a: [1]\nb: [$a*, @t ${?c}, { x: $?d }, [$e]]") shouldBe
-      "a:\n  - 1\nb:\n  - ${a*}\n  - @t ${?c}\n  - x: ${?d}\n  - - ${e}\n"
-    merged("b:\n  - $a*\n  - 1\n  - $c") shouldBe "b:\n  - ${a*}\n  - 1\n  - ${c}\n"
-    merged("b: @t $a*\nc: $?d*") shouldBe "b: @t ${a*}\nc: ${?d*}\n"
+    merged("a: [1]\nb: [$a*, @t $?c, { x: $?d }, [$e]]") shouldBe
+      "a:\n  - 1\nb:\n  - $a*\n  - @t $?c\n  - x: $?d\n  - - $e\n"
+    merged("b:\n  - $a*\n  - 1\n  - $c") shouldBe "b:\n  - $a*\n  - 1\n  - $c\n"
+    merged("b: @t $a*\nc: $?d*") shouldBe "b: @t $a*\nc: $?d*\n"
   }
 
   "Its errors" should "say what is wrong, and what to do" in {
@@ -444,14 +447,14 @@ class InjectionTest extends AnyFlatSpec with Matchers {
         "an injection at the root, which every path goes through, refers to the tree it builds",
         Some("inject into a block, or include the source at the root with #include")))
     InjectionNotMap(at(1, 1), "a", at(2, 3)).message shouldBe
-      "'$" + "{a}' injected among fields is not a map; it is defined at s:2:3"
+      "'$" + "a' injected among fields is not a map; it is defined at s:2:3"
     (TaggedInjection(at(1, 1)).message, TaggedInjection(at(1, 1)).hint) shouldBe
       ((
         "a tag before an injection, whose fields or elements keep their own tags",
         Some("remove the tag, or the '*' to put the node itself")))
     (InjectionNotSequence(at(1, 1), "a", at(2, 3)).message, InjectionNotSequence(at(1, 1), "a", at(2, 3)).hint) shouldBe
       ((
-        "'$" + "{a}' injected among elements is not a sequence; it is defined at s:2:3",
+        "'$" + "a' injected among elements is not a sequence; it is defined at s:2:3",
         Some("remove the '*' to put it as one element")))
     (DirectiveNotSequence(at(1, 1), "d").message, DirectiveNotSequence(at(1, 1), "d").hint) shouldBe
       ((
@@ -460,7 +463,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     val neither = InjectionNotContainer(at(1, 1), "a", at(2, 3))
     (neither.message, neither.hint) shouldBe
       ((
-        "'$" + "{a}' injected after a key is neither a map nor a sequence; it is defined at s:2:3",
+        "'$" + "a' injected after a key is neither a map nor a sequence; it is defined at s:2:3",
         Some("remove the '*' to graft it whole")))
     (DirectiveNotContainer(at(1, 1), "d").message, DirectiveNotContainer(at(1, 1), "d").hint) shouldBe
       ((
@@ -477,7 +480,8 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     (MarkedInString(at(1, 1)).message, MarkedInString(at(1, 1)).hint) shouldBe
       ((
         "a '*' marks an injection, and a string cannot hold one",
-        Some("write '$" + "{…}*' for the text '*' after a substitution")))
+        Some("write '$" + "a*' alone outside quotes to inject, or '\"{$" +
+          "a}*\"' for the text '*' after a substitution")))
     (FormattedInjection(at(1, 1)).message, FormattedInjection(at(1, 1)).hint) shouldBe
       (("a formatted substitution cannot inject: a string is no fields or elements",
         Some("remove the '*', or the formatter")))

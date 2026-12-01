@@ -208,7 +208,7 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
 
   it should "report the errors in it with every source's" in {
     val bad = directive("bad")((_, context) => Right(context.parse("t", "a b")))
-    errors(loader(bad), "#bad*\nc: ${d}") shouldBe List(ExpectedColon(at(1, 3, "t"), "'b'"))
+    errors(loader(bad), "#bad*\nc: $d") shouldBe List(ExpectedColon(at(1, 3, "t"), "'b'"))
   }
 
   it should "carry its errors, reported wherever it is used, once per load, and not where it is not" in {

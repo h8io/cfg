@@ -1,7 +1,7 @@
 package h8io.cfg.impl.psi
 
 import h8io.cfg.{Id, Node}
-import h8io.cfg.impl.psi.Token.{Formatted, Join, Reference, Text}
+import h8io.cfg.impl.psi.Token.{Called, Calling, Formatted, Join, Reference, Text}
 import org.scalacheck.Arbitrary.arbitrary
 import org.scalacheck.Gen
 import org.scalatest.flatspec.AnyFlatSpec
@@ -38,12 +38,13 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
           parts.map {
             case r: Reference => reference(r)
             case f: Formatted => formatted(f)
+            case c: Called => c.copy(location = c.location.copy(at = nowhere, origin = nowhere))
+            case c: Calling => c
             case text: Text => text
           },
           tags,
           nowhere
         )
-      case Tree.Formatted(part, tags, _) => Tree.Formatted(formatted(part), tags, nowhere)
       case Tree.Layers(layers) => Tree.Layers(layers.map(layer => located(layer).asInstanceOf[Tree.Layer]))
       case Tree.Kept(value) => Tree.Kept(located(value))
       case written: Tree.Map =>
@@ -83,8 +84,8 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
 
   it should "write a sequence as `- ` elements, the first line of a map or sequence on the line of its `- `" in {
     Render.document(
-      tree("a:\n  - 1\n  - x\n  - null\n  - ${b}\n  - ${c*}\nc: [1, [2, 3], {d: 3, e: 4}, {}, [], @t {e: 4}, @u [5]]")) shouldBe
-      "a:\n  - 1\n  - x\n  - null\n  - ${b}\n  - ${c*}\nc:\n  - 1\n  - - 2\n    - 3\n  - d: 3\n    e: 4\n  - {}\n" +
+      tree("a:\n  - 1\n  - x\n  - null\n  - $b\n  - $c*\nc: [1, [2, 3], {d: 3, e: 4}, {}, [], @t {e: 4}, @u [5]]")) shouldBe
+      "a:\n  - 1\n  - x\n  - null\n  - $b\n  - $c*\nc:\n  - 1\n  - - 2\n    - 3\n  - d: 3\n    e: 4\n  - {}\n" +
       "  - []\n  - @t\n    e: 4\n  - @u\n    - 5\n"
     Render.document(tree("a: [[[{b: 1, c: 2}]]]")) shouldBe "a:\n  - - - b: 1\n        c: 2\n"
   }
@@ -101,13 +102,13 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   it should "write a scalar bare only when it reads back as itself" in {
     Render.value(Tree.Scalar("http://h:8080/x?y=1", None, nowhere)) shouldBe "http://h:8080/x?y=1"
     Render.value(Tree.Scalar("it's", None, nowhere)) shouldBe "it's"
-    for (text <- List("", "null", "a b", "a,b", "a}", "'a'", "@a", "#a", "{a", "[a", "a\"b", "a`b", "//a", "a${b}"))
+    for (text <- List("", "null", "a b", "a,b", "a}", "'a'", "@a", "#a", "{a", "[a", "a\"b", "a`b", "//a", "a$b"))
       Render.value(Tree.Scalar(text, None, nowhere)) should startWith("\"")
   }
 
-  it should "escape in quotes what may not stand raw there, and a literal `${`" in {
-    Render.value(Tree.Scalar("q\"b\\d$x${y}\b\f\n\r\t", None, nowhere)) shouldBe
-      "\"q\\\"b\\\\d$x\\${y}\\b\\f\\n\\r\\t\""
+  it should "escape in quotes what may not stand raw there, and a literal `{$` or `{#`" in {
+    Render.value(Tree.Scalar("q\"b\\d$x{$y}${z}{#w}{x}\b\f\n\r\t{", None, nowhere)) shouldBe
+      "\"q\\\"b\\\\d$x\\{$y}${z}\\{#w}{x}\\b\\f\\n\\r\\t{\""
     Render.value(Tree.Scalar("a\u0001\u200B\u0085\u2028\u2029\uD800z\uDC00", None, nowhere)) shouldBe
       "\"a\\u0001\\u200B\\u0085\\u2028\\u2029\\uD800z\\uDC00\""
     Render.value(Tree.Scalar("\uD83D\uDE00 \u00A0", None, nowhere)) shouldBe "\"\uD83D\uDE00 \u00A0\""
@@ -120,27 +121,27 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   }
 
   it should "write substitutions, and concatenations in quotes" in {
-    Render.document(tree("a: ${b.c[0]}\nd: @t ${?e}\nf: x${g}y\nh: \"${i}\\\"\"")) shouldBe
-      "a: ${b.c[0]}\nd: @t ${?e}\nf: \"x${g}y\"\nh: \"${i}\\\"\"\n"
+    Render.document(tree("a: $b.c[0]\nd: @t $?e\nf: x$g/y\nh: \"{$i}\\\"\"")) shouldBe
+      "a: $b.c[0]\nd: @t $?e\nf: \"x{$g}/y\"\nh: \"{$i}\\\"\"\n"
   }
 
   it should "read back every example as the tree it was written from" in {
     roundTrip("a: 1\nb { c: x, d { } }\ne: null\nm: @z { k: @t v }\nc: [1, [2], {d: 3}, {}, @t {e: 4}]")
     roundTrip("a: [\"x:\", @t \"z:\", \"-\", [[{b: 1, c: [@t {d: 2}]}]], @u [], $x]")
-    roundTrip("`a b`: @`t:x` \"q\\\"b\\\\d$x\\${y}\"\nf: x${g}y\nh: \"${i}\"\ns: \"\"")
-    roundTrip("a: @t ${?h; join(\", \")}\nb: \"<${h; join(\"}\\\"\")}>\"\nc: [${h; join(x)}]")
+    roundTrip("`a b`: @`t:x` \"q\\\"b\\\\d$x${y}\\{#z}\"\nf: x$g/y\nh: \"{$i}\"\ns: \"\"")
+    roundTrip("a: @t \"{$?h; join(\", \")}\"\nb: \"<{$h; join(\"}\\\"\")}>\"\nc: [\"{$h; join(x)}\"]")
     roundTrip("a: [$b*, @t $c, $?d*]\ne: @t $f*\ng: $?h*\ni:\n  - $j*\n  - $k")
     // a value below an optional substitution, which it stands for when that finds nothing
     roundTrip("a: 1\na: $?x\nb: [c]\nb: $?y*\nb: $?z")
   }
 
   it should "write an injection with its '*', after a key on its line and among elements after a `- `" in {
-    Render.document(tree("a: [$b*, $c]\nd: @t ${?e*}")) shouldBe "a:\n  - ${b*}\n  - ${c}\nd: @t ${?e*}\n"
+    Render.document(tree("a: [$b*, $c]\nd: @t $?e*")) shouldBe "a:\n  - $b*\n  - $c\nd: @t $?e*\n"
   }
 
   it should "write a formatted substitution with its call as written" in {
-    Render.document(tree("a: @t ${?h; join(\", \")}\nb: x${h; join(';')}")) shouldBe
-      "a: @t ${?h; join(\", \")}\nb: \"x${h; join(';')}\"\n"
+    Render.document(tree("a: @t \"{$?h; join(\", \")}\"\nb: \"x{$h; join(';')}\"")) shouldBe
+      "a: @t \"{$?h; join(\", \")}\"\nb: \"x{$h; join(';')}\"\n"
   }
 
   private val strings: Gen[String] =
@@ -149,7 +150,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
       Gen.alphaNumStr,
       // ScalaCheck's own strings have no surrogates: whole range, and words with half a pair or both
       Gen.stringOf(Gen.choose(Char.MinValue, Char.MaxValue)),
-      Gen.oneOf("null", "", "a b", "${x}", "\uD800", "a\uDC00", "\uDC00\uD800", "\uD83D\uDE00")
+      Gen.oneOf("null", "", "a b", "$x", "\uD800", "a\uDC00", "\uDC00\uD800", "\uD83D\uDE00")
     )
 
   private val tagOptions: Gen[Option[String]] =
@@ -284,6 +285,15 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
       "Layers at s:1:1 with no key to write again"
     the[IllegalStateException] thrownBy Render.value(Tree.Kept(Tree.Scalar("v", Some("t"), nowhere))) should
       have message "Layers at s:1:1 with no key to write again"
+  }
+
+  it should "write what a call in quotes gave as text, and not a call never expanded" in {
+    val nowhere = SourceLocation("s", 1, 1)
+    val called = Called("{$b", DirectiveLocation(nowhere, "d", nowhere))
+    Render.value(Tree.Concatenation(Vector(Text("a"), called), None, nowhere)) shouldBe "\"a\\{$b\""
+    val calling = Calling(AST.Call("d", Vector.empty, nowhere))
+    the[IllegalStateException] thrownBy Render.value(Tree.Concatenation(Vector(calling), None, nowhere)) should
+      have message "'#d' at s:1:1 was never expanded"
   }
 
   it should "not write what a call gave to inject after a key, which has no source" in {

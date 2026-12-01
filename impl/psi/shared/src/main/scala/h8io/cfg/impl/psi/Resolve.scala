@@ -106,9 +106,6 @@ private[psi] final class Resolve(root: Tree.Map, limit: Int, nodeLimit: Int, cha
           reference(path, optional, at).flatMap(_.fold[Resolution](Right(None))(grafted(id, _, at, path, tag))))
       case concatenation: Tree.Concatenation =>
         once(id, first(concatenation))(this.concatenation(concatenation).map(Some(_)))
-      case formatted: Tree.Formatted =>
-        val reference = formatted.part.reference
-        once(id, Some(new Following(reference.location, reference.path)))(this.formatted(formatted))
       case Tree.Marked(value, markers) =>
         // resolved inside `once`, so that a cycle through the block is caught and the block resolved only once
         once(id, Some(value).collect { case concatenation: Tree.Concatenation => concatenation }.flatMap(first))(
@@ -314,7 +311,7 @@ private[psi] final class Resolve(root: Tree.Map, limit: Int, nodeLimit: Int, cha
     }
   }
 
-  /** `value`, found by `\${path}` at `at`, grafted at `id` with the tag written before it in place of its own. */
+  /** `value`, found by `\$path` at `at`, grafted at `id` with the tag written before it in place of its own. */
   private def grafted(id: Id, value: Tree.Value, at: SourceLocation, path: Id.Branch, tag: Option[String]): Resolution =
     placed(id, value, at, path, tag).map(Some(_))
 
@@ -376,10 +373,7 @@ private[psi] final class Resolve(root: Tree.Map, limit: Int, nodeLimit: Int, cha
   private def stacked(id: Id, layers: Tree.Layers): Resolution =
     once(
       id,
-      layers.layers.collectFirst {
-        case Tree.Substitution(path, _, _, at) => new Following(at, path)
-        case Tree.Formatted(Token.Formatted(Token.Reference(path, _, at), _), _, _) => new Following(at, path)
-      }
+      layers.layers.collectFirst { case Tree.Substitution(path, _, _, at) => new Following(at, path) }
     )(layered(id, layers))
 
   private def layered(id: Id, layers: Tree.Layers): Resolution = {
@@ -406,13 +400,6 @@ private[psi] final class Resolve(root: Tree.Map, limit: Int, nodeLimit: Int, cha
             case Right(None) => back(earlier, maps)
             case Right(Some(Left(map))) => back(earlier, map :: maps)
             case Right(Some(Right(sequence))) => Right((() => Right(Some(sequence)), maps))
-            case Left(failure) => Left(failure)
-          }
-        // a formatted substitution gives a scalar, or nothing when an optional one finds nothing
-        case (formatted: Tree.Formatted) :: earlier =>
-          this.formatted(formatted) match {
-            case Right(None) => back(earlier, maps)
-            case Right(found) => Right((() => Right(found), maps))
             case Left(failure) => Left(failure)
           }
         // layers merged into a map in their turn, as they would have been at this key
@@ -469,7 +456,7 @@ private[psi] final class Resolve(root: Tree.Map, limit: Int, nodeLimit: Int, cha
     Left(Failed)
   }
 
-  /** `\${path}` or `\${?path}` at `at`: the node it refers to, resolved, or `None` for an optional one with none. */
+  /** `\$path` or `\$?path` at `at`: the node it refers to, resolved, or `None` for an optional one with none. */
   private def reference(path: Id.Branch, optional: Boolean, at: SourceLocation): Resolution = {
     following = new Following(at, path) :: following
     try
@@ -497,8 +484,7 @@ private[psi] final class Resolve(root: Tree.Map, limit: Int, nodeLimit: Int, cha
       case Nil => resolve(id, value)
       case next :: rest =>
         val here = value match {
-          case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.Formatted | _: Tree.Marked =>
-            resolve(id, value)
+          case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.Marked => resolve(id, value)
           // what they merge to, its children looked into one at a time
           case contents: Tree.Contents => gathered(id, contents)
           case layers: Tree.Layers => stacked(id, layers)
@@ -574,11 +560,8 @@ private[psi] final class Resolve(root: Tree.Map, limit: Int, nodeLimit: Int, cha
     else {
       val position = Id.Index(walk.scanned, id)
       walk.sequence.elements(walk.scanned) match {
-        // what may put other than one element: an injection, and an optional substitution, formatted or not, which may
-        // put none; a required formatted one is one element, a string, and resolving it to count would be a cycle
-        // where it refers into its own sequence
-        case value @ (_: Tree.Injection | Tree.Substitution(_, true, _, _) |
-            Tree.Formatted(Token.Formatted(Token.Reference(_, true, _), _), _, _)) =>
+        // what may put other than one element: an injection, and an optional substitution, which may put none
+        case value @ (_: Tree.Injection | Tree.Substitution(_, true, _, _)) =>
           val outer = deepest
           deepest = steps
           val resolution = resolve(position, value)
@@ -594,7 +577,7 @@ private[psi] final class Resolve(root: Tree.Map, limit: Int, nodeLimit: Int, cha
                   // the elements of the sequence it found, or nothing for an optional one finding nothing
                   case _: Tree.Injection =>
                     found.collect { case put: Tree.Sequence => put.elements }.getOrElse(Vector.empty)
-                  // one that finds nothing puts no element, a formatted one as any other
+                  // one that finds nothing puts no element
                   case _ => found.toVector
                 },
                 height
@@ -608,10 +591,15 @@ private[psi] final class Resolve(root: Tree.Map, limit: Int, nodeLimit: Int, cha
       }
     }
 
-  /** A scalar of text and `\${…}`, each referring to a scalar; an optional one with nothing to refer to is empty. */
+  /** A scalar of text, substitutions, each referring to a scalar or formatting what it refers to, and what calls gave;
+    * an optional substitution with nothing to refer to is empty.
+    */
   private def concatenation(concatenation: Tree.Concatenation): Either[Failure, Tree.Scalar] = {
-    val parts = concatenation.parts.map {
+    val parts = concatenation.parts.map[Either[Failure, (Vector[String], Option[PsiLocation])]] {
       case Token.Text(text) => Right(Vector(text) -> None)
+      case Token.Called(text, location) => Right(Vector(text) -> Some(location))
+      case Token.Calling(call) =>
+        throw new IllegalStateException("#" + call.name + " at " + call.location.description + " was never expanded")
       case part: Token.Reference =>
         val (path, optional, at) = (part.path, part.optional, part.location)
         reference(path, optional, at).flatMap {
@@ -629,37 +617,19 @@ private[psi] final class Resolve(root: Tree.Map, limit: Int, nodeLimit: Int, cha
     }
     failure(parts).toLeft(parts.collect { case Right(part) => part }).flatMap { parts =>
       val (texts, references) = parts.unzip
-      built(texts.flatten, counted = true, concatenation.tag, concatenation.location, references.flatten.toList)
+      built(texts.flatten, concatenation.tag, concatenation.location, references.flatten.toList)
     }
   }
 
-  /** A formatted substitution alone: the text its formatter gives, a scalar with the tag written before it, and nothing
-    * when an optional one finds nothing. What a loader's formatter gives is not counted, being a handler's, and what
-    * `join` builds is.
-    */
-  private def formatted(formatted: Tree.Formatted): Resolution = {
-    val Tree.Formatted(Token.Formatted(Token.Reference(path, optional, at), formatting), tag, location) = formatted
-    reference(path, optional, at).flatMap {
-      case Some(found) =>
-        format(formatting, found, path).flatMap { texts =>
-          val counted = formatting.isInstanceOf[Token.Join]
-          built(texts, counted, tag, location, ReferenceLocation(at, Message.path(path), found.location) :: Nil)
-            .map(Some(_))
-        }
-      case None => Right(None)
-    }
-  }
-
-  /** A scalar of `texts`, joined once their characters are `counted` against the limit when they are, located at
-    * `location` with the references that gave them.
+  /** A scalar of `texts`, joined once their characters are counted against the limit, located at `location` with the
+    * substitutions and calls that gave them.
     */
   private def built(
       texts: Vector[String],
-      counted: Boolean,
       tag: Option[String],
       location: SourceLocation,
-      references: List[ReferenceLocation]): Either[Failure, Tree.Scalar] =
-    grow(0, if (counted) texts.foldLeft(0L)(_ + _.length) else 0L, ConcatenationTooLong(location, characterLimit)).map {
+      references: List[PsiLocation]): Either[Failure, Tree.Scalar] =
+    grow(0, texts.foldLeft(0L)(_ + _.length), ConcatenationTooLong(location, characterLimit)).map {
       _ =>
         val at = references match {
           case Nil => location
@@ -798,7 +768,7 @@ private[psi] object Resolve {
     loop(id, Nil)
   }
 
-  /** `value` grafted at `at` by `\${path}`, with the tag written before it in place of its own: every node of it keeps
+  /** `value` grafted at `at` by `\$path`, with the tag written before it in place of its own: every node of it keeps
     * its origin under a reference to the path it was taken by.
     */
   private[psi] def graft(value: Tree.Value, at: SourceLocation, path: Id.Branch, tag: Option[String]): Tree.Value = {
@@ -814,7 +784,7 @@ private[psi] object Resolve {
           val entries = map.entries.map { case (key, child) => key -> moved(child, Id.Key(key, id), None) }
           map.copy(entries = entries, tag = tag.orElse(map.tag), location = location)
         // a node is resolved whole before it is grafted
-        case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.Formatted | _: Tree.Marked | _: Tree.Injection |
+        case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.Marked | _: Tree.Injection |
             _: Tree.Contents | _: Tree.Layers | _: Tree.Kept =>
           throw new IllegalStateException("An unresolved substitution at " + value.location.description + " grafted")
       }

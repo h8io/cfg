@@ -21,7 +21,7 @@ final class PsiBuilder private (settings: Settings) {
   def withMarker(name: String, marker: Marker): PsiBuilder =
     new PsiBuilder(settings.copy(markers = settings.markers :+ (name -> marker)))
 
-  /** Adds `formatter`, called by `name` in `\${path; name(…)}`, to those registered, the built-in `join` among them.
+  /** Adds `formatter`, called by `name` in `{\$path; name(…)}`, to those registered, the built-in `join` among them.
     */
   def withFormatter(name: String, formatter: Formatter): PsiBuilder =
     new PsiBuilder(settings.copy(formatters = settings.formatters :+ (name -> formatter)))

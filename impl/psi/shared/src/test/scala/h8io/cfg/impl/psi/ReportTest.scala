@@ -47,9 +47,9 @@ class ReportTest extends AnyFlatSpec with Matchers {
       "3 errors in 2 sources",
       "a",
       "  1:4: nothing at 'x' to substitute",
-      "       hint: write '$" + "{?x}' if it may be missing",
+      "       hint: write '$" + "?x' if it may be missing",
       "  5:2: nothing at 'z' to substitute",
-      "       hint: write '$" + "{?z}' if it may be missing",
+      "       hint: write '$" + "?z' if it may be missing",
       "b",
       "  2:1: unknown directive '#y'"
     ).mkString("\n")

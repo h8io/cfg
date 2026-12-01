@@ -2,7 +2,7 @@ package h8io.cfg.impl.psi
 
 import h8io.cfg.Id
 import h8io.cfg.impl.psi.AST.*
-import h8io.cfg.impl.psi.Token.{Reference, Text}
+import h8io.cfg.impl.psi.Token.{Calling, Reference, Text}
 import org.scalacheck.Arbitrary.arbitrary
 import org.scalacheck.Gen
 import org.scalatest.flatspec.AnyFlatSpec
@@ -157,7 +157,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   }
 
   "A marked substitution" should "be named with its '*' where it is found out of place" in {
-    errors("a: [1 $b*]") shouldBe List(MissingSeparator(loc(1, 7), "'${b*}'"))
+    errors("a: [1 $b*]") shouldBe List(MissingSeparator(loc(1, 7), "'$" + "b*'"))
   }
 
   "A substitution in brackets" should "be one element with the tag written before it, and inject marked" in {
@@ -355,10 +355,10 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   }
 
   it should "keep the errors of reading it as a value, a fatal one included" in {
-    errors("a: x\u200B${b}") shouldBe List(InvisibleCharacter(loc(1, 5), '\u200B'), JoinedValues(loc(1, 6)))
+    errors("a: x\u200B$b") shouldBe List(InvisibleCharacter(loc(1, 5), '\u200B'), JoinedValues(loc(1, 6)))
     errors("a: foo bar!\"baz\"") shouldBe
       List(QuoteInUnquotedScalar(loc(1, 12)), QuoteInUnquotedScalar(loc(1, 16)), SpaceInValue(loc(1, 8), "bar!\"baz\""))
-    errors("a: x ${foo.`bar}") shouldBe List(UnterminatedName(loc(1, 12)))
+    errors("a: x $foo.`bar") shouldBe List(UnterminatedName(loc(1, 11)))
   }
 
   "A second element on a line" should "keep the lexer's errors before it and in it" in {
@@ -393,7 +393,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   }
 
   "A substitution" should "be read alone and unquoted as a graft, with its tags" in {
-    statements("a: ${b.c[0]}\nd: @t ${?e}") shouldBe
+    statements("a: $b.c[0]\nd: @t $?e") shouldBe
       Vector(
         field(k("a", 1, 1), Substitution(Id.Index(0, Id.Key("c", at("b"))), optional = false, None, loc(1, 4))),
         field(k("d", 2, 1), Substitution(at("e"), optional = true, Some("t"), loc(2, 7)))
@@ -402,12 +402,15 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
 
   it should "parse back from the path of any Id below the root" in
     forAll(branches) { (path: Id.Branch) =>
-      statements("a: ${" + path.path + "}") shouldBe
-        Vector(field(k("a", 1, 1), Substitution(path, optional = false, None, loc(1, 4))))
+      statements("a: $" + path.path + "\nb: \"{$" + path.path + "}\"") shouldBe
+        Vector(
+          field(k("a", 1, 1), Substitution(path, optional = false, None, loc(1, 4))),
+          field(k("b", 2, 1), Concatenation(Vector(Reference(path, optional = false, loc(2, 5))), None, loc(2, 4)))
+        )
     }
 
   "A concatenation" should "be a scalar with a substitution inside it, or quoted around one alone" in {
-    statements("a: jdbc:${h}/db\nb: @t \"${h}\"\nc: \"\"\"\n  x${h}\n  \"\"\"\nd: [${e}, x${e}]") shouldBe
+    statements("a: jdbc:$h/db\nb: @t \"{$h}\"\nc: \"\"\"\n  x{$h}\n  \"\"\"\nd: [$e, x$e]") shouldBe
       Vector(
         field(
           k("a", 1, 1), Concatenation(Vector(Text("jdbc:"), ref(at("h"), 1, 9), Text("/db")), None, loc(1, 4))),
@@ -418,7 +421,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
           Sequence(
             Vector(
               Element(Substitution(at("e"), optional = false, None, loc(6, 5)), None, Put.Whole),
-              Element(Concatenation(Vector(Text("x"), ref(at("e"), 6, 12)), None, loc(6, 11)), None)
+              Element(Concatenation(Vector(Text("x"), ref(at("e"), 6, 10)), None, loc(6, 9)), None)
             ),
             None,
             loc(6, 4)
@@ -427,24 +430,47 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
       )
   }
 
+  it should "hold a call in quotes, its arguments read by their own rules" in {
+    statements("a: \"x{#d(1, n: \"}\")}y\"\nb: \"\"\"\n  {#`e f`}\n  \"\"\"") shouldBe
+      Vector(
+        field(
+          k("a", 1, 1),
+          Concatenation(
+            Vector(
+              Text("x"),
+              Calling(
+                Call(
+                  "d",
+                  Vector(Argument(None, "1", loc(1, 10), loc(1, 10)), Argument(Some("n"), "}", loc(1, 13), loc(1, 16))),
+                  loc(1, 6))),
+              Text("y")
+            ),
+            None,
+            loc(1, 4)
+          )
+        ),
+        field(k("b", 2, 1), Concatenation(Vector(Calling(Call("e f", Vector.empty, loc(3, 3)))), None, loc(2, 4)))
+      )
+  }
+
   "Two values joined" should "be reported when either holds a substitution" in {
-    errors("a: \"jdbc:\"${host}") shouldBe List(JoinedValues(loc(1, 11)))
-    errors("a: \"a\" ${b}") shouldBe List(JoinedValues(loc(1, 8)))
-    errors("a: ${a} \"b\"") shouldBe List(JoinedValues(loc(1, 9)))
-    errors("a: x ${b}") shouldBe List(JoinedValues(loc(1, 6)))
-    errors("a: [a ${b}]") shouldBe List(JoinedValues(loc(1, 7)))
+    errors("a: \"jdbc:\"$host") shouldBe List(JoinedValues(loc(1, 11)))
+    errors("a: \"a\" $b") shouldBe List(JoinedValues(loc(1, 8)))
+    errors("a: $a \"b\"") shouldBe List(JoinedValues(loc(1, 7)))
+    errors("a: x $b") shouldBe List(JoinedValues(loc(1, 6)))
+    errors("a: [a $b]") shouldBe List(JoinedValues(loc(1, 7)))
   }
 
   it should "explain the quotes inside the joined word, and no other error the lexer found in it" in {
-    errors("a: \"jdbc:\"${host}\"/db\"") shouldBe List(JoinedValues(loc(1, 11)))
-    errors("a: [\"a\"${b}\"c\"]") shouldBe List(JoinedValues(loc(1, 8)))
-    errors("a: \"a\"${`b\\q`}\"c\"") shouldBe List(InvalidEscape(loc(1, 11), "\\q"), JoinedValues(loc(1, 7)))
+    errors("a: \"jdbc:\"$host\"/db\"") shouldBe List(JoinedValues(loc(1, 11)))
+    errors("a: [\"a\"$b\"c\"]") shouldBe List(JoinedValues(loc(1, 8)))
+    errors("a: \"a\"$`b\\q`\"c\"") shouldBe List(InvalidEscape(loc(1, 10), "\\q"), JoinedValues(loc(1, 7)))
     errors("a: foo bar!\"baz\"") shouldBe
       List(QuoteInUnquotedScalar(loc(1, 12)), QuoteInUnquotedScalar(loc(1, 16)), SpaceInValue(loc(1, 8), "bar!\"baz\""))
   }
 
   it should "not be reported for a field after a substitution" in {
-    errors("a: ${x} b: 2") shouldBe List(MissingSeparator(loc(1, 9), "'b:'"))
+    errors("a: $x b: 2") shouldBe List(MissingSeparator(loc(1, 7), "'b:'"))
   }
 
   "A directive" should "be read in statement position, marked, with or without arguments" in {
@@ -466,8 +492,8 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   }
 
   it should "take a bare name as a positional argument, and quoted strings without substitutions" in {
-    statements("#x(on, '${a}', \"\\${b}\")*") shouldBe
-      Vector(directive(Call("x", Vector(arg("on", 1, 4), arg("${a}", 1, 8), arg("${b}", 1, 16)), loc(1, 1))))
+    statements("#x(on, '{$a}', \"${b}\")*") shouldBe
+      Vector(directive(Call("x", Vector(arg("on", 1, 4), arg("{$" + "a}", 1, 8), arg("$" + "{b}", 1, 16)), loc(1, 1))))
   }
 
   it should "separate its arguments as a block separates fields" in {
@@ -518,7 +544,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     val empty = Document(Vector.empty)
     parse("#x(1.5)") shouldBe Result(empty, List(InvalidLiteral(loc(1, 4), "1.5")))
     parse("#x(\"\"\"\n  a\n  \"\"\")") shouldBe Result(empty, List(TripleQuotedArgument(loc(1, 4))))
-    parse("#x(${a})") shouldBe Result(empty, List(SubstitutionInArgument(loc(1, 4))))
+    parse("#x(${a})") shouldBe Result(empty, List(BracedSubstitution(loc(1, 4))))
     parse("#x($a.b)") shouldBe Result(empty, List(SubstitutionInArgument(loc(1, 4))))
     parse("#x(a:1)") shouldBe Result(empty, List(ColonWithoutSpace(loc(1, 5))))
     parse("#") shouldBe Result(empty, List(MissingDirectiveName(loc(1, 1))))
@@ -565,7 +591,8 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     errors("#x(a:\n1)") shouldBe List(MissingValue(loc(1, 6), "a line break"))
     errors("#x(`a`)") shouldBe List(BacktickedValue(loc(1, 4)))
     errors("#x(a: `b`)") shouldBe List(BacktickedValue(loc(1, 7)))
-    errors("#x(\"${a}\")") shouldBe List(SubstitutionInArgument(loc(1, 5)))
+    errors("#x(\"{$a}\")") shouldBe List(SubstitutionInArgument(loc(1, 5)))
+    errors("#x(\"{#e}\")") shouldBe List(CallInArgument(loc(1, 5)))
   }
 
   "Recovery" should "report every independent error, the fields around the broken ones read" in {

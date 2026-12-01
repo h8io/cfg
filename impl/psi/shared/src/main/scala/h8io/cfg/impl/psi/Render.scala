@@ -1,7 +1,7 @@
 package h8io.cfg.impl.psi
 
 import h8io.cfg.Id
-import h8io.cfg.impl.psi.Token.{Formatted, KeyMode, Reference, Text, ValueMode}
+import h8io.cfg.impl.psi.Token.{Called, Calling, Formatted, KeyMode, Reference, Text, ValueMode}
 
 /** Writes a merged tree as Psi source, which parses and merges back to the same tree, its locations aside.
   *
@@ -142,7 +142,6 @@ private[psi] object Render {
       case layers @ (_: Tree.Layers | _: Tree.Kept) =>
         throw new IllegalStateException("Layers at " + layers.location.description + " with no key to write again")
       case Tree.Concatenation(parts, _, _) => quoted(out, parts)
-      case Tree.Formatted(part, _, _) => formatted(out, part)
       // the loader's markers run as the tree is resolved, and only a resolved tree is shown
       case marked: Tree.Marked =>
         throw new IllegalStateException("Unresolved markers at " + marked.location.description)
@@ -153,14 +152,9 @@ private[psi] object Render {
   /** A key or a tag, as `Id.path` writes a key. */
   private def name(name: String): String = Id.Key(name, Id.Root).path
 
+  /** A substitution outside quotes, `\$path`, marked with a `*` when it injects. */
   private def reference(out: StringBuilder, path: Id.Branch, optional: Boolean, marked: Boolean = false): Unit = {
-    val _ = out ++= (if (optional) "${?" else "${") ++= Message.path(path) ++= (if (marked) "*}" else "}")
-  }
-
-  /** A formatted substitution, its call as written: read by its own rules, it stands in quotes as it does outside. */
-  private def formatted(out: StringBuilder, part: Formatted): Unit = {
-    val Formatted(Reference(path, optional, _), formatting) = part
-    val _ = out ++= (if (optional) "${?" else "${") ++= Message.path(path) ++= "; " ++= formatting.call += '}'
+    val _ = out ++= (if (optional) "$?" else "$") ++= Message.path(path) ++= (if (marked) "*" else "")
   }
 
   /** Whether `text` reads back alone, unquoted, as itself: the lexer's own answer, `null` being no string. Half a
@@ -173,13 +167,21 @@ private[psi] object Render {
       lexer.next(ValueMode).kind == Token.End && lexer.errorCount == 0
     }
 
-  /** Text and references in double quotes, the text escaped: what may not stand raw in quotes, and a literal `\${`. */
+  /** Text and substitutions in double quotes, `{\$path}`, a formatter's call as written, the text escaped: what may not
+    * stand raw in quotes, and a literal `{$` or `{#`. What a call gave is text: the call is not written again.
+    */
   private def quoted(out: StringBuilder, parts: Vector[Token.Part]): Unit = {
     out += '"'
     parts.foreach {
       case Text(text) => escape(out, text)
-      case Reference(path, optional, _) => reference(out, path, optional)
-      case part: Formatted => formatted(out, part)
+      case Called(text, _) => escape(out, text)
+      case Reference(path, optional, _) =>
+        val _ = out ++= (if (optional) "{$?" else "{$") ++= Message.path(path) += '}'
+      case Formatted(Reference(path, optional, _), formatting) =>
+        val _ = out ++= (if (optional) "{$?" else "{$") ++= Message.path(path) ++= "; " ++= formatting.call += '}'
+      case Calling(call) =>
+        throw new IllegalStateException(
+          Message.directive(call.name) + " at " + call.location.description + " was never expanded")
     }
     out += '"'
     ()
@@ -191,7 +193,7 @@ private[psi] object Render {
       c match {
         case '"' => out ++= "\\\""
         case '\\' => out ++= "\\\\"
-        case '$' if i + 1 < text.length && text.charAt(i + 1) == '{' => out ++= "\\$"
+        case '{' if i + 1 < text.length && (text.charAt(i + 1) == '$' || text.charAt(i + 1) == '#') => out ++= "\\{"
         case '\b' => out ++= "\\b"
         case '\f' => out ++= "\\f"
         case '\n' => out ++= "\\n"

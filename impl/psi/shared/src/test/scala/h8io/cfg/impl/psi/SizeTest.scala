@@ -16,14 +16,14 @@ class SizeTest extends AnyFlatSpec with Matchers {
   /** `a0` a sequence of `width` scalars, each next key a map of `width` grafts of the one before. */
   private def fanOut(levels: Int, width: Int): String =
     (("a0: " + Seq.fill(width)("x").mkString("[", ", ", "]")) +: (1 to levels).map { i =>
-      val grafts = (0 until width).map(k => "k" + k.toString + ": $" + "{a" + (i - 1).toString + "}")
+      val grafts = (0 until width).map(k => "k" + k.toString + ": $a" + (i - 1).toString)
       "a" + i.toString + " " + grafts.mkString("{ ", ", ", " }")
     }).mkString("\n")
 
   /** `a0` a scalar of `text`, each next key the one before concatenated twice. */
   private def doubling(links: Int, text: String): String =
     (("a0: " + text) +: (1 to links).map { i =>
-      val before = "$" + "{a" + (i - 1).toString + "}"
+      val before = "{$a" + (i - 1).toString + "}"
       "a" + i.toString + ": \"" + before + before + "\""
     }).mkString("\n")
 
@@ -43,7 +43,7 @@ class SizeTest extends AnyFlatSpec with Matchers {
 
   they should "count the nodes they copy, not those the sources hold" in {
     loader(0, 0).parse("s", "a { b: 1, c: [2, 3] }").isRight shouldBe true
-    loader(0, 0).parse("s", "a: 1\nb: $" + "{a}").left.map(_.errors) shouldBe
+    loader(0, 0).parse("s", "a: 1\nb: $a").left.map(_.errors) shouldBe
       Left(List(ResolutionTooLarge(at(2, 4), "a", 0)))
   }
 

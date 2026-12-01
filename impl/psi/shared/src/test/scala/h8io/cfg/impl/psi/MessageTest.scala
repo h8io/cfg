@@ -106,10 +106,15 @@ class MessageTest extends AnyFlatSpec with Matchers {
 
   "A scalar" should "be written with its substitutions" in {
     val at = SourceLocation("s", 1, 1)
-    written(
-      Vector(
-        Text("x"),
-        Reference(Id.Key("a", Id.Root), optional = false, at),
-        Reference(Id.Index(0, Id.Key("b", Id.Root)), optional = true, at))) shouldBe "x$" + "{a}$" + "{?b[0]}"
+    val parts = Vector(
+      Text("x"),
+      Reference(Id.Key("a", Id.Root), optional = false, at),
+      Reference(Id.Index(0, Id.Key("b", Id.Root)), optional = true, at))
+    written(parts, quoted = false) shouldBe "x$" + "a$" + "?b[0]"
+    written(parts, quoted = true) shouldBe "x{$" + "a}{$" + "?b[0]}"
+    val call = AST.Call("d", Vector.empty, at)
+    val argued = AST.Call("e f", Vector(AST.Argument(None, "1", at, at)), at)
+    val called = Called("y", DirectiveLocation(at, "d", at))
+    written(Vector(Calling(call), Calling(argued), called), quoted = true) shouldBe "{#d}{#`e f`(…)}y"
   }
 }

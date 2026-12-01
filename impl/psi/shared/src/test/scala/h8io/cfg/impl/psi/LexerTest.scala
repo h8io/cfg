@@ -164,9 +164,8 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
             List(ForeignLineBreak(loc(1, 3), c), ForeignLineBreak(loc(1, 9), c)))
         lex(s"// x${c}y\n/* x${c}y */ z") shouldBe
           Lexed(List(Newline, plain("z")), List(ForeignLineBreak(loc(1, 5), c), ForeignLineBreak(loc(2, 5), c)))
-        lex(s"$${a${c}b} x") shouldBe
-          Lexed(List(scalar(), plain("b"), RightBrace, plain("x")),
-            List(InvalidSubstitution(loc(1, 1)), ForeignLineBreak(loc(1, 4), c)))
+        lex("\"{$a" + c.toString + "b} x\"") shouldBe
+          Lexed(List(quoted(Text("b} x"))), List(InvalidSubstitution(loc(1, 2)), ForeignLineBreak(loc(1, 5), c)))
       }
     }
 
@@ -190,9 +189,8 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
           Lexed(List(quoted(Text("ab"))), List(ControlCharacter(loc(2, 4), c)))
         lex(s"// x${c}y\n/* x${c}y */ z") shouldBe
           Lexed(List(Newline, plain("z")), List(ControlCharacter(loc(1, 5), c), ControlCharacter(loc(2, 5), c)))
-        lex(s"$${a${c}b} x") shouldBe
-          Lexed(List(scalar(), plain("b"), RightBrace, plain("x")),
-            List(InvalidSubstitution(loc(1, 1)), ControlCharacter(loc(1, 4), c)))
+        lex("\"{$a" + c.toString + "b} x\"") shouldBe
+          Lexed(List(quoted(Text("b} x"))), List(InvalidSubstitution(loc(1, 2)), ControlCharacter(loc(1, 5), c)))
       }
     }
 
@@ -300,8 +298,8 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   "A name in backticks" should "be read in either mode, unescaped" in {
-    val written = "`a \\\" \\` \\\\ \\$ \\b \\f \\n \\r \\t \\u0041 ${x}`"
-    val name = Name("a \" ` \\ $ \b \f \n \r \t A ${x}", quoted = true)
+    val written = "`a \\\" \\` \\\\ \\{$ \\b \\f \\n \\r \\t \\u0041 {$x} ${y}`"
+    val name = Name("a \" ` \\ {$ \b \f \n \r \t A {$x} ${y}", quoted = true)
     key(written) shouldBe Lexed(List(name), Nil)
     lex(written) shouldBe Lexed(List(name), Nil)
   }
@@ -325,13 +323,13 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   "A quoted scalar" should "be read with its escapes and substitutions" in {
-    lex(""""a \" \` \\ \$ \${x} A" "" "${a}" "x${a}y"""") shouldBe
+    lex(""""a \" \` \\ $ ${x} \{$y A" "" "{$a}" "x{$a}y"""") shouldBe
       Lexed(
         List(
-          quoted(Text("a \" ` \\ $ ${x} A")),
+          quoted(Text("a \" ` \\ $ ${x} {$y A")),
           quoted(),
-          quoted(ref(at("a"), 1, 29)),
-          quoted(Text("x"), ref(at("a"), 1, 37), Text("y"))),
+          quoted(ref(at("a"), 1, 32)),
+          quoted(Text("x"), ref(at("a"), 1, 40), Text("y"))),
         Nil)
   }
 
@@ -349,8 +347,8 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
     lex("\"b\r\n\"") shouldBe Lexed(Nil, List(UnterminatedString(loc(1, 1), "\"")))
   }
 
-  "A raw string" should "take \\' and \\\\ as its only escapes, and ${ as text" in {
-    lex("""'a\'b\\c\d${x}"' ''""") shouldBe Lexed(List(quoted(Text("a'b\\c\\d${x}\"")), quoted()), Nil)
+  "A raw string" should "take \\' and \\\\ as its only escapes, and {$ and {# as text" in {
+    lex("""'a\'b\\c\d{$x}{#y}"' ''""") shouldBe Lexed(List(quoted(Text("a'b\\c\\d{$x}{#y}\"")), quoted()), Nil)
   }
 
   it should "be read in key mode too, for the parser to reject" in {
@@ -550,8 +548,9 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
     value("```<(x: 'a\\'b\\\\c\\d')\n    a\n  ```", "  a", UnknownArgument(loc(1, 6), "x"))
     value("```<(x: \"a\\qb\")\n    a\n  ```", "  a", InvalidEscape(loc(1, 11), "\\q"),
       UnknownArgument(loc(1, 6), "x"))
-    value("```<(x: \"$" + "{y}\")\n    a\n  ```", "  a", SubstitutionInArgument(loc(1, 10)),
+    value("```<(x: \"{$y}\")\n    a\n  ```", "  a", SubstitutionInArgument(loc(1, 10)),
       UnknownArgument(loc(1, 6), "x"))
+    value("```<(x: \"{#y}\")\n    a\n  ```", "  a", CallInArgument(loc(1, 10)), UnknownArgument(loc(1, 6), "x"))
     value("```<(x: \"a\\\n    a\n  ```", "  a", InvalidEscape(loc(1, 11), "\\"), InvalidMarker(loc(1, 9)))
   }
 
@@ -574,8 +573,8 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
     value("```\n  say \"hi\" \"\"\n  a\"\"\"\"", "say \"hi\" \"\"\na\"")
 
   it should "hold substitutions and escapes" in {
-    block("```\n  ${a}\n  x${b} \\\"\"\" \\${c}\n  ```") shouldBe
-      Lexed(List(quoted(ref(at("a"), 2, 3), Text("\nx"), ref(at("b"), 3, 4), Text(" \"\"\" ${c}"))), Nil)
+    block("```\n  {$a}\n  x{$b} \\\"\"\" ${c} \\{$d\n  ```") shouldBe
+      Lexed(List(quoted(ref(at("a"), 2, 3), Text("\nx"), ref(at("b"), 3, 4), Text(" \"\"\" ${c} {$d"))), Nil)
   }
 
   it should "report an escape outside the set, and a lone CR" in
@@ -590,13 +589,13 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
     block("x ```\n  a\n") shouldBe Lexed(List(plain("x")), List(UnterminatedString(loc(1, 3), "\"\"\"")))
     block("```") shouldBe Lexed(Nil, List(UnterminatedString(loc(1, 1), "\"\"\"")))
     block("```<") shouldBe Lexed(Nil, List(UnterminatedString(loc(1, 1), "\"\"\"")))
-    block("```\n  ${`a\n```") shouldBe Lexed(Nil, List(UnterminatedName(loc(2, 5))))
+    block("```\n  {$`a\n```") shouldBe Lexed(Nil, List(UnterminatedName(loc(2, 5))))
   }
 
   "A raw triple-quoted string" should "take the layout of a double-quoted one, and the escapes of '…'" in {
     lex("'''\n  it's\n  a''''") shouldBe Lexed(List(quoted(Text("it's\na'"))), Nil)
-    lex("'''\n  ${x} \\d\\\\ \\''' \\t\n  \"\"\"\n  '''") shouldBe
-      Lexed(List(quoted(Text("${x} \\d\\ ''' \\t\n\"\"\""))), Nil)
+    lex("'''\n  {$x} \\d\\\\ \\''' \\t\n  \"\"\"\n  '''") shouldBe
+      Lexed(List(quoted(Text("{$x} \\d\\ ''' \\t\n\"\"\""))), Nil)
     lex("'''+\n  a\n  b\rc\n  '''") shouldBe Lexed(List(quoted(Text("a bc"))), List(LoneCarriageReturn(loc(3, 4))))
   }
 
@@ -622,20 +621,20 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   it should "hold substitutions" in {
-    lex("jdbc:${host}/db ${a} ${?b} $x a\\b") shouldBe
+    lex("jdbc:$host/db $a $?b $x a\\b") shouldBe
       Lexed(
         List(
           scalar(Text("jdbc:"), ref(at("host"), 1, 6), Text("/db")),
-          scalar(ref(at("a"), 1, 17)),
-          scalar(Reference(at("b"), optional = true, loc(1, 22))),
-          scalar(ref(at("x"), 1, 28)),
+          scalar(ref(at("a"), 1, 15)),
+          scalar(Reference(at("b"), optional = true, loc(1, 18))),
+          scalar(ref(at("x"), 1, 22)),
           plain("a\\b")
         ),
         Nil
       )
   }
 
-  "A substitution with no braces" should "take a path as all it can, and stop before anything else" in {
+  "A substitution outside quotes" should "take a path as all it can, and stop before anything else" in {
     lex("$a $?b x$a.b[0].c-d/e $a. $a[x] $a[07] $`odd key`.y $a.`b c` $a[-1].b $a[-0]") shouldBe
       Lexed(
         List(
@@ -674,73 +673,132 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
     lex("\"$a\" '$a'") shouldBe Lexed(List(quoted(Text("$a")), quoted(Text("$a"))), Nil)
   }
 
-  "A substitution" should "take a path as Id.path renders one" in {
-    lex("${x.y[7].z} ${a[0][1]} ${server.`odd key`[0]} ${ключ[2147483647]} ${a[-1]} ${b[-2147483647][-10]}") shouldBe
+  "A substitution in quotes" should "take a path as Id.path renders one" in {
+    lex(
+      "\"{$x.y[7].z}\" \"{$a[0][1]}\" \"{$server.`odd key`[0]}\" \"{$ключ[2147483647]}\" \"{$a[-1]}\" \"{$b[-2147483647][-10]}\"") shouldBe
       Lexed(
         List(
-          scalar(ref(Id.Key("z", Id.Index(7, Id.Key("y", at("x")))), 1, 1)),
-          scalar(ref(Id.Index(1, Id.Index(0, at("a"))), 1, 13)),
-          scalar(ref(Id.Index(0, Id.Key("odd key", at("server"))), 1, 24)),
-          scalar(ref(Id.Index(Int.MaxValue, at("ключ")), 1, 47)),
-          scalar(ref(Id.Index(-1, at("a")), 1, 67)),
-          scalar(ref(Id.Index(-10, Id.Index(-Int.MaxValue, at("b"))), 1, 76))
+          quoted(ref(Id.Key("z", Id.Index(7, Id.Key("y", at("x")))), 1, 2)),
+          quoted(ref(Id.Index(1, Id.Index(0, at("a"))), 1, 16)),
+          quoted(ref(Id.Index(0, Id.Key("odd key", at("server"))), 1, 29)),
+          quoted(ref(Id.Index(Int.MaxValue, at("ключ")), 1, 54)),
+          quoted(ref(Id.Index(-1, at("a")), 1, 76)),
+          quoted(ref(Id.Index(-10, Id.Index(-Int.MaxValue, at("b"))), 1, 87))
         ),
         Nil
       )
   }
 
-  it should "be reported at its start when its path cannot be read, and skipped" in {
+  it should "be reported at its start when its path cannot be read, and skipped up to its `}`" in {
     val broken =
       List(
-        "${}",
-        "${[0]}",
-        "${a.}",
-        "${a[]}",
-        "${a[07]}",
-        "${a[-0]}",
-        "${a[-01]}",
-        "${a[-]}",
-        "${a[--1]}",
-        "${a[-2147483648]}",
-        "${a[1x]}",
-        "${a[0}",
-        "${a[12345678901]}",
-        "${a[2147483648]}",
-        "${-a}"
+        "",
+        "[0]",
+        "a.",
+        "a[]",
+        "a[07]",
+        "a[-0]",
+        "a[-01]",
+        "a[-]",
+        "a[--1]",
+        "a[-2147483648]",
+        "a[1x]",
+        "a[0",
+        "a[12345678901]",
+        "a[2147483648]",
+        "-a",
+        "a^b"
       )
     broken.foreach { written =>
       withClue(written) {
-        lex(written + " x") shouldBe Lexed(List(scalar(), plain("x")), List(InvalidSubstitution(loc(1, 1))))
+        lex("\"{$" + written + "}x\" y") shouldBe
+          Lexed(List(quoted(Text("x")), plain("y")), List(InvalidSubstitution(loc(1, 2))))
       }
     }
   }
 
   it should "report whitespace inside it where it stands" in {
-    lex("${ a} x") shouldBe Lexed(List(scalar(), plain("x")), List(WhitespaceInSubstitution(loc(1, 3))))
-    lex("\"${a b}c\"") shouldBe Lexed(List(quoted(Text("c"))), List(WhitespaceInSubstitution(loc(1, 5))))
+    lex("\"{$ a}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(WhitespaceInSubstitution(loc(1, 4))))
+    lex("\"{$a b}c\"") shouldBe Lexed(List(quoted(Text("c"))), List(WhitespaceInSubstitution(loc(1, 5))))
   }
 
   it should "leave a lone CR inside it to be reported as one" in {
-    lex("${a\rb} x") shouldBe
-      Lexed(List(scalar(), plain("b"), RightBrace, plain("x")),
-        List(InvalidSubstitution(loc(1, 1)), LoneCarriageReturn(loc(1, 4))))
-    lex("\"${a\rb}\"") shouldBe
+    lex("$a\rb x") shouldBe
+      Lexed(List(scalar(ref(at("a"), 1, 1)), plain("b"), plain("x")), List(LoneCarriageReturn(loc(1, 3))))
+    lex("\"{$a\rb}\"") shouldBe
       Lexed(List(quoted(Text("b}"))), List(InvalidSubstitution(loc(1, 2)), LoneCarriageReturn(loc(1, 5))))
   }
 
-  it should "be skipped no further than the scalar around it or the end of the line" in {
-    lex("\"${a b\" c") shouldBe Lexed(List(quoted(), plain("c")), List(WhitespaceInSubstitution(loc(1, 5))))
-    lex("a${b c,d") shouldBe
-      Lexed(List(scalar(Text("a")), plain("c"), Comma, plain("d")), List(WhitespaceInSubstitution(loc(1, 5))))
-    lex("a${b,c") shouldBe Lexed(List(scalar(Text("a")), Comma, plain("c")), List(InvalidSubstitution(loc(1, 2))))
-    lex("${a\nb") shouldBe Lexed(List(scalar(), Newline, plain("b")), List(InvalidSubstitution(loc(1, 1))))
-    lex("${a\r\nb") shouldBe Lexed(List(scalar(), Newline, plain("b")), List(InvalidSubstitution(loc(1, 1))))
-    lex("${a") shouldBe Lexed(List(scalar()), List(InvalidSubstitution(loc(1, 1))))
+  it should "be skipped no further than the string around it" in {
+    lex("\"{$a b\" c") shouldBe Lexed(List(quoted(), plain("c")), List(WhitespaceInSubstitution(loc(1, 5))))
+    lex("\"{$a\" b") shouldBe Lexed(List(quoted(), plain("b")), List(InvalidSubstitution(loc(1, 2))))
+    lex("\"{$a") shouldBe Lexed(Nil, List(InvalidSubstitution(loc(1, 2)), UnterminatedString(loc(1, 1), "\"")))
   }
 
   it should "end the source with an unterminated backticked segment" in {
-    lex("a ${`b") shouldBe Lexed(List(plain("a")), List(UnterminatedName(loc(1, 5))))
-    lex("\"${a.`b\"") shouldBe Lexed(Nil, List(UnterminatedName(loc(1, 6))))
+    lex("a \"{$`b") shouldBe Lexed(List(plain("a")), List(UnterminatedName(loc(1, 6))))
+    lex("\"{$a.`b\"") shouldBe Lexed(Nil, List(UnterminatedName(loc(1, 6))))
+  }
+
+  "Braces outside quotes" should "be reported, and read as text up to the `}` that closes them" in {
+    lex("${a} x${b.c}y f{$e}.g h{#i(n: \"}\", 1)} ${h; join(\", \")} j{x ${k") shouldBe
+      Lexed(
+        List(
+          plain("${a}"),
+          plain("x${b.c}y"),
+          plain("f{$e}.g"),
+          plain("h{#i(n: \"}\", 1)}"),
+          plain("${h; join(\", \")}"),
+          plain("j{x"),
+          plain("${k")),
+        List(
+          BracedSubstitution(loc(1, 1)),
+          BracedSubstitution(loc(1, 7)),
+          BracesOutsideQuotes(loc(1, 16), "{$"),
+          BracesOutsideQuotes(loc(1, 24), "{#"),
+          BracedSubstitution(loc(1, 40)),
+          BracedSubstitution(loc(1, 61))
+        )
+      )
+    key("${a*}") shouldBe Lexed(List(plain("${a*}")), List(BracedSubstitution(loc(1, 1))))
+    lex("${a}", ArgumentMode) shouldBe Lexed(List(bare("${a}")), List(BracedSubstitution(loc(1, 1))))
+  }
+
+  "A call in quotes" should "be read with its arguments, up to its `}`" in {
+    lex("\"{#d}{#`e f`(1, n: '}')}\"") shouldBe
+      Lexed(
+        List(
+          quoted(
+            Calling(AST.Call("d", Vector.empty, loc(1, 2))),
+            Calling(
+              AST.Call(
+                "e f",
+                Vector(
+                  AST.Argument(None, "1", loc(1, 14), loc(1, 14)),
+                  AST.Argument(Some("n"), "}", loc(1, 17), loc(1, 20))),
+                loc(1,
+                  6)))
+          )),
+        Nil
+      )
+  }
+
+  it should "be reported where it cannot be read, and skipped up to its `}`" in {
+    lex("\"{#}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(MissingDirectiveName(loc(1, 3))))
+    lex("\"{#d*}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(MarkedInString(loc(1, 2))))
+    lex("\"{#d*;}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(InvalidCall(loc(1, 5))))
+    lex("\"{#d; join(\",\")}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(FormattedCall(loc(1, 5))))
+    lex("\"{#d; f('}\\'', \"\\\"}\")}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(FormattedCall(loc(1, 5))))
+    lex("\"{#d; f('}") shouldBe Lexed(Nil, List(FormattedCall(loc(1, 5)), UnterminatedString(loc(1, 1), "\"")))
+    lex("\"{#d x}y\"") shouldBe Lexed(List(quoted(Text("y"))), List(InvalidCall(loc(1, 5))))
+    lex("\"{#d (1)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(InvalidCall(loc(1, 5))))
+    lex("\"{#d(a: 1, a: 2)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(DuplicateArgument(loc(1, 12), "a")))
+    lex("\"{#d(a: 1, 2)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(PositionalAfterNamed(loc(1, 12))))
+    lex("\"{#d(1,,2)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(EmptyElement(loc(1, 8))))
+    lex("\"{#d(\"{$a}\", \"{#b}\")}x\"") shouldBe
+      Lexed(List(quoted(Text("x"))), List(SubstitutionInArgument(loc(1, 7)), CallInArgument(loc(1, 15))))
+    lex("\"{#d(1\" y") shouldBe Lexed(List(quoted(), plain("y")), List(InvalidCall(loc(1, 7))))
+    lex("\"\"\"\n  {#d(1}\n  \"\"\"") shouldBe Lexed(List(quoted()), List(InvalidCall(loc(2, 8))))
   }
 
   "spaced" should "say whether whitespace or a comment stands right before a token" in {
@@ -784,8 +842,8 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   it should "report a substitution, and read it as the text written" in {
-    lex("${a.b} x", ArgumentMode) shouldBe
-      Lexed(List(bare("${a.b}"), bare("x")), List(SubstitutionInArgument(loc(1, 1))))
+    lex("$a.b x", ArgumentMode) shouldBe
+      Lexed(List(bare("$a.b"), bare("x")), List(SubstitutionInArgument(loc(1, 1))))
   }
 
   it should "report a triple-quoted string, and read it all the same" in {

@@ -62,7 +62,7 @@ class SyntaxMessageTest extends AnyFlatSpec with Matchers {
     text(JoinedValues(at)) shouldBe
       ((
         "a value right after another; values never join",
-        Some("write a concatenation as one string, as in \"jdbc:$" + "{host}\"")))
+        Some("write a concatenation as one string, as in \"jdbc:{$" + "host}\"")))
     text(BacktickedValue(at)) shouldBe (("a value in backticks, which are for names", Some("quote a value in \"…\"")))
   }
 
@@ -97,7 +97,9 @@ class SyntaxMessageTest extends AnyFlatSpec with Matchers {
     text(SubstitutionInArgument(at)) shouldBe
       ((
         "a substitution in an argument, which is taken as written",
-        Some("to mean the text, quote it, and write '\\$" + "{' for '$" + "{'")))
+        Some("to mean the text, quote it, and write '\\{$' for '{$'")))
+    text(CallInArgument(at)) shouldBe
+      (("a call in an argument, which is taken as written", Some("to mean the text, write '\\{#' for '{#'")))
     text(PositionalAfterNamed(at)) shouldBe
       (("a positional argument after a named one", Some("put positional arguments first, as in Scala")))
     text(UnknownArgument(at, "n")) shouldBe (("no argument named 'n' is taken here", None))

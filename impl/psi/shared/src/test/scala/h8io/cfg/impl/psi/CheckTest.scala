@@ -22,11 +22,11 @@ class CheckTest extends AnyFlatSpec with Matchers {
   }
 
   it should "run no directive and resolve no substitution" in {
-    Psi.check("s", "#include(file: \"missing\")*\na: ${nowhere}\nb: #env(name: NO_SUCH_VARIABLE_HERE)\n") shouldBe Nil
+    Psi.check("s", "#include(file: \"missing\")*\na: $nowhere\nb: #env(name: NO_SUCH_VARIABLE_HERE)\n") shouldBe Nil
   }
 
   it should "report a marker and a formatter the loader does not know" in {
-    val errors = Psi.check("s", "a: x\nb: \"\"\"bang\n  ${a; upper}\n  \"\"\"\n")
+    val errors = Psi.check("s", "a: x\nb: \"\"\"bang\n  {$a; upper}\n  \"\"\"\n")
     errors.collect {
       case UnknownMarker(location, name) => (location.line, name)
       case UnknownFormatter(location, name) => (location.line, name)
@@ -45,7 +45,7 @@ class CheckTest extends AnyFlatSpec with Matchers {
     }
     val loader =
       Psi.builder.withMarker("bang", marker).withFormatter("upper", formatter).build.fold(e => fail(e.toString), x => x)
-    loader.check("s", "a: x\nb: \"\"\"bang\n  ${a; upper}\n  \"\"\"\n") shouldBe Nil
+    loader.check("s", "a: x\nb: \"\"\"bang\n  {$a; upper}\n  \"\"\"\n") shouldBe Nil
   }
 
   it should "hold the tree to the loader's depth limit" in {

@@ -25,7 +25,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
   /** Whether the last value read was an unquoted scalar, which a second word after it makes `a: foo bar`. */
   private var unquoted = false
 
-  /** Whether the last value read held a substitution, which a value after it makes HOCON's `${a}"b"`. */
+  /** Whether the last value read held a substitution, which a value after it joins, as HOCON joins `\${a}"b"`. */
   private var substituted = false
 
   /** The mode the last token taken through [[next]] was read in, where skipping a broken item goes on in. */
@@ -111,7 +111,12 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     */
   private def fail(token: Token, error: PsiError, reported: Int = reportedAfter): Nothing =
     if (token.kind == End && lexer.halted) throw Halt(None, lexer.errorCount)
-    else throw Broken(error, reported, token)
+    else throw Broken(Some(error), reported, token)
+
+  /** Breaks the item being read at `token`, which the lexer has reported already: braces outside quotes, read as text
+    * where only a substitution could stand.
+    */
+  private def reported(token: Token): Nothing = throw Broken(None, reportedAfter, token)
 
   /** Ends the source at `error`, found at `token`, keeping the lexer's errors up to `reported`. */
   private def halt(token: Token, error: PsiError, reported: Int): Nothing =
@@ -282,7 +287,8 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
               advance()
             } catch {
               case Broken(error, reported, at) =>
-                record(error, reported)
+                lexer.settle(reported, error)
+                reportedAfter = lexer.errorCount
                 token = skip(at, mode)
                 // what was reported stays, should a block opened by indentation end before the token
                 mark = lexer.remark(before)
@@ -432,7 +438,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
   private def wordError(word: Token, inBlock: Boolean): PsiError =
     word.kind match {
       case Scalar(_, _, _) if substituted || substitutes(word) => JoinedValues(word.location)
-      case Scalar(parts, _, _) if inBlock && unquoted => SpaceInValue(word.location, written(parts))
+      case Scalar(parts, quoted, _) if inBlock && unquoted => SpaceInValue(word.location, written(parts, quoted))
       case _ => MissingSeparator(word.location, describe(word.kind))
     }
 
@@ -466,10 +472,11 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
         }
       case Spread(reference) => AST.InjectionStatement(reference.path, reference.optional, first.location, doc)
       case Scalar(Vector(_: Reference), false, _) => fail(first, UnmarkedInjection(first.location))
-      case Scalar(Vector(_: Formatted), false, _) => fail(first, ValueAmongFields(first.location))
+      // key mode reads a `$` as a substitution, and `${` as the text the lexer reported it is
+      case Scalar(parts, false, _) if !parts.exists(Token.substitutes) => reported(first)
       case Scalar(_, false, _) => fail(first, MisplacedInjection(first.location))
       case Tag(_) => fail(first, TagBeforeKey(first.location))
-      case Scalar(parts, _, _) => fail(first, QuotedKey(first.location, written(parts)))
+      case Scalar(parts, _, _) => fail(first, QuotedKey(first.location, written(parts, quoted = true)))
       case _ => fail(first, ExpectedKey(first.location, describe(first.kind)))
     }
 
@@ -515,8 +522,9 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
         if (token.spaced) fail(token, SpaceAroundDot(dot.location))
         AST.Key(name, token.location)
       // a substitution, which key mode reads as one for an injection: a key is never computed
-      case Scalar(parts, false, _) => fail(token, InvalidKey(token.location, written(parts)))
-      case Scalar(parts, _, _) => fail(token, QuotedKey(token.location, written(parts)))
+      case Scalar(parts, false, _) if !parts.exists(Token.substitutes) => reported(token)
+      case Scalar(parts, false, _) => fail(token, InvalidKey(token.location, written(parts, quoted = false)))
+      case Scalar(parts, _, _) => fail(token, QuotedKey(token.location, written(parts, quoted = true)))
       case _ => fail(token, ExpectedKey(token.location, describe(token.kind)))
     }
   }
@@ -558,15 +566,14 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case _ => fail(token, MissingValue(token.location, describe(token.kind)))
     }
 
-  /** A scalar: a substitution when it is one unquoted `${…}` and nothing else, a concatenation when it holds any other,
-    * `null` when it is that word unquoted.
+  /** A scalar: a substitution when it is one unquoted `\$path` and nothing else, a concatenation when it holds a
+    * substitution or a call otherwise, `null` when it is that word unquoted.
     */
   private def scalar(token: Token, parts: Vector[Part], quoted: Boolean, tag: Option[String]): AST.Value = {
     unquoted = !quoted
     substituted = parts.exists(Token.substitutes)
     parts match {
       case Vector(Reference(path, optional, _)) if !quoted => AST.Substitution(path, optional, tag, token.location)
-      case Vector(formatted: Formatted) if !quoted => AST.Formatted(formatted, tag, token.location)
       case _ if substituted => AST.Concatenation(parts, tag, token.location)
       case _ =>
         val value = text(parts)
@@ -767,7 +774,6 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case v: AST.Substitution => v.copy(tag = v.tag.orElse(tag))
       case v: AST.Contents => v.copy(tag = v.tag.orElse(tag))
       case v: AST.Concatenation => v.copy(tag = v.tag.orElse(tag))
-      case v: AST.Formatted => v.copy(tag = v.tag.orElse(tag))
       case AST.Marked(inner, markers) => AST.Marked(lone(inner, tag), markers)
     }
 
@@ -938,10 +944,11 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case Integer(value) => value
       case Scalar(parts, _, _) =>
         parts.collectFirst {
-          case reference: Reference => reference
-          case Formatted(reference, _) => reference
+          case reference: Reference => SubstitutionInArgument(reference.location)
+          case Formatted(reference, _) => SubstitutionInArgument(reference.location)
+          case Calling(call) => CallInArgument(call.location)
         } match {
-          case Some(reference) => fail(token, SubstitutionInArgument(reference.location))
+          case Some(error) => fail(token, error)
           case None => text(parts)
         }
       case _ => fail(token, MissingValue(token.location, describe(token.kind)))
@@ -985,10 +992,10 @@ private[psi] object Parser {
   /** The bracket that closes a container, and where the one that opened it stands. */
   private final case class Closing(kind: Kind, opening: SourceLocation)
 
-  /** An item broken at `error`, found at `at`, with how many of the lexer's errors stand before it: the item is skipped
-    * from `at` on.
+  /** An item broken at `error`, found at `at`, or at what the lexer reported when there is none, with how many of the
+    * lexer's errors stand before it: the item is skipped from `at` on.
     */
-  private final case class Broken(error: PsiError, reported: Int, at: Token) extends ControlThrowable
+  private final case class Broken(error: Option[PsiError], reported: Int, at: Token) extends ControlThrowable
 
   /** The end of the source before its end: at `error`, if any but the lexer's fatal one, with how many of the lexer's
     * errors stand before it.

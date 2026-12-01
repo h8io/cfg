@@ -316,11 +316,12 @@ private[psi] final class Lexer(
         if (has(offset) && !isBreak(offset)) report(ColonWithoutSpace.apply, start)
         Colon
       case '$' if startsWith("${") =>
-        // an argument is literal: reported, and read as the text written
-        report(SubstitutionInArgument.apply, start)
-        reference(quoted = false).foreach(_ => ())
+        // no substitution: reported, and read as the text written
+        report(BracedSubstitution.apply, start)
+        pastBraces()
         Name(text.substring(start, offset), quoted = false)
       case '$' if startsBare(offset) =>
+        // an argument is literal: reported, and read as the text written
         report(SubstitutionInArgument.apply, start)
         bare().foreach(_ => ())
         Name(text.substring(start, offset), quoted = false)
@@ -407,7 +408,8 @@ private[psi] final class Lexer(
     offset += 1
     val parts = new Parts
     while (!ended && has(offset) && !at(offset, '"') && !isNewline(offset))
-      if (startsWith("${")) reference(quoted = true).foreach(parts.reference)
+      if (startsWith("{$")) reference().foreach(parts.reference)
+      else if (startsWith("{#")) call().foreach(parts.reference)
       else if (at(offset, '\\')) escape(parts.buffer)
       else if (!skipForbidden()) {
         parts.buffer += text.charAt(offset)
@@ -421,17 +423,24 @@ private[psi] final class Lexer(
   }
 
   /** An unquoted scalar: everything up to whitespace, `,`, `}` or `]`, comment openers and backslashes included. A `$`
-    * in it opens a substitution, `${path}` or `$path`; one that opens none is reported and read as text.
+    * in it opens a substitution, `\$path`; one that opens none is reported and read as text, and so are `\${`, `{$` and
+    * `{#`, braces being for quotes, up to the `}` that closes them, if any.
     */
   private def unquoted(): Kind = {
     val parts = new Parts
     // where each substitution marked with a `*` starts, which must be the whole scalar
     var marks = List.empty[Int]
     while (!ended && has(offset) && !endsUnquoted(offset))
-      if (startsWith("${") || at(offset, '$') && startsBare(offset)) {
+      if (startsWith("${") || startsWith("{$") || startsWith("{#")) {
+        val start = offset
+        if (at(offset, '$')) report(BracedSubstitution.apply, start)
+        else report(BracesOutsideQuotes(_, text.substring(start, start + 2)), start)
+        pastBraces()
+        parts.buffer ++= text.substring(start, offset)
+      } else if (at(offset, '$') && startsBare(offset)) {
         val start = offset
         marked = false
-        (if (startsWith("${")) reference(quoted = false) else bare()).foreach(parts.reference)
+        bare().foreach(parts.reference)
         if (marked) marks ::= start
       } else if (at(offset, '$')) {
         report(StrayDollar.apply, offset)
@@ -457,7 +466,7 @@ private[psi] final class Lexer(
 
   private def endsUnquoted(i: Int): Boolean = isBreak(i) || at(i, ',') || at(i, '}') || at(i, ']')
 
-  /** A raw string in `'…'`, Perl's single quotes: `\'` and `\\` are its only escapes, and `${` is text. */
+  /** A raw string in `'…'`, Perl's single quotes: `\'` and `\\` are its only escapes, and `{$` and `{#` are text. */
   private def raw(): Kind = {
     val start = offset
     offset += 1
@@ -544,7 +553,8 @@ private[psi] final class Lexer(
             val value = new StringBuilder
             escape(value)
             if (value.nonEmpty) line += Escaped(value.result())
-          } else if (startsWith("${")) reference(quoted = true).foreach(line += Substituted(_))
+          } else if (startsWith("{$")) reference().foreach(line += Substituted(_))
+          else if (startsWith("{#")) call().foreach(line += Substituted(_))
           else written(line)
           loop(line, lineStart)
         }
@@ -678,12 +688,12 @@ private[psi] final class Lexer(
     Scalar(parts.result(), quoted = true, calls)
   }
 
-  /** `${path}` or `${?path}` from its `$`, its path written as `Id.path` renders one, and a formatter after a `;` if
-    * any. A path that cannot be read is reported — at the space or tab, if that is what broke it, at the `${` otherwise
-    * — and skipped up to the next `}` on its line, or with none up to where the scalar around it ends; so is a
-    * formatter that cannot be read, from where it stops fitting.
+  /** `{\$path}` or `{\$?path}` in quotes from its `{`, its path written as `Id.path` renders one, and a formatter after
+    * a `;` if any. A path that cannot be read is reported — at the space or tab, if that is what broke it, at the `{$`
+    * otherwise — and skipped up to the next `}` on its line, or with none up to where the string around it ends; so is
+    * a formatter that cannot be read, from where it stops fitting.
     */
-  private def reference(quoted: Boolean): Option[Part] = {
+  private def reference(): Option[Part] = {
     val start = offset
     offset += 2
     val optional = at(offset, '?')
@@ -692,25 +702,56 @@ private[psi] final class Lexer(
       case Some(path) if at(offset, '}') =>
         offset += 1
         Some(Reference(path, optional, source.location(start)))
-      // marked with a `*`: an injection unquoted and alone, an error in quotes, which hold a string
+      // marked with a `*`: an error in quotes, which hold a string
       case Some(path) if at(offset, '*') && at(offset + 1, '}') =>
         offset += 2
-        if (quoted) report(MarkedInString.apply, start) else marked = true
+        report(MarkedInString.apply, start)
         Some(Reference(path, optional, source.location(start)))
       // a formatter gives a string, which injects nothing
       case Some(path) if at(offset, '*') && at(offset + 1, ';') =>
         report(FormattedInjection.apply, start)
         offset += 1
-        formatted(Reference(path, optional, source.location(start)), quoted)
-      case Some(path) if at(offset, ';') => formatted(Reference(path, optional, source.location(start)), quoted)
+        formatted(Reference(path, optional, source.location(start)))
+      case Some(path) if at(offset, ';') => formatted(Reference(path, optional, source.location(start)))
       case _ if !ended =>
         if (has(offset) && isSpace(text.charAt(offset)))
           report(WhitespaceInSubstitution.apply, offset)
         else report(InvalidSubstitution.apply, start)
-        skipReference(quoted)
+        skipCall()
         None
       case _ => None
     }
+  }
+
+  /** `{#name}` or `{#name(…)}` in quotes from its `{`, read by its own rules up to the `}`: a `"` or a `}` inside an
+    * argument's literal closes nothing. One that cannot be read is reported, and skipped up to the next `}` on its
+    * line.
+    */
+  private def call(): Option[Part] = {
+    val start = offset
+    val from = offset + 2
+    val stop = lineStop(from)
+    val (read, end) =
+      new CallParser(CharBuffer.wrap(text, from, stop), from to stop, (error, at) => report(error, at), source.location)
+        .call(source.location(start))
+    offset = from + end
+    read match {
+      case Some(call) =>
+        offset += 1
+        Some(Calling(call))
+      case None =>
+        skipCall()
+        None
+    }
+  }
+
+  /** Past `\${`, `{$` or `{#` outside quotes, which open nothing there: up to the `}` that closes them on their line,
+    * whitespace and literals included, as a formatter's or a call's arguments hold them, and the two characters alone
+    * with none.
+    */
+  private def pastBraces(): Unit = {
+    val close = closingCall(offset + 2)
+    offset = if (close >= 0) close + 1 else offset + 2
   }
 
   /** Where the line from `from` ends for a formatter: at a line break, a forbidden character, or the end of the source.
@@ -730,20 +771,20 @@ private[psi] final class Lexer(
   private var stopFrom = 0
   private var stopAt = -1
 
-  /** The rest of a broken substitution, skipped: up to the next `}` on its line, or with none up to where the scalar
-    * around it ends.
+  /** The rest of a broken substitution or call in quotes, skipped: up to the next `}` on its line, or with none up to
+    * where the string around it ends.
     */
-  private def skipReference(quoted: Boolean): Unit = {
-    val close = closingBrace(quoted)
+  private def skipReference(): Unit = {
+    val close = closingBrace()
     if (close >= 0) offset = close + 1
-    else while (has(offset) && !endsAfterReference(offset, quoted)) offset += 1
+    else while (has(offset) && !endsAfterReference(offset)) offset += 1
   }
 
   /** `reference` with the formatter after its `;`, read by its own rules up to the `}`: in quotes, a `"` or a `}`
     * inside an argument closes nothing. One that cannot be read, or that its arguments do not bind, is reported, and
     * the substitution is skipped.
     */
-  private def formatted(reference: Reference, quoted: Boolean): Option[Part] = {
+  private def formatted(reference: Reference): Option[Part] = {
     val from = offset + 1
     val stop = lineStop(from)
     val (formatting, end) =
@@ -759,21 +800,48 @@ private[psi] final class Lexer(
         offset += 1
         Some(Formatted(reference, formatting))
       case None =>
-        skipReference(quoted)
+        skipCall()
         None
     }
   }
 
-  /** Whether a `$path` or a `$?path` starts at the `$` at `i`: a key, bare or in backticks, after it. */
+  /** The rest of a call or a formatter in quotes that could not be read, skipped from where reading stopped: up to the
+    * next `}` on its line, a quote or a brace inside a literal closing nothing, as in their arguments; with none, as a
+    * broken substitution is.
+    */
+  private def skipCall(): Unit = {
+    val close = closingCall(offset)
+    if (close >= 0) offset = close + 1 else skipReference()
+  }
+
+  /** The `}` from `i` on, past literals, before the end of the line or a forbidden character; -1 with none. */
+  @tailrec private def closingCall(i: Int): Int =
+    if (!has(i) || isNewline(i) || isForbidden(i)) -1
+    else if (at(i, '}')) i
+    else if (at(i, '"') || at(i, '\'')) {
+      val end = literalEnd(i + 1, text.charAt(i), escaped = false)
+      if (end < 0) -1 else closingCall(end + 1)
+    } else closingCall(i + 1)
+
+  /** The quote that closes a literal from `i` on, the character after a backslash read past, before the end of the line
+    * or a forbidden character; -1 with none.
+    */
+  @tailrec private def literalEnd(i: Int, quote: Char, escaped: Boolean): Int =
+    if (!has(i) || isNewline(i) || isForbidden(i)) -1
+    else if (escaped) literalEnd(i + 1, quote, escaped = false)
+    else if (at(i, quote)) i
+    else literalEnd(i + 1, quote, at(i, '\\'))
+
+  /** Whether a `\$path` or a `\$?path` starts at the `$` at `i`: a key, bare or in backticks, after it. */
   private def startsBare(i: Int): Boolean = {
     val path = if (at(i + 1, '?')) i + 2 else i + 1
     at(path, '`') || has(path) && isNameStart(text.codePointAt(path))
   }
 
-  /** `$path` or `$?path` from its `$`, a path with no braces around it: it takes all it can, a `.` followed by a key
-    * and an `[index]`, and stops before anything else, which is text again — `$name.txt` is the path `name.txt`, and
-    * `${name}.txt` the path `name` and the text `.txt`. A `*` right after the path marks it, and is read with it.
-    * `None` once an unterminated key in backticks has ended the source.
+  /** `\$path` or `\$?path` from its `$`, outside quotes: it takes all it can, a `.` followed by a key and an `[index]`,
+    * and stops before anything else, which is text again — `\$name.txt` is the path `name.txt`, and `"{\$name}.txt"` in
+    * quotes the path `name` and the text `.txt`. A `*` right after the path marks it, and is read with it. `None` once
+    * an unterminated key in backticks has ended the source.
     */
   private def bare(): Option[Part] = {
     val start = offset
@@ -790,7 +858,7 @@ private[psi] final class Lexer(
     }
   }
 
-  /** Whether the last substitution read was marked with a `*`, `$a*` or `${a*}`, unquoted. */
+  /** Whether the last substitution read was marked with a `*`, `\$a*`, unquoted. */
   private var marked = false
 
   /** The segments of a path with no braces after `current`, as many as there are. */
@@ -812,20 +880,19 @@ private[psi] final class Lexer(
       }
     } else current
 
-  /** The `}` that closes a broken substitution: the next one on its line, and inside quotes before the closing one. A
-    * forbidden character stops the search too, so that it is reported rather than skipped.
+  /** The `}` that closes a broken substitution or call: the next one on its line before the closing quote. A forbidden
+    * character stops the search too, so that it is reported rather than skipped.
     */
-  private def closingBrace(quoted: Boolean): Int = {
+  private def closingBrace(): Int = {
     var i = offset
-    while (has(i) && !at(i, '}') && !isNewline(i) && !isForbidden(i) && !(quoted && at(i, '"'))) i += 1
+    while (has(i) && !at(i, '}') && !isNewline(i) && !isForbidden(i) && !at(i, '"')) i += 1
     if (at(i, '}')) i else -1
   }
 
-  /** With no `}` to close it, a broken substitution runs to where the scalar around it would end — or, inside quotes,
-    * to a newline or a forbidden character, so that one is reported rather than skipped.
+  /** With no `}` to close it, a broken substitution or call runs to the end of the string around it, a newline or a
+    * forbidden character, so that one is reported rather than skipped.
     */
-  private def endsAfterReference(i: Int, quoted: Boolean): Boolean =
-    if (quoted) at(i, '"') || isNewline(i) || isForbidden(i) else endsUnquoted(i)
+  private def endsAfterReference(i: Int): Boolean = at(i, '"') || isNewline(i) || isForbidden(i)
 
   /** The segments of a path below `parent`: a key first, then `.key` or `[index]` any number of times. */
   private def path(parent: Id): Option[Id.Branch] = key(parent).flatMap(segments)
@@ -940,7 +1007,7 @@ private[psi] object Lexer {
     if (!next) (None, i + 1)
     else
       s.charAt(i + 1) match {
-        case c @ ('"' | '`' | '\\' | '$') => (Some(c.toString), i + 2)
+        case c @ ('"' | '`' | '\\' | '{') => (Some(c.toString), i + 2)
         case 'b' => (Some("\b"), i + 2)
         case 'f' => (Some("\f"), i + 2)
         case 'n' => (Some("\n"), i + 2)
@@ -954,7 +1021,7 @@ private[psi] object Lexer {
   private def isHexDigit(c: Char): Boolean = Character.digit(c, 16) >= 0
 
   /** What a line of a triple-quoted string holds before its layout is applied: a character as written, what an escape
-    * produced — never whitespace to the layout, which comes first — or a substitution.
+    * produced — never whitespace to the layout, which comes first — or a substitution or a call.
     */
   sealed trait Piece
   final case class Written(c: Char) extends Piece

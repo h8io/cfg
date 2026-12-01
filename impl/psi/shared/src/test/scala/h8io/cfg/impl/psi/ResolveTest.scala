@@ -23,11 +23,11 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     names.tail.foldLeft(Id.Key(names.head, Id.Root))((parent, name) => Id.Key(name, parent))
 
   "A substitution" should "graft a scalar at its own position, located where it was taken from" in {
-    loaded("a: ${b}\nb: 1")("a") shouldBe Node.IScalar(keyed("a"), None, "1", ref(1, 4, "b", at(2, 4)))
+    loaded("a: $b\nb: 1")("a") shouldBe Node.IScalar(keyed("a"), None, "1", ref(1, 4, "b", at(2, 4)))
   }
 
   it should "graft a map whole, every node of it at its new position, the tag written in place of its own" in {
-    val root = loaded("a: @y ${b}\nb: @x { c: 1, d: [2] }")
+    val root = loaded("a: @y $b\nb: @x { c: 1, d: [2] }")
     root("a") match {
       case map: Node.IMap[?] =>
         map.id shouldBe keyed("a")
@@ -46,51 +46,51 @@ class ResolveTest extends AnyFlatSpec with Matchers {
       case map: Node.IMap[?] => map.tag shouldBe Some("x")
       case other => fail(other.toString)
     }
-    loaded("a: ${b}\nb: @x { c: 1 }")("a") match {
+    loaded("a: $b\nb: @x { c: 1 }")("a") match {
       case map: Node.IMap[?] => map.tag shouldBe Some("x")
       case other => fail(other.toString)
     }
   }
 
   it should "chain the references of a chain of substitutions" in {
-    loaded("a: ${b}\nb: ${c}\nc: 1")("a") shouldBe
+    loaded("a: $b\nb: $c\nc: 1")("a") shouldBe
       Node.IScalar(keyed("a"), None, "1", ref(1, 4, "b", ref(2, 4, "c", at(3, 4))))
   }
 
   it should "graft null as null" in {
-    loaded("a: ${n}\nn: null")("a") shouldBe Node.INull(keyed("a"), None, ref(1, 4, "n", at(2, 4)))
+    loaded("a: $n\nn: null")("a") shouldBe Node.INull(keyed("a"), None, ref(1, 4, "n", at(2, 4)))
   }
 
   it should "look into a sequence and below a substitution" in {
-    val root = loaded("s: [0, { k: v }]\nt: ${s[1].k}\nu: ${w.k}\nw: ${s[1]}")
+    val root = loaded("s: [0, { k: v }]\nt: $s[1].k\nu: $w.k\nw: $s[1]")
     root("t") shouldBe Node.IScalar(keyed("t"), None, "v", ref(2, 4, "s[1].k", at(1, 13)))
     root("u") shouldBe Node.IScalar(keyed("u"), None, "v", ref(3, 4, "w.k", ref(4, 4, "s[1].k", at(1, 13))))
   }
 
   "An optional substitution" should "drop its field when nothing is there, and graft what is" in {
-    val root = loaded("a: ${?x}\nb: ${?c}\nc: 1")
+    val root = loaded("a: $?x\nb: $?c\nc: 1")
     root("a") shouldBe Node.None(keyed("a"))
     root.size shouldBe 2
     root("b") shouldBe Node.IScalar(keyed("b"), None, "1", ref(2, 4, "c", at(3, 4)))
   }
 
   it should "leave nothing to look into" in {
-    errors("o: ${?none}\np: ${o.k}") shouldBe List(UnresolvedSubstitution(at(2, 4), "o.k"))
+    errors("o: $?none\np: $o.k") shouldBe List(UnresolvedSubstitution(at(2, 4), "o.k"))
   }
 
   it should "drop its element in a sequence, the elements after it moving up" in {
-    val root = loaded("s: [${?x}, 1, ${?y}, 2]\nt: ${s[1]}\nu: ${?s[2]}")
+    val root = loaded("s: [$?x, 1, $?y, 2]\nt: $s[1]\nu: $?s[2]")
     root("s") match {
       case seq: Node.ISeq[?] => seq.toList.collect { case s: Node.IScalar[?] => s.value } shouldBe List("1", "2")
       case other => fail(other.toString)
     }
-    root("t") shouldBe Node.IScalar(keyed("t"), None, "2", ref(2, 4, "s[1]", at(1, 22)))
+    root("t") shouldBe Node.IScalar(keyed("t"), None, "2", ref(2, 4, "s[1]", at(1, 18)))
     root("u") shouldBe Node.None(keyed("u"))
   }
 
   it should "count in a sequence when it grafts something" in {
-    val root = loaded("s: [${?x}, 1]\nt: ${s[1]}\nu: ${s[0]}\nx: 0")
-    root("t") shouldBe Node.IScalar(keyed("t"), None, "1", ref(2, 4, "s[1]", at(1, 12)))
+    val root = loaded("s: [$?x, 1]\nt: $s[1]\nu: $s[0]\nx: 0")
+    root("t") shouldBe Node.IScalar(keyed("t"), None, "1", ref(2, 4, "s[1]", at(1, 10)))
     root("u") shouldBe Node.IScalar(keyed("u"), None, "0", ref(3, 4, "s[0]", ref(1, 5, "x", at(4, 4))))
   }
 
@@ -104,7 +104,8 @@ class ResolveTest extends AnyFlatSpec with Matchers {
         })
     }
     val lookups = "\nk3: $s[3]\nk0: $s[0]\nk5: $?s[5]\nk2: $s[2]\nk4: $s[4]\nk1: $s[1]"
-    values("t: [a, b]\ns: [x, $t*, ${?n}, ${t; join(\"-\")}, y]" + lookups, "k0", "k1", "k2", "k3", "k4", "k5") shouldBe
+    values(
+      "t: [a, b]\ns: [x, $t*, $?n, \"{$t; join(\"-\")}\", y]" + lookups, "k0", "k1", "k2", "k3", "k4", "k5") shouldBe
       Seq("x", "a", "b", "a-b", "y", "INone(Key(k5,Root))")
     // an injection after a key gives its sequence anew to each lookup
     values("t: [a, b]\ns: $t*\nk2: $?s[2]\nk1: $s[1]\nk0: $s[0]", "k0", "k1", "k2") shouldBe
@@ -121,15 +122,15 @@ class ResolveTest extends AnyFlatSpec with Matchers {
         })
     }
     val lookups = "\nm2: $s[-2]\nm5: $?s[-5]\nm1: $s[-1]\nk1: $s[1]\nm4: $s[-4]\nm3: $s[-3]"
-    values("t: [a, b]\ns: [x, $t*, ${?n}, y]" + lookups, "m1", "m2", "m3", "m4", "m5", "k1") shouldBe
+    values("t: [a, b]\ns: [x, $t*, $?n, y]" + lookups, "m1", "m2", "m3", "m4", "m5", "k1") shouldBe
       Seq("y", "b", "a", "x", "INone(Key(m5,Root))", "a")
     values("s: [x]\ns: [y, z]\nl: $s[-1]\ne: []\nf: $?e[-1]", "l", "f") shouldBe Seq("z", "INone(Key(f,Root))")
   }
 
   it should "count a formatted substitution as one element, resolved only when optional" in {
     // required, it is one element, a string: resolving it to count was a cycle when it referred into its own sequence
-    loaded("a: [${a[1]; join(\",\")}, [z]]").toString shouldBe "a:\n  - z\n  - - z\n"
-    loaded("a: [${a[-1]; join(\",\")}, [z]]").toString shouldBe "a:\n  - z\n  - - z\n"
+    loaded("a: [\"{$a[1]; join(\",\")}\", [z]]").toString shouldBe "a:\n  - z\n  - - z\n"
+    loaded("a: [\"{$a[-1]; join(\",\")}\", [z]]").toString shouldBe "a:\n  - z\n  - - z\n"
   }
 
   it should "take the last of a list gathered from several, located where it was written" in {
@@ -144,11 +145,11 @@ class ResolveTest extends AnyFlatSpec with Matchers {
   }
 
   it should "read as empty in a concatenation" in {
-    loaded("e: \"${?x}\"")("e") shouldBe Node.IScalar(keyed("e"), None, "", at(1, 4))
+    loaded("e: \"{$?x}\"")("e") shouldBe Node.IScalar(keyed("e"), None, "", at(1, 4))
   }
 
   "A concatenation" should "join scalars, with a reference per substitution and only its own tags" in {
-    loaded("h: @t db\np: 5432\nurl: @u \"jdbc:${h}:${p}/x${?none}\"")("url") shouldBe
+    loaded("h: @t db\np: 5432\nurl: @u \"jdbc:{$h}:{$p}/x{$?none}\"")("url") shouldBe
       Node.IScalar(
         keyed("url"),
         Some("u"),
@@ -157,17 +158,17 @@ class ResolveTest extends AnyFlatSpec with Matchers {
   }
 
   it should "be resolved once, however many refer to it" in {
-    val root = loaded("c: \"x${d}\"\nd: 1\ne: ${c}\nf: ${c}")
+    val root = loaded("c: \"x{$d}\"\nd: 1\ne: $c\nf: $c")
     List(root("e"), root("f")).collect { case s: Node.IScalar[?] => s.value } shouldBe List("x1", "x1")
   }
 
   it should "refuse a node that is not a scalar" in {
-    errors("m {}\nn: null\nc: \"${m}${n}\"") shouldBe
+    errors("m {}\nn: null\nc: \"{$m}{$n}\"") shouldBe
       List(NonScalarInConcatenation(at(3, 5), "m", at(1, 3)), NonScalarInConcatenation(at(3, 9), "n", at(2, 4)))
   }
 
   "A missing node" should "be an error, at every reference that names it" in {
-    errors("a: ${x}\nb: \"${y.z}\"\nc: [${s[5]}]\ns: [1]\nq: \"x${?none}\"\nd: ${q.k}") shouldBe
+    errors("a: $x\nb: \"{$y.z}\"\nc: [$s[5]]\ns: [1]\nq: \"x{$?none}\"\nd: $q.k") shouldBe
       List(
         UnresolvedSubstitution(at(1, 4), "x"),
         UnresolvedSubstitution(at(2, 5), "y.z"),
@@ -177,12 +178,12 @@ class ResolveTest extends AnyFlatSpec with Matchers {
   }
 
   it should "be reported as the root cause only, what depends on it dropped silently" in {
-    errors("a: ${x}\nb: ${a}\nc: \"${a}\"\nd: [${a}]\ne { f: ${a} }\ng: ${e}") shouldBe
+    errors("a: $x\nb: $a\nc: \"{$a}\"\nd: [$a]\ne { f: $a }\ng: $e") shouldBe
       List(UnresolvedSubstitution(at(1, 4), "x"))
   }
 
   "A key merged with a substitution" should "report what the substitution does not find, and fail what refers to it" in {
-    errors("a {}\na: ${target}\nb: ${a}\nc: ${m.k}\nm { k: ${t}, k {} }\nn: ${m}\nd: ${x}\ntarget: 1",
+    errors("a {}\na: $target\nb: $a\nc: $m.k\nm { k: $t, k {} }\nn: $m\nd: $x\ntarget: 1",
       Map("a" -> "1", "m.k" -> "1")) shouldBe
       List(UnresolvedSubstitution(at(5, 8), "t"), UnresolvedSubstitution(at(7, 4), "x"))
   }
@@ -233,8 +234,9 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     shown("b: 1\na: $b\na: $?missing") shouldBe "1"
     shown("a: 1\na: $?missing") shouldBe "1"
     shown("a: [1]\na: $?missing*") shouldBe "- 1"
-    shown("a: null\nh: [x]\na: ${?missing; join(\",\")}") shouldBe "null"
-    shown("x: 2\na: \"v${x}\"\na: $?missing\na: $?none") shouldBe "v2"
+    // a value in quotes is a string, which an optional substitution finding nothing leaves empty
+    shown("a: null\nh: [x]\na: \"{$?missing; join(\",\")}\"") shouldBe ""
+    shown("x: 2\na: \"v{$x}\"\na: $?missing\na: $?none") shouldBe "v2"
     // a value found replaces it, a map merging over none of it
     shown("a: 1\nb { c: 2 }\na: $?b") shouldBe "c: 2"
     shown("a: [1]\nb: [2]\na: $?b*") shouldBe "- 2"
@@ -265,7 +267,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
   }
 
   "Fields merged over a substitution" should "refer to each other and to what it found, as a map's fields do" in {
-    val root = loaded("base { x: 1 }\na: $base\na { y: $a.x, z: ${a.y} }")
+    val root = loaded("base { x: 1 }\na: $base\na { y: $a.x, z: $a.y }")
     root("a").toString shouldBe "x: 1\ny: 1\nz: 1"
     errors("base { x: 1 }\na: $base\na { y: $a.y }") shouldBe List(SubstitutionCycle(at(3, 8), "a.y"))
     errors("a: $missing\na { y: 1 }") shouldBe List(UnresolvedSubstitution(at(1, 4), "missing"))
@@ -306,12 +308,12 @@ class ResolveTest extends AnyFlatSpec with Matchers {
   }
 
   "A cycle" should "be an error at the reference that closes it" in {
-    errors("a: ${a}") shouldBe List(SubstitutionCycle(at(1, 4), "a"))
-    errors("a: ${b}\nb: ${a}") shouldBe List(SubstitutionCycle(at(2, 4), "a"))
-    errors("a: \"x${a}\"") shouldBe List(SubstitutionCycle(at(1, 6), "a"))
-    errors("a: ${a.x}") shouldBe List(SubstitutionCycle(at(1, 4), "a.x"))
-    errors("b { x: ${b} }") shouldBe List(SubstitutionCycle(at(1, 8), "b"))
-    errors("s: [${?s[1]}, 1]") shouldBe List(SubstitutionCycle(at(1, 5), "s[1]"))
+    errors("a: $a") shouldBe List(SubstitutionCycle(at(1, 4), "a"))
+    errors("a: $b\nb: $a") shouldBe List(SubstitutionCycle(at(2, 4), "a"))
+    errors("a: \"x{$a}\"") shouldBe List(SubstitutionCycle(at(1, 6), "a"))
+    errors("a: $a.x") shouldBe List(SubstitutionCycle(at(1, 4), "a.x"))
+    errors("b { x: $b }") shouldBe List(SubstitutionCycle(at(1, 8), "b"))
+    errors("s: [$?s[1], 1]") shouldBe List(SubstitutionCycle(at(1, 5), "s[1]"))
   }
 
   it should "be one from the end when the sequence needs the reference to know where its end is" in {
@@ -327,22 +329,26 @@ class ResolveTest extends AnyFlatSpec with Matchers {
   }
 
   it should "be reported over a failure beside it" in {
-    errors("b { y: ${x}, x: ${b} }") shouldBe
-      List(UnresolvedSubstitution(at(1, 8), "x"), SubstitutionCycle(at(1, 17), "b"))
+    errors("b { y: $x, x: $b }") shouldBe
+      List(UnresolvedSubstitution(at(1, 8), "x"), SubstitutionCycle(at(1, 15), "b"))
   }
 
   "A path" should "be looked up in the tree alone, which the system properties do not reach" in {
     val properties = Map("java.home" -> "/j", "a" -> "launched")
-    loaded("a: x\nt: ${a}", properties)("t") shouldBe Node.IScalar(keyed("t"), None, "x", ref(2, 4, "a", at(1, 4)))
-    errors("h: ${java.home}\ni: ${HOME}", properties) shouldBe
+    loaded("a: x\nt: $a", properties)("t") shouldBe Node.IScalar(keyed("t"), None, "x", ref(2, 4, "a", at(1, 4)))
+    errors("h: $java.home\ni: $HOME", properties) shouldBe
       List(UnresolvedSubstitution(at(1, 4), "java.home"), UnresolvedSubstitution(at(2, 4), "HOME"))
   }
 
-  "A substitution with no braces" should "graft and concatenate as one in braces does" in {
-    // a `-` is part of a key, so `$a.b-y` would be the path `a.b-y`: braces end a path where it would go on
-    val root = loaded("a { b: 1 }\nc: $a\nd: x$a.b/${a.b}-y\ne: [$?missing, $a.b]")
+  "A substitution outside quotes" should "graft and concatenate as one in quotes does" in {
+    // a `-` is part of a key, so `$a.b-y` would be the path `a.b-y`: in quotes the braces end a path where it would go on
+    val root = loaded("a { b: 1 }\nc: $a\nd: x$a.b/y\nf: \"x{$a.b}/{$a.b}-y\"\ne: [$?missing, $a.b]")
     root("c").toString shouldBe "b: 1"
     root("d") match {
+      case Node.IScalar(_, _, value, _) => value shouldBe "x1/y"
+      case other => fail(other.toString)
+    }
+    root("f") match {
       case Node.IScalar(_, _, value, _) => value shouldBe "x1/1-y"
       case other => fail(other.toString)
     }

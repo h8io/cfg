@@ -131,15 +131,22 @@ private[psi] object PsiLocation {
       case ReferenceLocation(at, path, origin) => Left(at.description + " (") :: reference(path, origin) :::
           Left(")") :: Nil
       case ConcatenationLocation(at, parts) =>
-        Left(at.description + " (") :: joined(parts.map(part => reference(part.path, part.origin)))
+        Left(at.description + " (") :: joined(parts.map {
+          case ReferenceLocation(_, path, origin) => reference(path, origin)
+          case DirectiveLocation(_, directive, origin) => called(directive, origin)
+          case other => Right(other) :: Nil
+        })
       case MergedLocation(at, earlier) => Right(at) :: Left(" (also ") :: joined(earlier.map(Right(_) :: Nil))
       case DirectiveLocation(at, directive, origin) =>
-        Left(at.description + " (#" + Id.Key(directive, Id.Root).path + " from ") :: Right(origin) :: Left(")") :: Nil
+        Left(at.description + " (") :: called(directive, origin) ::: Left(")") :: Nil
       case _ => Left(location.description) :: Nil
     }
 
   private def reference(path: String, origin: Location): List[Part] =
-    Left("${" + path + "} from ") :: Right(origin) :: Nil
+    Left("$" + path + " from ") :: Right(origin) :: Nil
+
+  private def called(directive: String, origin: Location): List[Part] =
+    Left("#" + Id.Key(directive, Id.Root).path + " from ") :: Right(origin) :: Nil
 
   /** `items` separated by commas, and the parenthesis closed. */
   private def joined(items: List[List[Part]]): List[Part] =
@@ -164,7 +171,7 @@ final case class SourceLocation(source: String, line: Int, column: Int) extends 
   }
 }
 
-/** A node grafted at `at` by `\${path}`.
+/** A node grafted at `at` by `\$path`, or `{\$path}` in quotes.
   *
   * @param origin
   *   the location of the node the value was taken from; a chain of substitutions nests further references here
@@ -181,8 +188,10 @@ final case class ReferenceLocation(at: SourceLocation, path: String, origin: Loc
   override def toString: String = PsiLocation.show(this)
 }
 
-/** A scalar built at `at` by concatenation, with one reference per `\${…}` in the order written. */
-final case class ConcatenationLocation(at: SourceLocation, parts: ::[ReferenceLocation]) extends PsiLocation {
+/** A scalar built at `at` by concatenation, with one location per substitution and per call in the order written: a
+  * [[ReferenceLocation]] or a [[DirectiveLocation]].
+  */
+final case class ConcatenationLocation(at: SourceLocation, parts: ::[PsiLocation]) extends PsiLocation {
   // a location shares those it refers to, which the hash of a case class would compute again for every path to them
   override lazy val hashCode: Int = scala.util.hashing.MurmurHash3.caseClassHash(this)
 

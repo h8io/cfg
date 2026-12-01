@@ -128,7 +128,7 @@ export interface Marker {
   apply(args: Record<string, string>, value: string): string;
 }
 
-/** `${path; name(…)}`: called with its arguments when the source is read, the function it gives with the node found
+/** `{$path; name(…)}`, in quotes: called with its arguments when the source is read, the function it gives with the node found
  * when the substitution is resolved. */
 export interface Formatter {
   readonly parameters?: Parameter[];

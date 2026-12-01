@@ -57,7 +57,7 @@ class StandardTest extends AnyFlatSpec with Matchers {
   }
 
   it should "merge every reference, .Ψ over .ψ over .psi, each in class path order, and the application over them" in {
-    val first = dir("reference.psi" -> "a { x: 1, y: 1, z: 1 }\nurl: \"http://${a.host}:${a.y}\"")
+    val first = dir("reference.psi" -> "a { x: 1, y: 1, z: 1 }\nurl: \"http://{$a.host}:{$a.y}\"")
     val second = jar("reference.psi" -> "a { y: 2, host: lib }", "reference.Ψ" -> "a.z: Ψ")
     val third = dir("reference.ψ" -> "a { y: ψ, z: ψ }", "application.ψ" -> "a.host: app", "application.psi" -> "b: 1")
     val fourth = dir("application.Ψ" -> "c: 1")
@@ -85,7 +85,7 @@ class StandardTest extends AnyFlatSpec with Matchers {
 
   "withReferences" should "load the sources given over every reference, in order" in {
     val lib = dir("reference.psi" -> "a { x: 1, y: 1 }", "application.psi" -> "ignored: 1")
-    val app = dir("one.psi" -> "a.y: 2\nb: ${a.x}", "two.psi" -> "a.y: 3")
+    val app = dir("one.psi" -> "a.y: 2\nb: $a.x", "two.psi" -> "a.y: 3")
     text(
       on(lib)(loader.withReferences(app.resolve("one.psi").toUri.toURL, app.resolve("two.psi").toUri.toURL))) shouldBe
       text(Psi.parse("x", "a { x: 1, y: 3 }\nb: 1"))

@@ -16,14 +16,14 @@ class ResolutionMessageTest extends AnyFlatSpec with Matchers {
     text(ResolutionTooDeep(at(1), "a.b", 256)) shouldBe
       (
         (
-          "resolving '$" + "{a.b}' goes more than 256 steps deep, levels and substitutions together",
+          "resolving '$" + "a.b' goes more than 256 steps deep, levels and substitutions together",
           Some("shorten the chain of substitutions, or build the loader with a higher withDepthLimit")))
   }
 
   "Size" should "say what went past the limit, and how to raise it" in {
     text(ResolutionTooLarge(at(1), "a.b", 1000000)) shouldBe
       ((
-        "grafting '$" + "{a.b}' copies more than 1000000 nodes into the tree, substitutions together",
+        "grafting '$" + "a.b' copies more than 1000000 nodes into the tree, substitutions together",
         Some("graft large values fewer times, or build the loader with a higher withSizeLimit")))
     text(ConcatenationTooLong(at(1), 10000000)) shouldBe
       ((
@@ -33,13 +33,13 @@ class ResolutionMessageTest extends AnyFlatSpec with Matchers {
 
   "A substitution" should "name its path, and the origin of what it found" in {
     text(UnresolvedSubstitution(at(1), "a.b")) shouldBe
-      (("nothing at 'a.b' to substitute", Some("write '$" + "{?a.b}' if it may be missing")))
-    text(SubstitutionCycle(at(1), "a")) shouldBe (("'$" + "{a}' leads back to itself", None))
+      (("nothing at 'a.b' to substitute", Some("write '$" + "?a.b' if it may be missing")))
+    text(SubstitutionCycle(at(1), "a")) shouldBe (("'$" + "a' leads back to itself", None))
     text(CycleFromEnd(at(1), "a[-1]")) shouldBe
       ((
-        "'$" + "{a[-1]}' counts from the end of a sequence that needs it to know where its end is",
+        "'$" + "a[-1]' counts from the end of a sequence that needs it to know where its end is",
         Some("an index from 0 needs only the elements before it; or refer to the sequence from outside it")))
     text(NonScalarInConcatenation(at(2), "m", at(1))) shouldBe
-      (("'$" + "{m}' in a string is not a scalar; it is defined at s:1:1", None))
+      (("'$" + "m' in a string is not a scalar; it is defined at s:1:1", None))
   }
 }

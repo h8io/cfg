@@ -1,0 +1,10 @@
+4 errors in 1 source
+source.psi
+  4:6: '${' outside quotes, where a substitution is written with no braces
+       hint: write '$path', or quote the value when the braces end the path, as in "{$name}.txt"
+  5:8: '${' outside quotes, where a substitution is written with no braces
+       hint: write '$path', or quote the value when the braces end the path, as in "{$name}.txt"
+  8:8: '{$' outside quotes, where braces around a substitution are not written
+       hint: write '$path' with no braces, or quote the value, as in "x{$path}.txt"
+  9:8: '{#' outside quotes, where braces around a call are not written
+       hint: quote the value, as in "x{#env(name: "HOME")}"

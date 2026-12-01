@@ -131,7 +131,7 @@ class MergeTest extends AnyFlatSpec with Matchers {
   }
 
   "A substitution" should "be kept unresolved, alone or in a concatenation" in {
-    root("a: @t ${b.c}\nd: x${?e}") shouldBe
+    root("a: @t $b.c\nd: x$?e") shouldBe
       top(
         "a" -> Substitution(Id.Key("c", Id.Key("b", Id.Root)), optional = false, Some("t"), loc(1, 7)),
         "d" -> Concatenation(
@@ -142,7 +142,7 @@ class MergeTest extends AnyFlatSpec with Matchers {
   }
 
   it should "be replaced with `:`, and replace, where neither side is a map or a substitution" in {
-    root("a: ${x}\na: 5\nb: 5\nb: ${x}\nc: \"${x}\"\nc { }") shouldBe
+    root("a: $x\na: 5\nb: 5\nb: $x\nc: \"{$x}\"\nc { }") shouldBe
       top(
         "a" -> str("5", 2, 4),
         "b" -> Substitution(Id.Key("x", Id.Root), optional = false, None, loc(4, 4)),
@@ -153,29 +153,29 @@ class MergeTest extends AnyFlatSpec with Matchers {
     Substitution(Id.Key(path, Id.Root), optional, None, loc(line, column))
 
   it should "keep a map and a substitution merged either way as layers, for resolution, `:=` replacing" in {
-    root("a: ${s}\nb { p: 1 }\nc: ${?s}\nd: 1\na { p: 1 }\nb: ${s}\nc: ${t}\nd := ${s}") shouldBe
+    root("a: $s\nb { p: 1 }\nc: $?s\nd: 1\na { p: 1 }\nb: $s\nc: $t\nd := $s") shouldBe
       top(
         "a" -> Layers(Vector(sub("s", 1, 4), written(loc(5, 3))(field("p", 5, 5, AST.Scalar("1", None, loc(5, 8)))))),
         "b" -> Layers(Vector(map(loc(2, 3))("p" -> str("1", 2, 8)), sub("s", 6, 4))),
         "c" -> Layers(Vector(sub("s", 3, 4, optional = true), sub("t", 7, 4))),
         "d" -> sub("s", 8, 6)
       )
-    root("a: ${s}\na := { p: 1 }") shouldBe top("a" -> map(loc(2, 6))("p" -> str("1", 2, 11)))
+    root("a: $s\na := { p: 1 }") shouldBe top("a" -> map(loc(2, 6))("p" -> str("1", 2, 11)))
   }
 
   it should "keep them at any depth, with the blocks of a dotted key too" in {
-    root("g { h: ${x}, i: 1 }\ng { h { j: 1 } }\nk: ${x}\nk.l: 1") shouldBe
+    root("g { h: $x, i: 1 }\ng { h { j: 1 } }\nk: $x\nk.l: 1") shouldBe
       top(
         "g" -> map(loc(2, 3), loc(1, 3))(
           "h" ->
             Layers(Vector(sub("x", 1, 8), written(loc(2, 7))(field("j", 2, 9, AST.Scalar("1", None, loc(2, 12)))))),
-          "i" -> str("1", 1, 17)),
+          "i" -> str("1", 1, 15)),
         "k" -> Layers(Vector(sub("x", 3, 4), written(loc(4, 1))(field("l", 4, 3, AST.Scalar("1", None, loc(4, 6))))))
       )
   }
 
   it should "keep a block merged over what may turn out no map as written, an injection in it a step of its own" in {
-    root("a: ${x}\na { $y*, p := 1, $z* }") shouldBe
+    root("a: $x\na { $y*, p := 1, $z* }") shouldBe
       top("a" -> Layers(Vector(
         sub("x", 1, 4),
         Tree.Map(
@@ -195,7 +195,7 @@ class MergeTest extends AnyFlatSpec with Matchers {
   }
 
   it should "keep layers inside a layer, and add to the layers of a key" in {
-    root("a: ${x}\na {\n  b: ${y}\n  b {}\n}\na: ${z}") shouldBe
+    root("a: $x\na {\n  b: $y\n  b {}\n}\na: $z") shouldBe
       top(
         "a" -> Layers(Vector(
           sub("x", 1, 4),
@@ -204,7 +204,7 @@ class MergeTest extends AnyFlatSpec with Matchers {
             field("b", 4, 3, AST.Block(Vector.empty, None, loc(4, 5)))),
           sub("z", 6, 4)
         )))
-    root("a { x: 1 }\na { y: 2 }\na: ${s}") shouldBe
+    root("a { x: 1 }\na { y: 2 }\na: $s") shouldBe
       top(
         "a" -> Layers(Vector(map(loc(2, 3), loc(1, 3))("x" -> str("1", 1, 8), "y" -> str("2", 2, 8)), sub("s", 3, 4))))
   }

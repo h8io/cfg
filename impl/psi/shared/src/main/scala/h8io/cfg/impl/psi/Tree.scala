@@ -20,11 +20,11 @@ private[psi] object Tree {
 
   final case class Sequence(elements: Vector[Value], tag: Option[String], location: PsiLocation) extends Value
 
-  /** `\${path}` or `\${?path}`, alone and unquoted: a graft. */
+  /** `\$path` or `\$?path`, alone and unquoted: a graft. */
   final case class Substitution(path: Id.Branch, optional: Boolean, tag: Option[String], location: SourceLocation)
       extends Layer
 
-  /** `\${path*}` or `\${?path*}` among the elements of a sequence, an injection: the elements of the sequence it finds,
+  /** `\$path*` or `\$?path*` among the elements of a sequence, an injection: the elements of the sequence it finds,
     * which it must be, in its place.
     */
   final case class Injection(path: Id.Branch, optional: Boolean, location: SourceLocation) extends Value {
@@ -33,7 +33,7 @@ private[psi] object Tree {
     def tag: Option[String] = None
   }
 
-  /** An injection after a key, `a: \${b*}` or `a: #d(…)*`: a map holding the fields of the map found or given, or a
+  /** An injection after a key, `a: \$b*` or `a: #d(…)*`: a map holding the fields of the map found or given, or a
     * sequence holding the elements of the sequence, with `tag` and none of the found node's own; nothing when an
     * optional one finds nothing.
     *
@@ -51,8 +51,8 @@ private[psi] object Tree {
 
   /** What `:` merged in turn at one key, where a substitution or an injection after a key stands among them, so that
     * whether the merge is of maps is known only once they are resolved: maps merge, anything else replaces what is
-    * before it. Each layer is a map, a substitution, formatted or not, an injection after a key, layers merged in their
-    * turn into a map, or first a value that is no map kept below an optional one ([[Kept]]).
+    * before it. Each layer is a map, a substitution, an injection after a key, layers merged in their turn into a map,
+    * or first a value that is no map kept below an optional one ([[Kept]]).
     */
   final case class Layers(layers: Vector[Layer]) extends Layer {
 
@@ -72,21 +72,16 @@ private[psi] object Tree {
       }
   }
 
-  /** A value that is no map, below an optional substitution, formatted or not, or an injection after a key, merged over
-    * it: what finds nothing puts nothing, and the value then stands. Only ever the first of [[Layers]].
+  /** A value that is no map, below an optional substitution or an injection after a key, merged over it: what finds
+    * nothing puts nothing, and the value then stands. Only ever the first of [[Layers]].
     */
   final case class Kept(value: Value) extends Layer {
     def tag: Option[String] = value.tag
     def location: PsiLocation = value.location
   }
 
-  /** A scalar with `\${…}` inside it. */
+  /** A scalar with substitutions or calls inside it, each call as what it gave. */
   final case class Concatenation(parts: Vector[Token.Part], tag: Option[String], location: SourceLocation) extends Value
-
-  /** `\${path; name(…)}` unquoted and alone: a layer, since an optional one may give nothing, and what it merges over
-    * then stands.
-    */
-  final case class Formatted(part: Token.Formatted, tag: Option[String], location: SourceLocation) extends Layer
 
   /** A block with the loader's markers to run over its value, a scalar or a concatenation, once resolved. */
   final case class Marked(value: Value, markers: Vector[MarkerParser.MarkerCall]) extends Value {
@@ -127,7 +122,7 @@ private[psi] object Tree {
 
   object Step {
 
-    /** An injection, `$path*` among fields, of the map at `path`. */
+    /** An injection, `\$path*` among fields, of the map at `path`. */
     final case class Injection(path: Id.Branch, optional: Boolean, location: SourceLocation) extends Step
 
     /** Statements written after an injection, merged as they would have been. */
