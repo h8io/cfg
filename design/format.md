@@ -552,7 +552,9 @@ before merging and substitution (§8). A value starting with `#` is written in q
 wherever it stands what a substitution standing there does, what the call gives in place of what
 the substitution finds, and the other way round. What sets them apart is when: a call is expanded
 before merging, a substitution resolved after it (§8), and only what follows from that differs —
-a call may stand at the root, where an injection would refer to the tree it builds (§9). What is
+a call may stand at the root, where an injection would refer to the tree it builds (§9). A late
+call, one whose arguments hold a substitution (below), is resolved with the substitutions, and
+nothing sets it apart from one. What is
 merged with either at its key merges once it is known, as `:` merges (§7, session 36). In quotes
 the rule holds as well (session 48): `{#…}` concatenates as `{$…}` does. The one exception left is
 an unquoted scalar: a substitution concatenates there, `jdbc:$host/db`, and a call does not, `#`
@@ -598,8 +600,8 @@ block. The handler gets its arguments as a map (below), and they are written as 
 way to pair a name with a value. `=` is no part of the syntax; `#x(a = 1)` is an error that says
 to write `:`. An argument may also be positional — a literal alone, going to the handler's
 parameters in order — and positional arguments come before the named ones, as in Scala; markers
-take arguments the same way (§5). An argument's value is a literal in v1; a block or a sequence
-there could be allowed later, the arguments being a map anyway, but never a substitution (below).
+take arguments the same way (§5). An argument's value is a literal or a substitution (below); a block or a
+sequence written there could be allowed later, the arguments being a map anyway.
 
 A parameter name follows the rule of every other name: bare if it matches the key pattern, in
 backticks otherwise, ``#x(`odd name`: 1)``. An argument given twice by name, or a positional one
@@ -610,12 +612,54 @@ Argument literals are strings in `"…"` or `'…'` — not `"""…"""` or `'''�
 being a short literal — bare identifiers, `true`/`false`, which are bare identifiers like any
 other, and integers: an optional `-` and decimal digits with no leading zeros, as a marker's (§5).
 Every one reaches the handler as a string (below), which these rules keep to one spelling per
-number. Arguments are
-**literal only — no substitutions**. This is not a simplification, it is forced by the phase order in
-§8: directives are expanded during parsing, while a substitution is resolved after every source has
-been merged, so a directive argument written as `"{$base}/x"` would have to be resolved before the
-value it refers to exists. `{$` and `{#` in an argument in `"…"` are errors, and so is `$path`
-outside quotes, each read as the text written; a call does not nest in a call's arguments either.
+number.
+
+**An argument may be a substitution** (session 48), the user's idea:
+`basic-auth: #md5($secret.login, $secret.password)`. It is written as a value is: `$path` or
+`$?path`, or a string in `"…"` holding `{$…}`, `#d(url: "https://{$host}/x")`, a formatter
+included. A call with one is **late**: directives are expanded before merging and a substitution is
+resolved after it (§8), so the call cannot be expanded until what its arguments refer to exists, and
+is resolved in phase 4 instead, as a substitution standing where it stands would be. A call whose
+arguments are all literals is expanded early, as before; which of the two a call is is read off its
+text.
+
+- **What an argument finds is passed as found**, whatever it is, the user's call: a scalar, `null`,
+  a map or a sequence, resolved, as a graft would take it and a formatter is given it (§9), keyed by
+  its parameter, its location a `ReferenceLocation`. A string with `{$…}` in it gives the string.
+  What the handler can take is its own business, and an error of its own reports the rest, as for
+  a formatter.
+- **An optional substitution finding nothing gives no argument**: the parameter is then as if not
+  given, its handler's default applying, and a required one missing an error at the call. In a
+  string, `{$?…}` reads as the empty string, as anywhere.
+- **No `*` in an argument**, `#d($a*)`, an error: the arguments are a map of values, not fields or
+  elements to inject. No call as an argument either, `#d(#e)` or `#d("{#e}")`, both errors; one
+  could be allowed later without breaking a file.
+- **The arguments are checked against the parameters in phase 1**, as an early call's are: one to
+  no parameter, given twice, or positional after a named one. A required one missing is known there
+  unless an optional substitution could give it, and is then reported in phase 4.
+- **A late call is resolved as a substitution standing there would be**: its arguments first, then
+  the handler, and what it gives placed as an early call's fragment is, at a key, after a `- `, in
+  `[…]`, injected with a `*`, or in a string as `{#…}`. A fragment parsed from a source has its
+  directives expanded and its substitutions resolved then, in the same phase. So everything said of
+  a substitution there holds of it: a merge with it waits for it (§7, session 36); a lookup through
+  it waits too; one among the fields of the root, `#d($a)*`, is an error, an injection there
+  referring to the tree it builds (§9); and a cycle through its arguments, `a: #md5($b)` with
+  `b: "{$a}x"`, is a cycle of substitutions, named as one (§11). It counts against the depth, size
+  and read limits as an early call and a substitution do (§11).
+- **Its errors come in the second batch** (§11), its handler's failure, a required argument an
+  optional one left out, and the errors of a source it parsed, which wait for phase 4 as the call
+  does.
+- **A late call is made once where it stands**, and a graft of it copies what it gave: a handler is
+  expected to give the same for the same arguments. Two calls with the same arguments in two places
+  are two calls.
+- **Which directives may be called late is open** (§13 item 13), the user leaning to all of them.
+  Read so, `#include(url: $endpoint)` reads a URL the config computes, which a literal would have
+  shown in the text: a loader for input it does not trust would then need a way to refuse late
+  calls, or `#include` among them.
+
+`{$` and `{#` in a marker's arguments stay errors, and `$path` there too, each read as the text
+written: markers are applied with the layout of a block, which has no place for a substitution
+(§5).
 
 Directives are an open set. The loader is built with a set of handlers; the format itself only fixes
 the call syntax. An unknown directive is an error, never a silently ignored field — otherwise a typo
@@ -649,9 +693,9 @@ turning them off, as a loader for input it does not trust would.
 whether it is required, and gets the arguments as a `Node.IMap` keyed by them, positional
 arguments already laid out over the parameters in order, as markers' are (§5); so the map never
 mixes the two. An argument to no parameter, given twice, or a required one missing, is reported as
-for a marker, and the handler is not called. Every value is a scalar string, as everywhere in
-`cfg`: `true` and `"true"`, `2` and `"2"` arrive the same, and reading one, and reporting an
-argument it cannot read, is the handler's job. It gets as well a *context*: the call's location,
+for a marker, and the handler is not called. A literal arrives as a scalar string, as everywhere in
+`cfg`: `true` and `"true"`, `2` and `"2"` arrive the same; a substitution as the node it finds
+(above); and reading one, and reporting an argument it cannot read, is the handler's job. It gets as well a *context*: the call's location,
 the name and URL of the source the call stands in (a source given as text has no URL), and a way to
 parse another source; and, from session 39, `#include`'s search for a target — the parameters
 `file`, `resource`, `url` and `optional`, and from the arguments given for them each candidate in
@@ -894,9 +938,10 @@ cannot be expressed any other way.
 
 1. Parse each source URL into a syntax tree, directives unexpanded.
 2. Expand directives depth-first. `#include` parses the referenced source recursively and merges it
-   positionally. Cycle detection lives here.
+   positionally. Cycle detection lives here. A late call, one with a substitution among its
+   arguments (§6), is left standing, as a substitution is.
 3. Merge the input sources, last wins.
-4. Resolve substitutions over the merged tree, format what a formatter is given, merge what each
+4. Resolve substitutions over the merged tree, and late calls with them, format what a formatter is given, merge what each
    injection finds into the block it stands in, and run the loader's own markers over the blocks
    that have them (§5, §9). A formatter's arguments are taken in phase 1 (§9).
 5. Wrap the result as `Node.IMap[Id.Root]`.
@@ -905,8 +950,9 @@ Nothing overrides the merged tree from outside (session 25): a value set at laun
 a `#prop` or `#env` stands, in phase 2.
 
 The consequence worth stating out loud: because 2 runs before 4, an included file may reference
-values from the file that included it and vice versa — but an include target can never be computed
-from a substitution.
+values from the file that included it and vice versa. An include target computed from a
+substitution makes the call late (session 48): it is resolved in 4, and what it brings is not in
+the tree until then, as what an injection brings is not.
 
 **A program that names no source** (session 40) loads the class path's, as Typesafe Config's
 `ConfigFactory.load()` does. `standard()` reads every `reference` on the class path, a library's
@@ -1226,8 +1272,9 @@ mistake is worse than stopping.
   `#x(…)` alike. The braced syntax is what makes this cheap. Each source is parsed independently,
   so an error in one file never hides errors in another.
 - **What recovery skips leaves a hole.** The broken item is left out of the syntax tree, with no
-  node of its own standing for it; phases 3–6 never see the tree (below), and a directive's
-  arguments are literals, so no hole can make an error of its own. What the lexer finds in skipped
+  node of its own standing for it; phases 3–6 never see the tree (below), and an early
+  call's arguments are literals, a late one's resolved in phase 4 (§6), so no hole can make an error
+  of its own. What the lexer finds in skipped
   text is not reported, a fatal error excepted: the parser cannot tell what the text was meant to be.
   Nor is a quote inside a word the parser reports as joined to a value, HOCON's `"a"${b}"c"`: the
   quote is where the author meant a value to start or end, which the join already says, and it goes
@@ -1252,7 +1299,8 @@ mistake is worse than stopping.
 - **Phases are gated.** If phases 1–2 (§8) produced any error, phases 3–6 do not run: substitutions
   over a tree with holes cut by recovery would report references to fields that exist but were lost
   in the skip. Syntax and directive errors come as one batch; substitution errors, if the first
-  batch was empty, as the next.
+  batch was empty, as the next, with those of late calls (§6), which are resolved with the
+  substitutions, and of the sources they parse.
 - **Substitution errors report root causes only.** Every unresolved reference, cycle and
   concatenation of a non-scalar is reported, but a node that depends on an already failed node is
   dropped silently: with `a: $missing` and `b: $a`, only `missing` is named. An injection
@@ -1510,6 +1558,15 @@ mistake is worse than stopping.
       only way the promise holds whatever the caller has used, but a handler then runs in another
       thread, `ThreadLocal`s other than inheritable ones not seen, and an interrupt of the caller
       not reaching it.
+
+13. **Which directives may be called late** (session 48), with a substitution among their
+    arguments (§6). The user leans to all of them; the alternative is a handler declaring that it
+    takes late calls, or refusing them. What weighs: `#include`, `#yaml` and `#hocon` with a target
+    the config computes read a URL no line of the text shows, a loader for input it does not trust
+    needing then a way to refuse that; and a late `#include` brings its keys only in phase 4, so a
+    lookup through the block it stands in waits for it, as for an injection, where an early one's
+    keys are there to be merged. A handler written for early calls alone, which reads every argument
+    as a scalar, gets a map or a sequence from a late one, and has to report it.
 
 ## 14. Decision log
 
@@ -3135,3 +3192,18 @@ Fixed on a fifth review, put to the user with the fixes:
   call. `Render` writes a value holding `{$` or `{#` with `\{`, and a substitution it writes back as
   `$path`, or `{$path; f(…)}` in quotes with a formatter. Breaks every source with `${…}`: before
   1.0, compatibility is not kept.
+- **An argument of a call may be a substitution; such a call is late** (§6, §8, §11, §13 item 13),
+  the user's idea, `basic-auth: #md5($secret.login, $secret.password)`, put as merging the
+  resolution of calls with that of substitutions. Merging them outright was not possible:
+  `#include` brings the keys a substitution is looked up among, so it is expanded before the merge,
+  and one whose target were looked up in the tree it is to bring would wait for itself. My
+  proposal, taken: a call is expanded as early as its arguments allow — with literals alone
+  before the merge, as before, and with a substitution among them in phase 4, as a substitution
+  standing there would be, which an injection's steps already allow for (sessions 25, 36). An
+  argument passes whatever it finds, a map or a sequence included, the user's call over scalars
+  only, as a formatter is given it; an optional one finding nothing gives no argument. Mine, in
+  the write-up: no `*` and no call in an argument, a required argument left out by an optional one
+  reported in phase 4, a late call's errors in the second batch, one call where it stands. Left
+  open by the user, leaning to all: which directives may be called late (§13 item 13). Session
+  35's rule loses no ground: a late call stands where a substitution would, and nothing sets the
+  two apart.
