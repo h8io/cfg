@@ -43,10 +43,10 @@ final class PsiLoader private[psi] (settings: Settings) extends PsiLoaderPlatfor
       sources: Seq[Either[PsiError, Source]],
       budget: ReadBudget): Either[PsiErrors, Node.IMap[Id.Root]] = {
     val handlers = this.handlers
-    val nodes = new Expand.Nodes(nodeLimit)
+    val growth = new Expand.Growth(nodeLimit, characterLimit)
     val parsed = Result.sequence(sources.map {
       case Right(source) =>
-        Expand(source, handlers, disabled, markers, formatters, depthLimit, characterLimit, budget, nodes).map {
+        Expand(source, handlers, disabled, markers, formatters, depthLimit, budget, growth).map {
           case (document, included) =>
             Some((document, source.name, included))
         }
@@ -54,14 +54,14 @@ final class PsiLoader private[psi] (settings: Settings) extends PsiLoaderPlatfor
     })
     for {
       // the read that went past the budget, its source and every read after it dropped
-      documents <- parsed.copy(errors = PsiLoader.distinct(parsed.errors) ++ budget.error ++ nodes.error).toEither
+      documents <- parsed.copy(errors = PsiLoader.distinct(parsed.errors) ++ budget.error ++ growth.error).toEither
       root <- (documents.flatten.toList match {
         case (document, name, included) :: rest =>
           val located = rest.map { case (document, name, _) => (document, SourceLocation(name, 1, 1)) }
           val calls =
-            new Expand.Calls(handlers, disabled, markers, formatters, depthLimit, characterLimit, budget, nodes)
+            new Expand.Calls(handlers, disabled, markers, formatters, depthLimit, budget, growth)
           val tree = Merge(::((document, SourceLocation(name, 1, 1)), located)).value
-          val (merged, late) = Resolve.within(tree, depthLimit, nodes, characterLimit, calls)
+          val (merged, late) = Resolve.within(tree, depthLimit, growth, calls)
           // merging and resolving go by key, not by source: the errors are put back in the order of the sources,
           // those directives parsed right after the one that parsed them, and those late calls parsed last
           val sources = (name :: included) ++ rest.flatMap { case (_, name, included) => name :: included } ++ late

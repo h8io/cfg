@@ -55,5 +55,7 @@ one that cannot be read, an `IOException`. Every source is checked before anythi
 Input from anyone is safe to load:
 
 - A source nests at most 256 levels, aliases followed, so that no input overflows the stack.
-- A URL that takes more than 10 seconds to connect, or 30 to send its next bytes, fails the load.
+- A URL that takes more than 10 seconds to connect, or 30 to send its next bytes, fails the load. The exception is a
+  `jar:` URL of a jar that is not a local file, `jar:https://…!/app.yaml`: the JVM fetches the jar itself, with no
+  timeouts, so a server that never answers holds the load. Load such a jar from a URL you trust.
 - A stream holds at most snakeyaml-engine's 3 MB of code points.
