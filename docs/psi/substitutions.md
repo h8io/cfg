@@ -4,10 +4,9 @@
 import h8io.cfg.pages.Example
 ```
 
-`$path` is replaced by the node at `path`, written as keys joined by dots, in backticks when they are not bare, with
-indexes in brackets: `$servers[0].host`. An index after a `-` counts from the end, `$servers[-1]` being the last
-element. Substitutions are resolved once every source is merged, so a value refers to its final state, whichever
-source set it.
+`$path` is replaced by the node at `path`, written as keys joined by dots from the root of the tree, with indexes in
+brackets: `$servers[0].host` ([paths](#paths)). Substitutions are resolved once every source is merged, so a value
+refers to its final state, whichever source set it.
 
 A substitution is written two ways, by where it stands: `$path` outside quotes, and `{$path}` inside `"…"` and
 `"""…"""`, where it is always part of the string.
@@ -21,13 +20,6 @@ A substitution is written two ways, by where it stands: `$path` outside quotes, 
 - `$?path` is optional: with nothing at `path`, the field is left out, an element of a sequence is dropped, and a part
   of a string, `{$?path}`, is empty. Written over an earlier value of its key, it leaves that value: `port: 80` then
   `port: $?env.port` is 80 when nothing is at `env.port`.
-- An index past either end finds nothing, as a missing key does: `$s[5]` and `$s[-5]` on three elements are errors,
-  and `$?s[-5]` is left out. Counting from the end needs the whole sequence, so a reference inside a sequence, or one
-  that an element of it needs, cannot count from that sequence's end: `a: [x, $a[-1]]` is an error, while
-  `a: [x, $a[0]]` is `[x, x]`.
-- Outside quotes the path takes all it can, so `$host/db` is `host` and the text `/db`, but `$host-name` and
-  `$name.txt` are paths whole. A path that has to end where it would go on is written in quotes, where the braces end
-  it: `"{$name}.txt"`.
 - Outside quotes a `$` always opens a substitution, and one with no path after it is an error: a value holding a
   literal `$` is quoted. Braces are not written there: `${path}` is an error, and so are `{$` and `{#` inside a word,
   `x{$y}`.
@@ -48,6 +40,40 @@ file: "{$db.host}.log"
 shell: "${HOME}/bin"
 escaped: "\\{$not.a.path}"
 raw: '{$not.a.path}'
+""")
+```
+
+## Paths
+
+A path names a node by the keys and the indexes that lead to it from the root of the whole tree.
+
+- **Keys** are joined by dots, `$db.host`. A key that is not bare, anything but a letter or `_` followed by letters,
+  digits, `_` and `-`, is written in backticks, as it is after a key: ``$`akka.actor`.timeout``, `` $`my key` ``. A
+  backtick or a backslash in one is escaped with a backslash.
+- **Indexes** stand in brackets after a key or another index, `$servers[0].host`, `$grid[1][0]`. One after a `-`
+  counts from the end, `$servers[-1]` being the last element. An index past either end finds nothing, as a missing
+  key does: `$s[5]` and `$s[-5]` on three elements are errors, and `$?s[-5]` is left out.
+- **Every path starts at the root**, never at the block it stands in, in a source read by `#include` too: a block
+  refers to a key beside it by the full path, `$config.old`, not `$old`. There is no path relative to where a
+  substitution stands, and none to a parent ([caveats](caveats.md#a-path-starts-at-the-root)).
+- **A path goes through what is resolved on the way**: a key that a substitution, an injection or a late call sets is
+  followed into what it gives, `$replica.host` with `replica: $db`. One that leads back to itself is a cycle.
+- **Counting from the end needs the whole sequence**, so a reference inside a sequence, or one that an element of it
+  needs, cannot count from that sequence's end: `a: [x, $a[-1]]` is an error, while `a: [x, $a[0]]` is `[x, x]`.
+- **Outside quotes a path takes all it can**, so `$host/db` is `host` and the text `/db`, but `$host-name` and
+  `$name.txt` are paths whole. A path that has to end where it would go on is written in quotes, where the braces end
+  it: `"{$name}.txt"`.
+
+```scala mdoc:passthrough
+Example.psi("""
+servers: [{ host: a, port: 1 }, { host: b, port: 2 }]
+`akka.actor` { timeout: 5s }
+db: $servers[0]
+first: $servers[0].host
+last: $servers[-1].host
+port: $db.port
+timeout: $`akka.actor`.timeout
+log: "{$db.host}.log"
 """)
 ```
 
