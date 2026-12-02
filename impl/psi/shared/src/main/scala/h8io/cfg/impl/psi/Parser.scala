@@ -242,7 +242,8 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
         case RightBrace | RightBracket | RightParen if indented && open.exists(_.kind == token.kind) =>
           end()
           false
-        case RightBrace | RightBracket | RightParen =>
+        // in a block opened by indentation a `)` outside a call's arguments starts a value, which it is the text of
+        case RightBrace | RightBracket | RightParen if closes(token) || !indented =>
           misplaced()
           if (closing.exists(_.kind == token.kind)) done = true
           else if (open.isEmpty) {
@@ -615,7 +616,8 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     if (after.kind == End && lexer.halted) fail(after, NothingIndented(newline.location))
     rewind(mark)
     after.kind match {
-      case End | RightBrace | RightBracket | RightParen => fail(newline, NothingIndented(newline.location))
+      case End => fail(newline, NothingIndented(newline.location))
+      case RightBrace | RightBracket | RightParen if closes(after) => fail(newline, NothingIndented(newline.location))
       case _ if after.location.column <= threshold => fail(newline, NothingIndented(newline.location))
       case _ => new Content(after.location, tag, after.location.column)
     }
@@ -795,13 +797,18 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     deeper = dash.location.column
     first.kind match {
       case Newline => listed(indented(first, None).result(), doc)
-      case End | Comma | RightBrace | RightBracket | RightParen =>
+      case End | Comma | RightBrace | RightBracket | RightParen if closes(first) =>
         fail(first, MissingValue(first.location, describe(first.kind)))
       case _ =>
         rewind(mark)
         listed(new Content(first.location, None, dash.location.column).result(), doc)
     }
   }
+
+  /** Whether `token`, a closing bracket read in key mode, closes one: a `)` does only among a call's arguments, and
+    * elsewhere is text, which starts a value as it does in value mode.
+    */
+  private def closes(token: Token): Boolean = token.kind != RightParen || lexer.inArguments
 
   private def block(open: Token, tag: Option[String]): AST.Block = {
     enter(open)

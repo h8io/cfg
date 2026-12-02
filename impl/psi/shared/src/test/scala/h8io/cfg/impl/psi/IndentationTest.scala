@@ -137,6 +137,12 @@ class IndentationTest extends AnyFlatSpec with Matchers {
     shown("a: [{ b:\n  c: 1 }]") shouldBe "a:\n  - b:\n      c: 1\n"
   }
 
+  "A `)` outside a call's arguments" should "start a value below a key and after a `- `, as it does after a `:`" in {
+    shown("a: )\nb:\n  )x\nc:\n  - )\n  - - )y") shouldBe "a: )\nb: )x\nc:\n  - )\n  - - )y\n"
+    errors("a { ) }") shouldBe List(UnmatchedBracket(at(1, 5), ')', fatal = true))
+    errors(")") shouldBe List(UnmatchedBracket(at(1, 1), ')', fatal = false))
+  }
+
   "A `- `" should "start an element at the start of a line, deeper than its key" in {
     shown("a:\n  - 1\n  - x\n  -   \"y\"\n  - [2]\n  - {}") shouldBe "a:\n  - 1\n  - x\n  - y\n  - - 2\n  - {}\n"
     shown("a:\n  - -1\n  - - 5") shouldBe "a:\n  - -1\n  - - 5\n"

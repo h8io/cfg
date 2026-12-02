@@ -1385,12 +1385,17 @@ mistake is worse than stopping.
 
   128 is far past any configuration written by hand, which seldom goes a dozen levels deep, and
   holds on a thread with the JVM's default stack, 1 MB on HotSpot, which virtual threads share as
-  their limit, with more than half of it to spare: measured in session 45 on each phase, a few
-  loads after the JVM started, where C1's frames make it worst, the costliest load at the limit, a
-  chain of 128 substitutions each referring to a key written after it, takes about 420 KB, and a
-  map of maps 128 levels deep about 370 KB. Every phase that walks the tree — parsing, merging,
-  resolving, rendering — recurses by level, and each takes 250 to 420 KB at the limit; a dotted key
-  and a chain of substitutions, flat as written, take next to nothing to parse. What a thread's
+  their limit, with a third of it to spare: measured in session 45 on each phase, a few loads
+  after the JVM started, where C1's frames make it worst, a chain of 128 substitutions each
+  referring to a key written after it takes about 420 KB, and a map of maps 128 levels deep about
+  370 KB. Every phase that walks the tree — parsing, merging, resolving, rendering — recurses by
+  level, and each takes 250 to 420 KB at the limit; a dotted key and a chain of substitutions,
+  flat as written, take next to nothing to parse. Since late calls (session 50) the costliest load
+  is a chain of them, each call's argument a substitution of the next, as `a: #env(name: $b)`:
+  measured again in session 52, on C1 a few loads in, a stack of 1 MB holds 198 of its links and
+  375 of a chain of substitutions, so about 660 KB at the limit where that chain takes 350 KB in
+  the same measure; each link resolves the call's arguments and makes the call on top of the
+  substitution. What a thread's
   stack holds only the application knows, hence the builder's setting: lower for a small stack,
   higher for a large one. The limit of 64 sources deep (§6) stays fixed.
 - **What resolution adds to the tree is limited, to 1 000 000 nodes and 10 000 000 characters
@@ -3306,3 +3311,15 @@ Fixed on a fifth review, put to the user with the fixes:
 - **§6's call in a string brought up to session 50**, found while writing this: its arguments are
   read as outside quotes, no longer by a formatter's rules, and a late one is made and checked in
   phase 4.
+
+### Session 52 — 2026-12-02
+
+- **The review before v0.6.0** found two things against what this document says. `)` outside a
+  call is ordinary (§6), but after a `- ` and on a line of its own below a key the parser took it
+  as a bracket, which closed nothing: `- )` was an error where `a: )` loaded, and a sequence
+  holding `)` was written by `Render` in a form that did not read back. Fixed in the parser, not
+  the lexer, which reads in key mode there: a `)` there now starts a value, as after a `:`; in
+  `{…}`, at the top and among a call's arguments it stays the error it was. And §11's costliest
+  load was no longer a chain of substitutions but one of late calls, about twice its stack at the
+  limit; 128 still holds on 1 MB, with a third to spare rather than half, and the test of the
+  default limit on a 1 MB stack takes the chain of late calls too.

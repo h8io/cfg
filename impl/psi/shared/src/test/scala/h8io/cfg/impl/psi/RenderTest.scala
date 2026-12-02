@@ -152,7 +152,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
       Gen.alphaNumStr,
       // ScalaCheck's own strings have no surrogates: whole range, and words with half a pair or both
       Gen.stringOf(Gen.choose(Char.MinValue, Char.MaxValue)),
-      Gen.oneOf("null", "", "a b", "$x", "\uD800", "a\uDC00", "\uDC00\uD800", "\uD83D\uDE00")
+      Gen.oneOf("null", "", "a b", "$x", ")", ")x", "{$x}", "{#x}", "\uD800", "a\uDC00", "\uDC00\uD800", "\uD83D\uDE00")
     )
 
   private val tagOptions: Gen[Option[String]] =
