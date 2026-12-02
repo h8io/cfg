@@ -117,16 +117,20 @@ test("a directive gives values, nodes, tagged values, parsed sources and nothing
       tag: { apply: () => tagged("q", [1, tagged("r", "s")]) },
       parsed: { apply: (args, context) => context.parse("inner", "p: 1\nq: $a.k") },
       none: { apply: () => undefined },
+      nested: { apply: () => tagged("outer", tagged("inner", "v")) },
+      tagnode: { apply: () => tagged("t", parseNode("n", "z: @y 1").get("z")) },
     },
   });
   const root = load.parseNode("d", "a: #value(k: 1)\nb: #node()\nc: #tag()\nd: #parsed()\ne: #none()");
+  const outer = load.parseNode("o", "n: #nested()\nt: #tagnode()");
+  assert.equal(outer.get("n").tag, "outer");
+  assert.equal(outer.get("t").tag, "t");
   assert.deepEqual(root.toJS(), { a: { k: "1", n: "3", f: "false", at: "d" }, b: "1", c: ["1", "s"], d: { p: "1", q: "1" } });
   assert.equal(root.get("d").get("q").location.source, "inner");
   assert.equal(root.get("b").tag, "y");
   assert.equal(root.get("c").tag, "q");
   assert.equal(root.get("a").get("k").location.line, 1);
   assert.equal(root.get("c").get(1).tag, "r");
-  assert.equal(root.get("a").get("k").location.line, 1);
 });
 
 test("a handler fails by throwing HandlerError; anything else goes on", () => {

@@ -54,6 +54,17 @@ class SizeTest extends AnyFlatSpec with Matchers {
       Left(List(ConcatenationTooLong(at(3, 5), 20)))
   }
 
+  they should "count against one limit for the whole load, the arguments of every early call among them" in {
+    val limited = Psi.builder.withSizeLimit(1000, 3).withEnvironment(Map("A" -> "ab")).build.toOption.get
+    val call = "#env(name: \"{#env(A)}\", optional: true)"
+    limited.parse("s", "x: " + call).isRight shouldBe true
+    limited.parse("s", "x: " + call + "\ny: " + call).left.map(_.errors) shouldBe
+      Left(List(ConcatenationTooLong(at(2, 15), 3)))
+    // an early call's arguments are resolved as the source is read, before the concatenations of the tree
+    limited.parse("s", "x: \"{#env(A)}\"\ny: " + call).left.map(_.errors) shouldBe
+      Left(List(ConcatenationTooLong(at(1, 4), 3)))
+  }
+
   "A source of a few hundred bytes" should "fail on the default limits, not run out of memory" in {
     Psi.parse("s", fanOut(6, 10)).left.map(_.errors.map(_.getClass)) shouldBe Left(List(classOf[ResolutionTooLarge]))
     Psi.parse("s", doubling(25, "xxxxxxxxxx")).left.map(_.errors.map(_.getClass)) shouldBe

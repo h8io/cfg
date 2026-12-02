@@ -72,7 +72,8 @@ private[npm] object Values {
             else Tree.Scalar(js.Dynamic.global.String(d).asInstanceOf[String], tag, NoSourceLocation)
           case b: Boolean => Tree.Scalar(b.toString, tag, NoSourceLocation)
           case node: NodeJS => tagged(tree(node.underlying), tag)
-          case t: TaggedJS => convert(t.value, depth, Some(t.tag))
+          // the outer tag wins, as a node's own gives way to one written before it
+          case t: TaggedJS => convert(t.value, depth, tag.orElse(Some(t.tag)))
           case _: ParsedJS => Checks.fail("a parsed source is given only alone, not inside a value")
           case a: js.Array[?] =>
             Tree.Sequence(a.toVector.map(convert(_, depth + 1, None)), tag, NoSourceLocation)

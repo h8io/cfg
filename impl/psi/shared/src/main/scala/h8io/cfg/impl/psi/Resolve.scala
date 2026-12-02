@@ -19,10 +19,10 @@ import scala.collection.mutable
   * grafted only where it fits under `limit` levels. A substitution already resolved counts as deep as resolving it
   * went, so that what goes past the limit does not depend on the order the tree is resolved in.
   *
-  * What resolution adds to the tree is limited too: at most as many nodes as `nodes` allows, those grafts copy and late
-  * calls bring counted with those the sources' calls brought, and `characterLimit` characters in the scalars
-  * concatenations build, each counted before it is built. Past either, the load fails: the first to go past is
-  * reported, and nothing is built after it.
+  * What resolution adds to the tree is limited too, by `growth`, which the whole load shares: the nodes grafts copy and
+  * late calls bring, counted with those the sources' calls brought, and the characters of the scalars concatenations
+  * build, those of every early call's arguments included, each counted before it is built. Past either, the load fails:
+  * the first to go past is reported, and nothing is built after it.
   *
   * A late call is resolved as a substitution standing where it stands would be: its arguments first, resolved where the
   * call stands, then its handler, through `calls`, and what it gives put in its place, its own substitutions and late
@@ -31,8 +31,7 @@ import scala.collection.mutable
 private[psi] final class Resolve(
     root: Tree.Map,
     limit: Int,
-    nodes: Expand.Nodes,
-    characterLimit: Int,
+    growth: Expand.Growth,
     calls: Expand.Calls) {
   import Resolve.*
 
@@ -56,9 +55,6 @@ private[psi] final class Resolve(
 
   /** The positions `once` has begun resolving since a group of abandoned fields began, when one is being resolved. */
   private var marked: Option[mutable.ListBuffer[Id]] = None
-
-  /** The characters of the scalars concatenations have built. */
-  private var characters = 0L
 
   /** The names of the sources late calls parsed, in the order parsed. */
   private val included = mutable.ListBuffer.empty[String]
@@ -282,7 +278,7 @@ private[psi] final class Resolve(
     // its fields stand where the map's do
     if (segments(id).size - 1 + height(found) > limit) failed(DepthExceeded(at, limit, fatal = false))
     else
-      grow(size(found) - 1, 0, ResolutionTooLarge(at, Message.path(path), nodes.limit))
+      grow(size(found) - 1, 0, ResolutionTooLarge(at, Message.path(path), growth.nodeLimit))
         // a map grafted is a map
         .map(_ => over(current, graft(found, at, path, None).asInstanceOf[Tree.Map]))
 
@@ -291,7 +287,7 @@ private[psi] final class Resolve(
       : Either[Failure, Vector[Tree.Value]] =
     if (around - 1 + height(found) > limit) failed(DepthExceeded(at, limit, fatal = false))
     else
-      grow(size(found) - 1, 0, ResolutionTooLarge(at, Message.path(path), nodes.limit))
+      grow(size(found) - 1, 0, ResolutionTooLarge(at, Message.path(path), growth.nodeLimit))
         // a sequence grafted is a sequence
         .map(_ => graft(found, at, path, None).asInstanceOf[Tree.Sequence].elements)
 
@@ -383,15 +379,15 @@ private[psi] final class Resolve(
   private def call[A](id: Id, late: AST.Call)(make: (Expand.Calls, Node.IMap[Id.Root]) => Expand.Made[A])
       : Either[Failure, A] =
     arguments(id, late).flatMap { arguments =>
-      val before = nodes.error
+      val before = growth.error
       val made = make(calls, arguments)
       errors ++= made.errors
       included ++= made.included
-      if (nodes.error.isDefined && before.isEmpty) {
+      if (growth.error.isDefined && before.isEmpty) {
         exhausted = true
-        errors ++= nodes.error
+        errors ++= growth.error
       }
-      if (made.errors.nonEmpty || nodes.error.isDefined) Left(Failed) else Right(made.value)
+      if (made.errors.nonEmpty || growth.error.isDefined) Left(Failed) else Right(made.value)
     }
 
   /** The arguments of `late` at `id` resolved, by parameter, as its handler gets them: each where the call stands, in a
@@ -424,7 +420,7 @@ private[psi] final class Resolve(
       : Either[Failure, Tree.Value] =
     // the levels around the substitution, and those its value opens
     if (segments(id).size - 1 + height(value) > limit) failed(DepthExceeded(at, limit, fatal = false))
-    else grow(size(value), 0, ResolutionTooLarge(at, Message.path(path), nodes.limit)).map(_ =>
+    else grow(size(value), 0, ResolutionTooLarge(at, Message.path(path), growth.nodeLimit)).map(_ =>
       graft(value, at, path, tag))
 
   /** What an injection among elements finds: a sequence, whose elements are to stand in its place; none when an
@@ -747,7 +743,7 @@ private[psi] final class Resolve(
       tag: Option[String],
       location: SourceLocation,
       references: List[PsiLocation]): Either[Failure, Tree.Scalar] =
-    grow(0, texts.foldLeft(0L)(_ + _.length), ConcatenationTooLong(location, characterLimit)).map {
+    grow(0, texts.foldLeft(0L)(_ + _.length), ConcatenationTooLong(location, growth.characterLimit)).map {
       _ =>
         val at = references match {
           case Nil => location
@@ -794,12 +790,12 @@ private[psi] final class Resolve(
     */
   private def grow(nodes: Long, characters: Long, error: => PsiError): Either[Failure, Unit] =
     if (exhausted) Left(Failed)
-    else if (this.nodes.used + nodes > this.nodes.limit || this.characters + characters > characterLimit) {
+    else if (growth.nodes + nodes > growth.nodeLimit || growth.characters + characters > growth.characterLimit) {
       exhausted = true
       failed(error)
     } else {
-      this.nodes.used += nodes
-      this.characters += characters
+      growth.nodes += nodes
+      growth.characters += characters
       Right(())
     }
 }
@@ -870,16 +866,16 @@ private[psi] object Resolve {
       limit: Int = PsiLoader.DefaultDepthLimit,
       nodeLimit: Int = PsiLoader.DefaultNodeLimit,
       characterLimit: Int = PsiLoader.DefaultCharacterLimit): Result[Tree.Map] = {
-    val nodes = new Expand.Nodes(nodeLimit)
-    within(root, limit, nodes, characterLimit, Expand.Calls.none(limit, characterLimit, nodes))._1
+    val growth = new Expand.Growth(nodeLimit, characterLimit)
+    within(root, limit, growth, Expand.Calls.none(limit, growth))._1
   }
 
-  /** `root` resolved, with `nodes` counting what it adds, and its late calls made by `calls`; with the names of the
+  /** `root` resolved, with `growth` counting what it adds, and its late calls made by `calls`; with the names of the
     * sources they parsed, in the order parsed.
     */
-  def within(root: Tree.Map, limit: Int, nodes: Expand.Nodes, characterLimit: Int, calls: Expand.Calls)
+  def within(root: Tree.Map, limit: Int, growth: Expand.Growth, calls: Expand.Calls)
       : (Result[Tree.Map], List[String]) = {
-    val resolve = new Resolve(root, limit, nodes, characterLimit, calls)
+    val resolve = new Resolve(root, limit, growth, calls)
     (resolve.tree, resolve.included.toList)
   }
 
