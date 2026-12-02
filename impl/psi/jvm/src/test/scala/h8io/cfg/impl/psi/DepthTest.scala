@@ -116,10 +116,11 @@ class DepthTest extends AnyFlatSpec with Matchers {
 
   "A source as deep as the default limit" should "load on a stack of 1 MB, however its levels are written" in {
     // a block opened by indentation is the costliest level to parse, and `- k:` opens two on each line; a chain of
-    // substitutions each referring to a key written after it is the costliest to resolve, and the costliest load of all.
-    // The most each takes is with the code compiled by C1 with profiling, a few loads after the JVM started: at a limit
-    // of 128, about 370 KB for a map of maps and 420 KB for the chain; at 256, as the limit was, 620 KB and 710 KB.
-    // Measured with coverage, as CI runs it, every frame is larger
+    // substitutions each referring to a key written after it is the costliest to resolve with no call, and a chain of
+    // late calls, each call's argument the next link, the costliest load of all. The most each takes is with the code
+    // compiled by C1 with profiling, a few loads after the JVM started: at a limit of 128, about 370 KB for a map of
+    // maps, 420 KB for the chain of substitutions and about twice what that takes for the chain of late calls, 660 KB
+    // where it took 350 KB in the same measure. Measured with coverage, as CI runs it, every frame is larger
     val sources = List(
       "maps" -> ((0 until 129).map(i => "  " * i + "k:\n").mkString + "  " * 129 + "v\n"),
       "elements of maps" ->
@@ -127,9 +128,16 @@ class DepthTest extends AnyFlatSpec with Matchers {
       "braces" -> ("a: " + "{ a: " * 127 + "{ }" + " }" * 127),
       "a chain of substitutions" ->
         ("a0: x" :: (1 to 128).map(i => "a" + i.toString + ": $a" + (i - 1).toString).toList).reverse
+          .mkString("\n"),
+      "a chain of late calls" ->
+        ("a0: x" :: (1 to 128).map(i => "a" + i.toString + ": #env(name: $a" + (i - 1).toString + ")").toList).reverse
           .mkString("\n")
     )
-    val loader = Psi.builder.withSystemProperties(Map.empty).build.fold(e => fail(e.toString), identity)
+    val loader = Psi.builder
+      .withSystemProperties(Map.empty)
+      .withEnvironment(Map("x" -> "x"))
+      .build
+      .fold(e => fail(e.toString), identity)
     val loaded = sources.map { case (name, text) =>
       var result: Either[Throwable, Boolean] = Left(new IllegalStateException("never run"))
       val thread = new Thread(
