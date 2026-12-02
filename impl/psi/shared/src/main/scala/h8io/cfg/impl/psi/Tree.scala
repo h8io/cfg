@@ -38,13 +38,27 @@ private[psi] object Tree {
     * optional one finds nothing.
     *
     * @param item
-    *   what the call gave, or the reference
+    *   what the call gave, the reference, or the late call
     */
-  final case class Contents(
-      item: Either[AST.Injected.Given, Token.Reference],
-      tag: Option[String],
-      location: SourceLocation)
-      extends Layer
+  final case class Contents(item: AST.Injected, tag: Option[String], location: SourceLocation) extends Layer
+
+  /** A late call alone, after a key or as an element: the node it gives, with `tag` in place of its own, nothing when
+    * it gives nothing.
+    */
+  final case class Called(call: AST.Call, tag: Option[String]) extends Layer {
+    def location: PsiLocation = call.location
+  }
+
+  /** A late call among the elements of a sequence marked with a `*`: the elements of the sequence it gives, which it
+    * must be, in its place.
+    */
+  final case class CalledElements(call: AST.Call) extends Value {
+
+    /** None: the elements it puts keep their own. */
+    def tag: Option[String] = None
+
+    def location: PsiLocation = call.location
+  }
 
   /** A value `:` merges as a layer: a map, or what may turn out a map or not once resolved. */
   sealed trait Layer extends Value
@@ -130,5 +144,8 @@ private[psi] object Tree {
 
     /** A map an injection around this one brought in, already resolved, merged as an injection's is. */
     final case class Graft(map: Map) extends Step
+
+    /** A late call among fields, `#d(…)*`, the fields of the map it gives merged as if written there. */
+    final case class Call(call: AST.Call) extends Step
   }
 }

@@ -146,15 +146,18 @@ the references and the URLs given (`format.md` §8); `Psi.builder` builds a `Psi
 directives, markers and formatters (`{$path; name(…)}`, in quotes) of its own, each registered under the name the files call it
 by (`withDirective(name, handler)`), a built-in one disabled, the system properties and the environment `#prop` and
 `#env` read from maps rather than `sys.props` and `sys.env`, or other limits, and `build` reports every error of that configuration at once. A load runs in phases (`format.md` §8):
-each source is lexed and parsed (`Lexer`, `Parser` → `AST`) and its directives expanded (`Expand`), calls in quotes,
-`{#name(…)}`, read by `CallParser`, and `#include`, `#prop` and `#env` among them (`Include`, `Launch`), then the sources are merged (`Merge` → `Tree`; a map keeps what follows its
-first injection as `steps`) and their substitutions resolved (`Resolve`, which merges each injection's map by `Merge`'s
-rules); nothing set at launch overrides a value; `MapImpl` and `SeqImpl` are the `Node` views over the result, and
+each source is lexed and parsed (`Lexer`, `Parser` → `AST`; a call in quotes, `{#name(…)}`, read by a `Parser` of
+its own over the string) and its directives expanded (`Expand`), `#include`, `#prop` and `#env` among them
+(`Include`, `Launch`), then the sources are merged (`Merge` → `Tree`; a map keeps what follows its first injection as
+`steps`) and their substitutions resolved (`Resolve`, which merges each injection's map by `Merge`'s rules). A call
+with a substitution among its arguments is late: `Expand` binds it (`AST.Bound`) and leaves it standing, and
+`Resolve` makes it as it resolves a substitution there, through `Expand.Calls`; nothing set at launch overrides a
+value; `MapImpl` and `SeqImpl` are the `Node` views over the result, and
 `Render` writes a tree back as Psi, which is their `toString`.
 
 Errors are collected, never thrown: every `PsiError` carries a `PsiLocation`, a `message` and a `hint`, computed from
 its fields; `PsiErrors.message` is the report, grouped by source. Errors of the syntax and of directives come as one
-batch, and substitutions are resolved only when it is empty. A scalar is the text written, a tag is there only when
+batch, and substitutions are resolved only when it is empty; a late call's errors come with theirs. A scalar is the text written, a tag is there only when
 written, and nothing is typed. Depth is limited (128 by default, `withDepthLimit`) in the tree loaded and in
 resolution, so that no input overflows the stack; nothing on a path from the input recurses past the limit, and a
 path is written with `Message.path`, never `Id.path`, which recurses. What resolution adds is limited too (1 000 000

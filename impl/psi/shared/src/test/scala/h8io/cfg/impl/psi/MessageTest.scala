@@ -66,7 +66,6 @@ class MessageTest extends AnyFlatSpec with Matchers {
       Tag("t"),
       Tag("a b"),
       Tag(""),
-      Integer("-5"),
       Directive("x"),
       Directive("a b"),
       Directive(""),
@@ -94,7 +93,6 @@ class MessageTest extends AnyFlatSpec with Matchers {
       "'@t'",
       "'@`a b`'",
       "'@'",
-      "'-5'",
       "'#x'",
       "'#`a b`'",
       "'#'",
@@ -113,7 +111,7 @@ class MessageTest extends AnyFlatSpec with Matchers {
     written(parts, quoted = false) shouldBe "x$" + "a$" + "?b[0]"
     written(parts, quoted = true) shouldBe "x{$" + "a}{$" + "?b[0]}"
     val call = AST.Call("d", Vector.empty, at)
-    val argued = AST.Call("e f", Vector(AST.Argument(None, "1", at, at)), at)
+    val argued = AST.Call("e f", Vector(AST.Argument(None, AST.Scalar("1", None, at), at)), at)
     val called = Called("y", DirectiveLocation(at, "d", at))
     written(Vector(Calling(call), Calling(argued), called), quoted = true) shouldBe "{#d}{#`e f`(…)}y"
   }

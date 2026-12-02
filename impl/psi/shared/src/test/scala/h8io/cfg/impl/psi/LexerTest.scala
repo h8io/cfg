@@ -761,7 +761,6 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
         )
       )
     key("${a*}") shouldBe Lexed(List(plain("${a*}")), List(BracedSubstitution(loc(1, 1))))
-    lex("${a}", ArgumentMode) shouldBe Lexed(List(bare("${a}")), List(BracedSubstitution(loc(1, 1))))
   }
 
   "A call in quotes" should "be read with its arguments, up to its `}`" in {
@@ -774,8 +773,8 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
               AST.Call(
                 "e f",
                 Vector(
-                  AST.Argument(None, "1", loc(1, 14), loc(1, 14)),
-                  AST.Argument(Some("n"), "}", loc(1, 17), loc(1, 20))),
+                  AST.Argument(None, AST.Scalar("1", None, loc(1, 14)), loc(1, 14)),
+                  AST.Argument(Some("n"), AST.Scalar("}", None, loc(1, 20)), loc(1, 17))),
                 loc(1,
                   6)))
           )),
@@ -786,18 +785,17 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   it should "be reported where it cannot be read, and skipped up to its `}`" in {
     lex("\"{#}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(MissingDirectiveName(loc(1, 3))))
     lex("\"{#d*}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(MarkedInString(loc(1, 2))))
-    lex("\"{#d*;}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(InvalidCall(loc(1, 5))))
+    lex("\"{#d*;}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(MarkedInString(loc(1, 2))))
     lex("\"{#d; join(\",\")}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(FormattedCall(loc(1, 5))))
     lex("\"{#d; f('}\\'', \"\\\"}\")}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(FormattedCall(loc(1, 5))))
     lex("\"{#d; f('}") shouldBe Lexed(Nil, List(FormattedCall(loc(1, 5)), UnterminatedString(loc(1, 1), "\"")))
     lex("\"{#d x}y\"") shouldBe Lexed(List(quoted(Text("y"))), List(InvalidCall(loc(1, 5))))
-    lex("\"{#d (1)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(InvalidCall(loc(1, 5))))
+    lex("\"{#d (1)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(DetachedArguments(loc(1, 6))))
     lex("\"{#d(a: 1, a: 2)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(DuplicateArgument(loc(1, 12), "a")))
     lex("\"{#d(a: 1, 2)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(PositionalAfterNamed(loc(1, 12))))
     lex("\"{#d(1,,2)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(EmptyElement(loc(1, 8))))
-    lex("\"{#d(\"{$a}\", \"{#b}\")}x\"") shouldBe
-      Lexed(List(quoted(Text("x"))), List(SubstitutionInArgument(loc(1, 7)), CallInArgument(loc(1, 15))))
-    lex("\"{#d(1\" y") shouldBe Lexed(List(quoted(), plain("y")), List(InvalidCall(loc(1, 7))))
+    lex("\"{#d(a: $b*)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(InjectedArgument(loc(1, 9))))
+    lex("\"{#d(1\" y") shouldBe Lexed(List(quoted(), plain("y")), List(InvalidCall(loc(1, 5))))
     lex("\"\"\"\n  {#d(1}\n  \"\"\"") shouldBe Lexed(List(quoted()), List(InvalidCall(loc(2, 8))))
   }
 
@@ -805,51 +803,13 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
     tokens("a.b . c/**/.d", KeyMode).read.map(_.spaced) shouldBe List(false, false, false, true, true, true, false)
   }
 
-  "Argument mode" should "read names, integers, quoted strings and punctuation" in {
-    lex("( ) = : , a `b` 1 -2 0 -0 \"s\" 'r'", ArgumentMode) shouldBe
-      Lexed(
-        List(
-          LeftParen,
-          RightParen,
-          Equals,
-          Colon,
-          Comma,
-          bare("a"),
-          Name("b", quoted = true),
-          Integer("1"),
-          Integer("-2"),
-          Integer("0"),
-          Integer("-0"),
-          quoted(Text("s")),
-          quoted(Text("r"))
-        ),
-        Nil
-      )
-  }
-
-  it should "report a word that is neither a name nor an integer, and read it as a name" in {
-    lex("1.5 007 a.b +1 -", ArgumentMode) shouldBe
-      Lexed(
-        List(bare("1.5"), bare("007"), bare("a.b"), bare("+1"), bare("-")),
-        List(
-          InvalidLiteral(loc(1, 1), "1.5"),
-          InvalidLiteral(loc(1, 5), "007"),
-          InvalidLiteral(loc(1, 9), "a.b"),
-          InvalidLiteral(loc(1, 13), "+1"),
-          InvalidLiteral(loc(1, 16), "-")
-        )
-      )
-  }
-
-  it should "report a substitution, and read it as the text written" in {
-    lex("$a.b x", ArgumentMode) shouldBe
-      Lexed(List(bare("$a.b"), bare("x")), List(SubstitutionInArgument(loc(1, 1))))
-  }
-
-  it should "report a triple-quoted string, and read it all the same" in {
-    lex("\"\"\"\n  x\n  \"\"\" '''\n  y\n  '''", ArgumentMode) shouldBe
-      Lexed(List(quoted(Text("x")), quoted(Text("y"))),
-        List(TripleQuotedArgument(loc(1, 1)), TripleQuotedArgument(loc(3, 7))))
+  "A directive's arguments" should "end an unquoted scalar at a `)`, which is text elsewhere" in {
+    val lexer = new Lexer(Source("s", "f(x) a)"))
+    lexer.next(ValueMode).kind shouldBe plain("f(x)")
+    lexer.inArguments = true
+    lexer.next(ValueMode).kind shouldBe plain("a")
+    lexer.next(ValueMode).kind shouldBe RightParen
+    lexer.next(KeyMode).kind shouldBe End
   }
 
   "reset" should "come back to a mark, forgetting the tokens read and the errors found since" in {

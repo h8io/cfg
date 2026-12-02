@@ -75,6 +75,21 @@ escaped: "{\{#items}}{{name}}{{/items}}"
 """)
 ```
 
+## A substitution makes a call late
+
+A call with a substitution among its arguments is made once everything has merged, as a
+[late call](directives.md#arguments): what it gives is placed then, a lookup through it waits for it, and its errors come
+after every error of syntax. It cannot stand among the fields of the root, where it would build the tree it refers to;
+call it in a block. Its handler is given what a substitution finds, a map or a sequence as well as a scalar, and one
+that takes text reports the rest:
+
+```scala mdoc:passthrough
+Example.psi("""
+hosts: [a, b]
+home: #env($hosts)
+""")
+```
+
 ## An optional substitution in a string can vanish
 
 `$?path` with nothing at `path` is left out: a field disappears, and an element is dropped. Inside a string it is

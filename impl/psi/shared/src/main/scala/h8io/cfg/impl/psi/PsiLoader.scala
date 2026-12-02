@@ -46,7 +46,7 @@ final class PsiLoader private[psi] (settings: Settings) extends PsiLoaderPlatfor
     val nodes = new Expand.Nodes(nodeLimit)
     val parsed = Result.sequence(sources.map {
       case Right(source) =>
-        Expand(source, handlers, disabled, markers, formatters, depthLimit, budget, nodes).map {
+        Expand(source, handlers, disabled, markers, formatters, depthLimit, characterLimit, budget, nodes).map {
           case (document, included) =>
             Some((document, source.name, included))
         }
@@ -58,12 +58,16 @@ final class PsiLoader private[psi] (settings: Settings) extends PsiLoaderPlatfor
       root <- (documents.flatten.toList match {
         case (document, name, included) :: rest =>
           val located = rest.map { case (document, name, _) => (document, SourceLocation(name, 1, 1)) }
-          val merged = Merge(::((document, SourceLocation(name, 1, 1)), located)).flatMap(tree =>
-            Resolve(tree, depthLimit, nodeLimit, characterLimit, nodes.used))
+          val calls =
+            new Expand.Calls(handlers, disabled, markers, formatters, depthLimit, characterLimit, budget, nodes)
+          val tree = Merge(::((document, SourceLocation(name, 1, 1)), located)).value
+          val (merged, late) = Resolve.within(tree, depthLimit, nodes, characterLimit, calls)
           // merging and resolving go by key, not by source: the errors are put back in the order of the sources,
-          // those directives parsed right after the one that parsed them
-          val sources = (name :: included) ++ rest.flatMap { case (_, name, included) => name :: included }
-          Result(MapImpl(Id.Root, merged.value), PsiLoader.distinct(merged.errors).sortBy(_.location.order(sources)))
+          // those directives parsed right after the one that parsed them, and those late calls parsed last
+          val sources = (name :: included) ++ rest.flatMap { case (_, name, included) => name :: included } ++ late
+          // a late call's read past the read limit is the load's error, as any read's is
+          val errors = PsiLoader.distinct(merged.errors) ++ budget.error
+          Result(MapImpl(Id.Root, merged.value), errors.sortBy(_.location.order(sources)))
         case Nil => Result.pure(MapImpl(Id.Root, Tree.Map.empty(None, NoSourceLocation)))
       }).toEither
     } yield root

@@ -91,15 +91,18 @@ class SyntaxMessageTest extends AnyFlatSpec with Matchers {
     text(ExpectedArgument(at, "'@t'")) shouldBe (("expected an argument, found '@t'", None))
     text(EqualsInArgument(at)) shouldBe
       (("'=' in an argument", Some("write a named argument as a field is, 'name: value'")))
-    text(InvalidLiteral(at, "1.5")) shouldBe (("'1.5' is neither a name nor an integer", Some("quote it: \"1.5\"")))
-    text(TripleQuotedArgument(at)) shouldBe
-      (("a triple-quoted string in a directive's arguments; it is read all the same", Some("write it in \"…\" or '…'")))
+    text(InjectedArgument(at)) shouldBe
+      ((
+        "a '*' at the top of an argument, which has nothing to inject into",
+        Some("remove the '*' to pass the node itself, or put it in brackets, as in '[$a*]', to pass its elements")))
     text(SubstitutionInArgument(at)) shouldBe
       ((
-        "a substitution in an argument, which is taken as written",
+        "a substitution in an argument of a marker or a formatter, which is taken as written",
         Some("to mean the text, quote it, and write '\\{$' for '{$'")))
     text(CallInArgument(at)) shouldBe
-      (("a call in an argument, which is taken as written", Some("to mean the text, write '\\{#' for '{#'")))
+      ((
+        "a call in an argument of a marker or a formatter, which is taken as written",
+        Some("to mean the text, write '\\{#' for '{#'")))
     text(PositionalAfterNamed(at)) shouldBe
       (("a positional argument after a named one", Some("put positional arguments first, as in Scala")))
     text(UnknownArgument(at, "n")) shouldBe (("no argument named 'n' is taken here", None))

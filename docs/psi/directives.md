@@ -7,10 +7,52 @@ import h8io.cfg.pages.Example
 
 A directive is `#name(arguments)`, or `#name` with none: a call the loader makes where it stands, which gives a value,
 or marked with a `*`, `#name(arguments)*`, the fields of a map among fields or the elements of a sequence among
-elements; in quotes, `{#name(arguments)}` puts what it gives in the string ([in a string](#in-a-string)). Psi has three, `#prop`, `#env` and `#include`, and a program can [add its
-own](extending.md) or turn one off. Arguments are literals — strings, integers, bare names — positional ones
-first, then named ones, `name: value`. Where a directive stands decides what it may give, as for a substitution:
-[injections](substitutions.md#injections) say how.
+elements; in quotes, `{#name(arguments)}` puts what it gives in the string ([in a string](#in-a-string)). Psi has
+three, `#prop`, `#env` and `#include`, and a program can [add its own](extending.md) or turn one off. An argument is
+any value a field can have, a substitution included ([arguments](#arguments)). Where a directive stands decides what
+it may give, as for a substitution: [injections](substitutions.md#injections) say how.
+
+## Arguments
+
+Positional arguments come first, then named ones, written as fields are: `name: value`, or `name { … }` for a block.
+An argument is any value a field can have: a scalar, `null`, a string in quotes, `"""…"""` included, a block, a
+sequence, a tag, another call, a substitution.
+
+- A scalar reaches the handler as a string, as everywhere in Psi: `2` and `"2"` arrive the same. Unquoted, it ends at
+  a `)` as at a `,`.
+- A `*` at the top of an argument is an error, `#d($a*)`: the arguments have no fields or elements of their own to
+  inject into. Inside a block or a sequence an argument holds, a `*` is what it is anywhere, `#d([$a*, b])`.
+- A call in an argument is made first, and the outer call is given what it gave.
+- A handler reads what it is given, and reports what it cannot take: `#env(name: [a])` is an error of `#env`'s.
+
+**A call with a substitution among its arguments is late**: directives are made while the source is read, before
+anything merges, and what a substitution refers to exists only once everything has merged. Such a call is made then,
+as a substitution standing where it stands would be resolved:
+
+- Its arguments are resolved first, and each is given as found, a map or a sequence as well as a scalar. An optional
+  substitution that finds nothing gives no argument, so that the parameter is as if left out.
+- What it gives is placed as an early call's is, at a key, injected with a `*`, or in a string; and everything said of
+  a substitution there holds of it: a merge with it, and a lookup through it, wait for it, and a cycle through its
+  arguments is a [cycle of substitutions](substitutions.md).
+- It is made once where it stands, and a substitution of it copies what it gave.
+- Its errors, and those of a source it reads, come with the substitutions', after every error of syntax.
+- Among the fields of the root it is an error: it would be an injection that refers to the tree it builds.
+- A call in its arguments is late too when what that call gave holds a substitution, or is late itself.
+
+Every directive may be late, `#include` included: `#include(file: "{$env}.psi")*` reads the file the config names.
+
+```scala mdoc:passthrough
+Example.psi(
+  """
+db {
+  name: orders
+  user: #env("{$db.prefix}_USER", default: $db.name)
+  password: #env("{$db.prefix}_PASSWORD", optional: true)
+  prefix: ORDERS
+}
+""",
+  Psi.builder.withEnvironment(Map("ORDERS_USER" -> "app")).build.toOption.get)
+```
 
 ## Values set at launch
 
@@ -48,8 +90,8 @@ substitution finds: `"{#env(HOME)}/logs"` needs no key to hold the variable.
 
 - What it gives must be a value: a block, a sequence or `null` is an error at the call. A call that gives nothing,
   `optional: true` with nothing set, reads as the empty string.
-- Its arguments are read by their own rules, as a [formatter's](substitutions.md#formatters) are, so a `"` or a `}`
-  inside a literal closes neither the string nor the call: `"{#env(name: "HOME")}/logs"` is one string.
+- Its arguments are read as outside quotes, so a `"` or a `}` inside a string argument closes neither the string nor
+  the call: `"{#env(name: "HOME")}/logs"` is one string. A call left open at the end of the string is an error.
 - It is part of a string, never an injection: `{#d*}` is an error, and so is a formatter after it,
   `{#d; join(",")}`. Outside quotes a call is never part of a word: `x{#d}` is an error, and `x#d` is text.
 - `\{#` is the text `{#`, which a Mustache or a Jinja template in `"…"` needs, `{{#if}}` written `{\{#if}}`; a raw

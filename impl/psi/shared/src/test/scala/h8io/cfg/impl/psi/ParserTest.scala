@@ -373,10 +373,10 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     Reference(path, optional = false, loc(line, column))
 
   private def arg(value: String, line: Int, column: Int): Argument =
-    Argument(None, value, loc(line, column), loc(line, column))
+    Argument(None, Scalar(value, None, loc(line, column)), loc(line, column))
 
   private def named(name: String, value: String, at: (Int, Int), valueAt: (Int, Int)): Argument =
-    Argument(Some(name), value, loc(at._1, at._2), loc(valueAt._1, valueAt._2))
+    Argument(Some(name), Scalar(value, None, loc(valueAt._1, valueAt._2)), loc(at._1, at._2))
 
   private def directive(call: Call): DirectiveStatement = DirectiveStatement(call, None)
 
@@ -441,7 +441,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
               Calling(
                 Call(
                   "d",
-                  Vector(Argument(None, "1", loc(1, 10), loc(1, 10)), Argument(Some("n"), "}", loc(1, 13), loc(1, 16))),
+                  Vector(arg("1", 1, 10), named("n", "}", (1, 13), (1, 16))),
                   loc(1, 6))),
               Text("y")
             ),
@@ -542,17 +542,11 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
 
   it should "be left out with the lexer's errors in it, its name's or its arguments'" in {
     val empty = Document(Vector.empty)
-    parse("#x(1.5)") shouldBe Result(empty, List(InvalidLiteral(loc(1, 4), "1.5")))
-    parse("#x(\"\"\"\n  a\n  \"\"\")") shouldBe Result(empty, List(TripleQuotedArgument(loc(1, 4))))
     parse("#x(${a})") shouldBe Result(empty, List(BracedSubstitution(loc(1, 4))))
-    parse("#x($a.b)") shouldBe Result(empty, List(SubstitutionInArgument(loc(1, 4))))
     parse("#x(a:1)") shouldBe Result(empty, List(ColonWithoutSpace(loc(1, 5))))
     parse("#") shouldBe Result(empty, List(MissingDirectiveName(loc(1, 1))))
-    parse("a: #\nb: [#x(1.5), 2]") shouldBe
-      Result(
-        Document(Vector(field(k("b", 2, 1), Sequence(Vector(Element(str("2", 2, 14), None)), None, loc(2, 4))))),
-        List(MissingDirectiveName(loc(1, 4)), InvalidLiteral(loc(2, 8), "1.5"))
-      )
+    parse("a: #\nb: [#x(\"x), 2]") shouldBe
+      Result(Document(Vector.empty), List(MissingDirectiveName(loc(1, 4)), UnterminatedString(loc(2, 8), "\"")))
   }
 
   "A named argument" should "be reported with `=`, a field's `:` being what it takes" in {
@@ -581,18 +575,17 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   it should "be reported where something else stands" in {
     errors("#x(= 1)") shouldBe List(ExpectedArgument(loc(1, 4), "'='"))
     errors("#x(: 1)") shouldBe List(ExpectedArgument(loc(1, 4), "':'"))
-    errors("#x(@t)") shouldBe List(ExpectedArgument(loc(1, 4), "'@t'"))
-    errors("#x(a b)") shouldBe List(MissingSeparator(loc(1, 6), "'b'"))
+    errors("#x(@t)") shouldBe List(MissingValue(loc(1, 6), "')'"))
+    errors("#x(a b)") shouldBe List(SpaceInValue(loc(1, 6), "b"))
+    errors("#x(\n- a)") shouldBe List(ExpectedArgument(loc(2, 1), "'- '"))
     errors("#x(/** d */ a)") shouldBe List(MisplacedDocComment(loc(1, 4)))
   }
 
-  it should "be reported with a value missing, in backticks or with a substitution" in {
+  it should "be reported with a value missing or in backticks" in {
     errors("#x(a: )") shouldBe List(MissingValue(loc(1, 7), "')'"))
-    errors("#x(a:\n1)") shouldBe List(MissingValue(loc(1, 6), "a line break"))
+    errors("#x(a:\n1)") shouldBe List(ValueOnNextLine(loc(2, 1)))
     errors("#x(`a`)") shouldBe List(BacktickedValue(loc(1, 4)))
     errors("#x(a: `b`)") shouldBe List(BacktickedValue(loc(1, 7)))
-    errors("#x(\"{$a}\")") shouldBe List(SubstitutionInArgument(loc(1, 5)))
-    errors("#x(\"{#e}\")") shouldBe List(CallInArgument(loc(1, 5)))
   }
 
   "Recovery" should "report every independent error, the fields around the broken ones read" in {
@@ -745,7 +738,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
       Result(
         Document(Vector(field(k("c", 2, 1), str("1", 2, 4)))),
         List(EqualsInArgument(loc(1, 6)), PositionalAfterNamed(loc(1, 17)), DuplicateArgument(loc(1, 26), "b")))
-    errors("#x(1.5) a: 1") shouldBe List(InvalidLiteral(loc(1, 4), "1.5"), MissingSeparator(loc(1, 9), "'a:'"))
+    errors("#x(${a}) a: 1") shouldBe List(BracedSubstitution(loc(1, 4)), MissingSeparator(loc(1, 10), "'a:'"))
   }
 
   it should "be reported as each argument is read, before an error that ends the source" in {

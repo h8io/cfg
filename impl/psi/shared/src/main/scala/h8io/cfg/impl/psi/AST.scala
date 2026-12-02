@@ -35,21 +35,28 @@ private[psi] object AST {
   final case class InjectionStatement(path: Id.Branch, optional: Boolean, location: SourceLocation, doc: Option[String])
       extends Statement
 
-  /** `#name(arguments)`, or `#name` alone with none, at `location`, the `#`. */
-  final case class Call(name: String, arguments: Vector[Argument], location: SourceLocation)
+  /** `#name(arguments)`, or `#name` alone with none, at `location`, the `#`; `bound` once expanded to a late call,
+    * which it is when an argument holds a substitution, at any depth, or a late call: a call left standing in an
+    * expanded tree is late, and made once substitutions are resolved.
+    */
+  final case class Call(
+      name: String,
+      arguments: Vector[Argument],
+      location: SourceLocation,
+      bound: Option[Bound] = None)
 
-  /** An argument, `name: value` or positional with no name; every value is a string, as the handler gets it.
+  /** An argument, `name: value` or positional with no name, its value any a field can have.
     *
     * @param location
     *   where the argument starts, its name or its value
-    * @param valueLocation
-    *   where its value starts
     */
-  final case class Argument(
-      name: Option[String],
-      value: String,
-      location: SourceLocation,
-      valueLocation: SourceLocation)
+  final case class Argument(name: Option[String], value: Value, location: SourceLocation)
+
+  /** A late call's arguments bound to the parameters of `directive`, in the order the parameters are declared, and
+    * `stack`, the sources that led to the call, the one it stands in first, which a source it parses is checked against
+    * for a cycle.
+    */
+  final case class Bound(directive: Directive, arguments: Vector[(Parameter, Argument)], stack: List[Source])
 
   sealed trait Operator
 
@@ -96,7 +103,7 @@ private[psi] object AST {
 
   object Injected {
 
-    /** A call, not expanded yet. */
+    /** A call, not expanded yet, or late. */
     final case class Calling(call: Call) extends Injected
 
     /** What a call gave once expanded, as it would stand as a value: kept until substitutions are resolved, as what a

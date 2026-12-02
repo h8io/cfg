@@ -57,11 +57,16 @@ export function report(e: unknown): string {
 const version: Directive = {
   parameters: ["name", { name: "optional", required: false }],
   apply: (args, context) => {
-    if (args["name"] === undefined) throw new HandlerError("no name", "give one");
-    if (args["name"] === "nothing") return undefined;
-    if (args["name"] === "parsed") return context.parse("inner", "x: 1");
-    if (args["name"] === "node") return root;
-    return { name: args["name"], major: 1, stable: true, none: null, list: [1, "two"], tagged: tagged("t", [1]) };
+    const arg = args["name"];
+    if (arg === undefined) throw new HandlerError("no name", "give one");
+    if (arg.kind !== "scalar") throw new HandlerError("name takes a scalar, not a " + arg.kind);
+    const name: string = arg.value;
+    if (name === "nothing") return undefined;
+    if (name === "parsed") return context.parse("inner", "x: 1");
+    if (name === "node") return root;
+    // @ts-expect-error: an argument is a node, not a string
+    const text: string = args["name"];
+    return { name: arg, text, major: 1, stable: true, none: null, list: [1, "two"], tagged: tagged("t", [1]) };
   },
 };
 

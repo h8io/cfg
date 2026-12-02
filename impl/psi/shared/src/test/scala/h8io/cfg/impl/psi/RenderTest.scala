@@ -32,7 +32,8 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
       case Tree.Sequence(elements, tags, _) => Tree.Sequence(elements.map(located), tags, nowhere)
       case Tree.Substitution(path, optional, tags, _) => Tree.Substitution(path, optional, tags, nowhere)
       case Tree.Injection(path, optional, _) => Tree.Injection(path, optional, nowhere)
-      case Tree.Contents(item, tags, _) => Tree.Contents(item.map(reference), tags, nowhere)
+      case Tree.Contents(AST.Injected.Referring(r), tags, _) =>
+        Tree.Contents(AST.Injected.Referring(reference(r)), tags, nowhere)
       case Tree.Concatenation(parts, tags, _) =>
         Tree.Concatenation(
           parts.map {
@@ -54,8 +55,8 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
           case (_, step) => fail(step.toString)
         }
         Tree.Map(map.keys, map.entries.map { case (k, v) => k -> located(v) }, map.tag, nowhere)
-      // no loader's marker in these trees
-      case marked: Tree.Marked => fail(marked.toString)
+      // no loader's marker, and no call, in these trees
+      case other @ (_: Tree.Marked | _: Tree.Contents | _: Tree.Called | _: Tree.CalledElements) => fail(other.toString)
     }
 
   private def reference(reference: Reference): Reference = reference.copy(location = nowhere)
@@ -225,7 +226,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     for {
       r <- references
       g <- tagOptions
-    } yield Tree.Contents(Right(r), g, nowhere)
+    } yield Tree.Contents(AST.Injected.Referring(r), g, nowhere)
 
   /** What a key written again holds: a map, a substitution or an injection after a key, no two maps in a row, which
     * would merge into one.
@@ -296,11 +297,16 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
       have message "'#d' at s:1:1 was never expanded"
   }
 
-  it should "not write what a call gave to inject after a key, which has no source" in {
+  it should "not write what a call gave or will give, which has no source" in {
     val nowhere = SourceLocation("s", 1, 1)
-    val gave = AST.Injected.Given(AST.Call("d", Vector.empty, nowhere), AST.Null(None, nowhere))
-    the[IllegalStateException] thrownBy Render.value(Tree.Contents(Left(gave), None, nowhere)) should
-      have message "What '#d' at s:1:1 gave to inject after a key has no source"
+    val call = AST.Call("d", Vector.empty, nowhere)
+    val gave = AST.Injected.Given(call, AST.Null(None, nowhere))
+    the[IllegalStateException] thrownBy Render.value(Tree.Contents(gave, None, nowhere)) should
+      have message "A call's node at s:1:1 with no source"
+    the[IllegalStateException] thrownBy Render.value(Tree.Called(call, None)) should
+      have message "A call's node at s:1:1 with no source"
+    the[IllegalStateException] thrownBy Render.value(Tree.CalledElements(call)) should
+      have message "A call's node at s:1:1 with no source"
   }
 
   "toString" should "write the root as a document and any other node alone, a block below its tags" in {

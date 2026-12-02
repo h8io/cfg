@@ -40,6 +40,11 @@ const load = loader({
 });
 ```
 
+A directive is given its arguments as nodes, by parameter name: a scalar, `null`, a map or a sequence, each with its
+tag and location, `node.value` the text of a scalar and `node.toJS()` any of them as plain JavaScript. A call with a
+substitution among its arguments is made once substitutions are resolved, and given what they found. A marker and a
+formatter are given theirs as strings, literals being all they take.
+
 A handler fails by throwing `HandlerError(message, hint)`, reported where it was called; anything else it throws goes on
 out of the load. A directive gives a value — strings, numbers, booleans, `null`, arrays, objects, nodes, or
 `tagged(tag, value)` — a source parsed by `context.parse(name, text)`, or `undefined` for nothing at all.

@@ -97,6 +97,17 @@ test("#prop and #env read what the loader is given, nothing by default", () => {
   assert.deepEqual(load.parse("s", "a: #env(HOME)\nb: #prop(\"app.port\")"), { a: "/h", b: "80" });
 });
 
+test("a directive is given its arguments as nodes, late when a substitution stands among them", () => {
+  const load = loader({
+    directives: {
+      kinds: { parameters: ["a", { name: "b", required: false }],
+        apply: args => Object.entries(args).map(([key, node]) => key + ":" + node.kind + ":" + (node.tag ?? "")).join(",") },
+    },
+  });
+  assert.deepEqual(load.parse("s", "m { x: 1 }\nk: #kinds($m, @t [1])"),
+    { m: { x: "1" }, k: "a:map:,b:seq:t" });
+});
+
 test("a directive gives values, nodes, tagged values, parsed sources and nothing", () => {
   const load = loader({
     directives: {
@@ -113,6 +124,7 @@ test("a directive gives values, nodes, tagged values, parsed sources and nothing
   assert.equal(root.get("d").get("q").location.source, "inner");
   assert.equal(root.get("b").tag, "y");
   assert.equal(root.get("c").tag, "q");
+  assert.equal(root.get("a").get("k").location.line, 1);
   assert.equal(root.get("c").get(1).tag, "r");
   assert.equal(root.get("a").get("k").location.line, 1);
 });

@@ -41,30 +41,30 @@ final case class PropertyConflict(name: String) extends LaunchError {
 }
 
 /** The built-in `#prop(name)` and `#env(name)`: the value of a system property or an environment variable, read where
-  * the call stands; with `optional: true`, nothing when it is not set, and with `default: …`, the default.
+  * the call stands; with `optional: true`, nothing when it is not set, and with `default: …`, the default, whatever
+  * node it is.
   */
 private[psi] abstract class Launch(val name: String) extends Directive {
   val parameters: Seq[Parameter] =
     Seq(Parameter("name", required = true), Parameter("optional", required = false), Parameter("default", false))
 
   def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] = {
-    def argument(name: String): Option[Node.IScalar[?]] =
-      arguments(name) match {
-        case scalar: Node.IScalar[?] => Some(scalar)
-        case _ => None
-      }
-    // required, so always given: the framework calls the handler with every required argument
-    val key = argument("name").map(_.value).mkString
-    val default = argument("default")
+    val default = arguments("default") match {
+      case node: Node.ISome[?] => Some(node)
+      case _ => None
+    }
     for {
-      optional <- argument("optional").map(_.value) match {
+      // required, so always given: the framework calls the handler with every required argument
+      key <- Directive.text(arguments, "name").map(_.mkString)
+      written <- Directive.text(arguments, "optional")
+      optional <- written match {
         case None | Some("false") => Right(false)
         case Some("true") => Right(true)
         case Some(other) => Left(LaunchOptional(other))
       }
       _ <- if (optional && default.nonEmpty) Left(OptionalWithDefault) else Right(())
       found <- value(key)
-      node <- found.orElse(default.map(d => Node.Scalar(Id.Root, None, d.value, d.location))) match {
+      node <- found.orElse(default) match {
         case Some(node) => Right(Fragment(node))
         case None => if (optional) Right(Fragment.None) else Left(notSet(key))
       }

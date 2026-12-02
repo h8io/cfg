@@ -131,14 +131,10 @@ private[psi] object Render {
       case _: Tree.Sequence => out ++= "[]"
       case Tree.Substitution(path, optional, _, _) => reference(out, path, optional)
       case Tree.Injection(path, optional, _) => reference(out, path, optional, marked = true)
-      case Tree.Contents(item, _, _) =>
-        item.fold(
-          gave =>
-            throw new IllegalStateException(
-              "What " + Message.directive(gave.call.name) + " at " + gave.call.location.description +
-                " gave to inject after a key has no source"),
-          r => reference(out, r.path, r.optional, marked = true)
-        )
+      case Tree.Contents(AST.Injected.Referring(r), _, _) => reference(out, r.path, r.optional, marked = true)
+      // what a call gives, or will give, has no source to write it as
+      case called @ (_: Tree.Contents | _: Tree.Called | _: Tree.CalledElements) =>
+        throw new IllegalStateException("A call's node at " + called.location.description + " with no source")
       case layers @ (_: Tree.Layers | _: Tree.Kept) =>
         throw new IllegalStateException("Layers at " + layers.location.description + " with no key to write again")
       case Tree.Concatenation(parts, _, _) => quoted(out, parts)
