@@ -24,10 +24,11 @@ final class PsiLoader private[psi] (settings: Settings) extends PsiLoaderPlatfor
 
   /** Loads a source held as `text`, named `name` in locations. */
   def parse(name: String, text: String): Either[PsiErrors, Node.IMap[Id.Root]] =
-    load(Right(Source(name, text)) :: Nil, budget())
+    load(Right(Source(name, text)) :: Nil, limits())
 
-  /** A read budget for one load, from this loader's read limit. */
-  private[psi] def budget(): ReadBudget = new ReadBudget(readBytes, readTime)
+  /** The limits of one load, from this loader's, nothing taken yet. */
+  private[psi] def limits(): Limits =
+    new Limits(depthLimit, nodeLimit, characterLimit, new ReadBudget(readBytes, readTime))
 
   /** The errors in the syntax of a source held as `text`, named `name` in locations: what lexing and parsing find in
     * it, with this loader's markers, formatters and depth limit, in the order of their lines and columns. Nothing is
@@ -41,12 +42,11 @@ final class PsiLoader private[psi] (settings: Settings) extends PsiLoaderPlatfor
 
   private[psi] def load(
       sources: Seq[Either[PsiError, Source]],
-      budget: ReadBudget): Either[PsiErrors, Node.IMap[Id.Root]] = {
+      limits: Limits): Either[PsiErrors, Node.IMap[Id.Root]] = {
     val handlers = this.handlers
-    val growth = new Expand.Growth(nodeLimit, characterLimit)
     val parsed = Result.sequence(sources.map {
       case Right(source) =>
-        Expand(source, handlers, disabled, markers, formatters, depthLimit, budget, growth).map {
+        Expand(source, handlers, disabled, markers, formatters, limits).map {
           case (document, included) =>
             Some((document, source.name, included))
         }
@@ -54,19 +54,19 @@ final class PsiLoader private[psi] (settings: Settings) extends PsiLoaderPlatfor
     })
     for {
       // the read that went past the budget, its source and every read after it dropped
-      documents <- parsed.copy(errors = PsiLoader.distinct(parsed.errors) ++ budget.error ++ growth.error).toEither
+      documents <- parsed.copy(errors = PsiLoader.distinct(parsed.errors) ++ limits.read.error ++ limits.error).toEither
       root <- (documents.flatten.toList match {
         case (document, name, included) :: rest =>
           val located = rest.map { case (document, name, _) => (document, SourceLocation(name, 1, 1)) }
           val calls =
-            new Expand.Calls(handlers, disabled, markers, formatters, depthLimit, budget, growth)
+            new Expand.Calls(handlers, disabled, markers, formatters, limits)
           val tree = Merge(::((document, SourceLocation(name, 1, 1)), located)).value
-          val (merged, late) = Resolve.within(tree, depthLimit, growth, calls)
+          val (merged, late) = Resolve.within(tree, limits, calls)
           // merging and resolving go by key, not by source: the errors are put back in the order of the sources,
           // those directives parsed right after the one that parsed them, and those late calls parsed last
           val sources = (name :: included) ++ rest.flatMap { case (_, name, included) => name :: included } ++ late
           // a late call's read past the read limit is the load's error, as any read's is
-          val errors = PsiLoader.distinct(merged.errors) ++ budget.error
+          val errors = PsiLoader.distinct(merged.errors) ++ limits.read.error
           Result(MapImpl(Id.Root, merged.value), errors.sortBy(_.location.order(sources)))
         case Nil => Result.pure(MapImpl(Id.Root, Tree.Map.empty(None, NoSourceLocation)))
       }).toEither

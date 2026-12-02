@@ -1009,10 +1009,10 @@ private[psi] object Parser {
     */
   def parse(
       source: Source,
-      markers: Map[String, Marker] = Map.empty,
-      base: Int = 0,
-      limit: Int = PsiLoader.DefaultDepthLimit,
-      formatters: Map[String, Formatter] = Map.empty): Result[AST.Document] =
+      markers: Map[String, Marker],
+      base: Int,
+      limit: Int,
+      formatters: Map[String, Formatter]): Result[AST.Document] =
     new Parser(new Lexer(source, markers, formatters, limit), base, limit).document()
 
   /** The lines of a block, which start at `width`, unknown in a `{…}` until a line starts in it; `indented` for a block

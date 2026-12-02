@@ -19,9 +19,9 @@ import scala.collection.mutable
   */
 private[psi] final class Lexer(
     source: Source,
-    markers: Map[String, Marker] = Map.empty,
-    formatters: Map[String, Formatter] = Map.empty,
-    limit: Int = PsiLoader.DefaultDepthLimit,
+    markers: Map[String, Marker],
+    formatters: Map[String, Formatter],
+    limit: Int,
     start: Int = 0,
     end: Int = -1) {
   private val text = source.text

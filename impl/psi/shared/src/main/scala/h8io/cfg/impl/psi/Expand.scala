@@ -22,10 +22,11 @@ private[psi] final class Expand private (
     disabled: Set[String],
     markers: Map[String, Marker],
     formatters: Map[String, Formatter],
-    limit: Int,
-    budget: ReadBudget,
-    growth: Expand.Growth) {
+    limits: Limits) {
   import Expand.*
+
+  /** How deep the trees go, and resolution. */
+  private def limit: Int = limits.depth
 
   private val errors = mutable.ListBuffer.empty[PsiError]
 
@@ -129,7 +130,7 @@ private[psi] final class Expand private (
       case parsed @ Fragment.Parsed(document, _, errors, sources) =>
         this.errors ++= errors
         included ++= sources
-        if (fits(call, depth + levels(document.statements)) && fitting(call)(growth.use(parsed)).nonEmpty)
+        if (fits(call, depth + levels(document.statements)) && fitting(call)(limits.use(parsed)).nonEmpty)
           document.statements
         else Vector.empty
       case Fragment.Built(map: Node.IMap[?]) => fitting(call)(statements(call, map, depth)).getOrElse(Vector.empty)
@@ -146,7 +147,7 @@ private[psi] final class Expand private (
       case parsed @ Fragment.Parsed(document, root, errors, sources) =>
         this.errors ++= errors
         included ++= sources
-        if (fits(call, depth + 1 + levels(document.statements)) && fitting(call)(growth.use(parsed)).nonEmpty)
+        if (fits(call, depth + 1 + levels(document.statements)) && fitting(call)(limits.use(parsed)).nonEmpty)
           Some(AST.Block(document.statements, tag, root))
         else None
       case Fragment.Built(node) => fitting(call)(built(call, node, tag, depth))
@@ -182,8 +183,8 @@ private[psi] final class Expand private (
         report(DepthExceeded(call.location, limit, fatal = false))
         None
       // the load's error, not the fragment's, so that a handler that drops the fragment does not drop it
-      case TooLarge =>
-        if (growth.error.isEmpty) growth.error = Some(FragmentTooLarge(call.location, call.name, growth.nodeLimit))
+      case Limits.TooLarge =>
+        if (limits.error.isEmpty) limits.error = Some(FragmentTooLarge(call.location, call.name, limits.nodeLimit))
         None
     }
 
@@ -199,7 +200,7 @@ private[psi] final class Expand private (
     */
   private def built(call: AST.Call, node: Node.ISome[Id], tag: Option[String], depth: Int): AST.Value = {
     // counted before it is built, so that an alias in YAML used over and over cannot take the heap
-    growth.count()
+    limits.count()
     val location = DirectiveLocation(call.location, call.name, node.location)
     node match {
       case Node.IScalar(_, own, value, _) => AST.Scalar(value, tag.orElse(own), location)
@@ -298,9 +299,9 @@ private[psi] final class Expand private (
   private def handed(call: AST.Call, arguments: Vector[(Parameter, AST.Argument)]): Option[Node.IMap[Id.Root]] = {
     val merging = new Merge
     val entries = arguments.map { case (parameter, argument) => parameter.name -> merging.tree(argument.value) }
-    val calls = new Calls(directives, disabled, markers, formatters, limit, budget, growth)
+    val calls = new Calls(directives, disabled, markers, formatters, limits)
     val (resolved, _) =
-      Resolve.within(Tree.Map(entries.map(_._1), immutable.Map(entries*), None, call.location), limit, growth, calls)
+      Resolve.within(Tree.Map(entries.map(_._1), immutable.Map(entries*), None, call.location), limits, calls)
     errors ++= resolved.errors
     if (resolved.errors.isEmpty) Some(MapImpl(Id.Root, resolved.value)) else None
   }
@@ -313,7 +314,7 @@ private[psi] final class Expand private (
 
     protected def current: Source = stack.head
 
-    protected def budget: ReadBudget = Expand.this.budget
+    protected def budget: ReadBudget = limits.read
 
     def parse(name: String, text: String): Fragment = nested(Source(name, text))
 
@@ -326,9 +327,9 @@ private[psi] final class Expand private (
       } else if (stack.length >= MaxDepth)
         Fragment.Parsed(AST.Document(Vector.empty), root, DirectiveTooDeep(call.location, MaxDepth) :: Nil, Nil)
       else {
-        val expand = new Expand(directives, disabled, markers, formatters, limit, budget, growth)
+        val expand = new Expand(directives, disabled, markers, formatters, limits)
         val document = expand.document(source, stack, base)
-        growth.made(Fragment.Parsed(document, root, expand.errors.toList, source.name :: expand.included.toList))
+        limits.made(Fragment.Parsed(document, root, expand.errors.toList, source.name :: expand.included.toList))
       }
     }
   }
@@ -368,14 +369,12 @@ private[psi] object Expand {
       disabled: Set[String],
       markers: Map[String, Marker],
       formatters: Map[String, Formatter],
-      limit: Int,
-      budget: ReadBudget,
-      growth: Growth) {
+      limits: Limits) {
 
     private def made[A](late: AST.Call, arguments: Node.IMap[Id.Root], base: Int)(
         put: (Expand, Fragment.Some) => A,
         none: A): Made[A] = {
-      val expand = new Expand(directives, disabled, markers, formatters, limit, budget, growth)
+      val expand = new Expand(directives, disabled, markers, formatters, limits)
       // a late call is bound
       val bound = late.bound.get
       val fragment = expand.invoke(late, bound.directive, arguments, bound.stack, base)
@@ -403,9 +402,7 @@ private[psi] object Expand {
   object Calls {
 
     /** Makes no late call: for a tree that holds none. */
-    def none(limit: Int, growth: Growth): Calls =
-      new Calls(Map.empty, Set.empty, Map.empty, Map.empty, limit,
-        new ReadBudget(0, scala.concurrent.duration.Duration.Zero), growth)
+    def none(limits: Limits): Calls = new Calls(Map.empty, Set.empty, Map.empty, Map.empty, limits)
   }
 
   /** What a late call gave, `value`, with the errors found making it and the names of the sources it parsed. */
@@ -417,47 +414,8 @@ private[psi] object Expand {
   /** A node a handler built that goes past the depth limit. */
   private case object TooDeep extends ControlThrowable
 
-  /** A node a handler built that goes past the node limit. */
-  private case object TooLarge extends ControlThrowable
-
-  /** What one load adds to its syntax trees and to the tree it builds beyond its sources' own, shared by every phase of
-    * the load and every call in it, early or late. The nodes, at most `nodeLimit`: every node a handler built from a
-    * `Node`, every use counted, and every node of a source parsed but on its first use in the load that parsed it — a
-    * fragment a handler keeps and gives again, in this load or a later one, copies what was read once — and those
-    * grafts copy. The characters of the scalars concatenations build, at most `characterLimit`.
-    */
-  final class Growth(val nodeLimit: Int, val characterLimit: Int) {
-    var nodes = 0L
-
-    var characters = 0L
-
-    /** The error of the first call to go past the limit: the load's, as the read limit's is, so that a handler that
-      * drops the fragment holding it does not drop it.
-      */
-    var error: Option[PsiError] = None
-
-    /** The fragments this load parsed and has not used yet, by identity. */
-    private val fresh =
-      java.util.Collections.newSetFromMap(new java.util.IdentityHashMap[Fragment.Parsed, java.lang.Boolean])
-
-    /** `fragment`, parsed in this load, its first use free. */
-    def made(fragment: Fragment.Parsed): Fragment.Parsed = {
-      val _ = fresh.add(fragment)
-      fragment
-    }
-
-    /** Counts a use of `fragment`: none for the first in the load that parsed it, its nodes for any other. */
-    def use(fragment: Fragment.Parsed): Unit = if (!fresh.remove(fragment)) count(size(fragment.document.statements))
-
-    /** Counts `n` nodes more, before they are built; past the limit, [[TooLarge]]. */
-    def count(n: Long = 1): Unit = {
-      if (nodes + n > nodeLimit) throw TooLarge
-      nodes += n
-    }
-  }
-
   /** How many nodes `statements` hold, a dotted key's keys after the first each a map. */
-  private def size(statements: Vector[AST.Statement]): Long =
+  private[psi] def size(statements: Vector[AST.Statement]): Long =
     statements.iterator.map {
       case field: AST.Field => field.keys.size - 1 + size(field.value)
       case _ => 1L
@@ -500,10 +458,8 @@ private[psi] object Expand {
       disabled: Set[String],
       markers: Map[String, Marker],
       formatters: Map[String, Formatter],
-      limit: Int,
-      budget: ReadBudget,
-      growth: Growth): Result[(AST.Document, List[String])] = {
-    val expand = new Expand(directives, disabled, markers, formatters, limit, budget, growth)
+      limits: Limits): Result[(AST.Document, List[String])] = {
+    val expand = new Expand(directives, disabled, markers, formatters, limits)
     val document = expand.document(source, Nil, 0)
     val included = expand.included.toList
     // the lexer reports what is wrong inside a token as it reads it, and the parser what is wrong with the token once

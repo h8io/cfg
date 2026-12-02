@@ -53,6 +53,9 @@ Run commands from the repository root.
 - `impl/psi/jvm/src/test/resources/examples/` holds worked examples, each a directory of sources with what they load as,
   written back, in `expected.psi`, or their report in `expected.errors` (`ExamplesTest`). A change to `Render` or to a
   message updates them, and a new feature of the format gets one.
+- The limits of a load (depth, nodes, characters, reading) are one object, `Limits`, made once a load and handed to
+  every phase and call; no code takes a limit of its own or a default for one. A new place a source can put a value
+  goes into `LimitsTest`'s matrix, which holds each limit to count there, past the default too, and to be shared.
 - A change to agent instructions alone needs its links and diff checked, not the Scala tests.
 - Report what was checked, and any check that could not be run.
 

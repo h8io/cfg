@@ -57,6 +57,6 @@ object Psi extends PsiPlatform {
       sources: Seq[Either[PsiError, Source]],
       properties: Map[String, String]): Either[PsiErrors, Node.IMap[Id.Root]] = {
     val loader = new PsiLoader(Settings(properties = Some(properties)))
-    loader.load(sources, loader.budget())
+    loader.load(sources, loader.limits())
   }
 }

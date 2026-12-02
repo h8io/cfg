@@ -19,7 +19,7 @@ import scala.collection.mutable
   * grafted only where it fits under `limit` levels. A substitution already resolved counts as deep as resolving it
   * went, so that what goes past the limit does not depend on the order the tree is resolved in.
   *
-  * What resolution adds to the tree is limited too, by `growth`, which the whole load shares: the nodes grafts copy and
+  * What resolution adds to the tree is limited too, by `limits`, which the whole load shares: the nodes grafts copy and
   * late calls bring, counted with those the sources' calls brought, and the characters of the scalars concatenations
   * build, those of every early call's arguments included, each counted before it is built. Past either, the load fails:
   * the first to go past is reported, and nothing is built after it.
@@ -30,10 +30,12 @@ import scala.collection.mutable
   */
 private[psi] final class Resolve(
     root: Tree.Map,
-    limit: Int,
-    growth: Expand.Growth,
+    limits: Limits,
     calls: Expand.Calls) {
   import Resolve.*
+
+  /** How deep resolution goes. */
+  private def limit: Int = limits.depth
 
   private val errors = mutable.ListBuffer.empty[PsiError]
 
@@ -278,7 +280,7 @@ private[psi] final class Resolve(
     // its fields stand where the map's do
     if (segments(id).size - 1 + height(found) > limit) failed(DepthExceeded(at, limit, fatal = false))
     else
-      grow(size(found) - 1, 0, ResolutionTooLarge(at, Message.path(path), growth.nodeLimit))
+      grow(size(found) - 1, 0, ResolutionTooLarge(at, Message.path(path), limits.nodeLimit))
         // a map grafted is a map
         .map(_ => over(current, graft(found, at, path, None).asInstanceOf[Tree.Map]))
 
@@ -287,7 +289,7 @@ private[psi] final class Resolve(
       : Either[Failure, Vector[Tree.Value]] =
     if (around - 1 + height(found) > limit) failed(DepthExceeded(at, limit, fatal = false))
     else
-      grow(size(found) - 1, 0, ResolutionTooLarge(at, Message.path(path), growth.nodeLimit))
+      grow(size(found) - 1, 0, ResolutionTooLarge(at, Message.path(path), limits.nodeLimit))
         // a sequence grafted is a sequence
         .map(_ => graft(found, at, path, None).asInstanceOf[Tree.Sequence].elements)
 
@@ -379,15 +381,15 @@ private[psi] final class Resolve(
   private def call[A](id: Id, late: AST.Call)(make: (Expand.Calls, Node.IMap[Id.Root]) => Expand.Made[A])
       : Either[Failure, A] =
     arguments(id, late).flatMap { arguments =>
-      val before = growth.error
+      val before = limits.error
       val made = make(calls, arguments)
       errors ++= made.errors
       included ++= made.included
-      if (growth.error.isDefined && before.isEmpty) {
+      if (limits.error.isDefined && before.isEmpty) {
         exhausted = true
-        errors ++= growth.error
+        errors ++= limits.error
       }
-      if (made.errors.nonEmpty || growth.error.isDefined) Left(Failed) else Right(made.value)
+      if (made.errors.nonEmpty || limits.error.isDefined) Left(Failed) else Right(made.value)
     }
 
   /** The arguments of `late` at `id` resolved, by parameter, as its handler gets them: each where the call stands, in a
@@ -420,7 +422,7 @@ private[psi] final class Resolve(
       : Either[Failure, Tree.Value] =
     // the levels around the substitution, and those its value opens
     if (segments(id).size - 1 + height(value) > limit) failed(DepthExceeded(at, limit, fatal = false))
-    else grow(size(value), 0, ResolutionTooLarge(at, Message.path(path), growth.nodeLimit)).map(_ =>
+    else grow(size(value), 0, ResolutionTooLarge(at, Message.path(path), limits.nodeLimit)).map(_ =>
       graft(value, at, path, tag))
 
   /** What an injection among elements finds: a sequence, whose elements are to stand in its place; none when an
@@ -743,7 +745,7 @@ private[psi] final class Resolve(
       tag: Option[String],
       location: SourceLocation,
       references: List[PsiLocation]): Either[Failure, Tree.Scalar] =
-    grow(0, texts.foldLeft(0L)(_ + _.length), ConcatenationTooLong(location, growth.characterLimit)).map {
+    grow(0, texts.foldLeft(0L)(_ + _.length), ConcatenationTooLong(location, limits.characterLimit)).map {
       _ =>
         val at = references match {
           case Nil => location
@@ -790,12 +792,12 @@ private[psi] final class Resolve(
     */
   private def grow(nodes: Long, characters: Long, error: => PsiError): Either[Failure, Unit] =
     if (exhausted) Left(Failed)
-    else if (growth.nodes + nodes > growth.nodeLimit || growth.characters + characters > growth.characterLimit) {
+    else if (limits.nodes + nodes > limits.nodeLimit || limits.characters + characters > limits.characterLimit) {
       exhausted = true
       failed(error)
     } else {
-      growth.nodes += nodes
-      growth.characters += characters
+      limits.nodes += nodes
+      limits.characters += characters
       Right(())
     }
 }
@@ -866,16 +868,17 @@ private[psi] object Resolve {
       limit: Int = PsiLoader.DefaultDepthLimit,
       nodeLimit: Int = PsiLoader.DefaultNodeLimit,
       characterLimit: Int = PsiLoader.DefaultCharacterLimit): Result[Tree.Map] = {
-    val growth = new Expand.Growth(nodeLimit, characterLimit)
-    within(root, limit, growth, Expand.Calls.none(limit, growth))._1
+    val limits =
+      new Limits(limit, nodeLimit, characterLimit, new ReadBudget(0, scala.concurrent.duration.Duration.Zero))
+    within(root, limits, Expand.Calls.none(limits))._1
   }
 
-  /** `root` resolved, with `growth` counting what it adds, and its late calls made by `calls`; with the names of the
+  /** `root` resolved, with `limits` counting what it adds, and its late calls made by `calls`; with the names of the
     * sources they parsed, in the order parsed.
     */
-  def within(root: Tree.Map, limit: Int, growth: Expand.Growth, calls: Expand.Calls)
+  def within(root: Tree.Map, limits: Limits, calls: Expand.Calls)
       : (Result[Tree.Map], List[String]) = {
-    val resolve = new Resolve(root, limit, growth, calls)
+    val resolve = new Resolve(root, limits, calls)
     (resolve.tree, resolve.included.toList)
   }
 
