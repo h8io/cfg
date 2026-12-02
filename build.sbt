@@ -97,7 +97,8 @@ Test / scalacOptions ++=
     case _ => unsupportedScala(scalaVersion.value)
   })
 
-// Psi's tests write `${…}` in plain string literals, which Scala 2's lint takes for a forgotten `s`
+// Psi's tests write `$path`, and the HOCON tests `${…}`, in plain string literals, which Scala 2's lint takes for a
+// forgotten `s`
 Test / scalacOptions += "-Wconf:msg=possible missing interpolator:s"
 
 libraryDependencies ++= TestBundle % Test
