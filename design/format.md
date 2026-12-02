@@ -204,7 +204,7 @@ injection  = ( substitution | directive ) "*"
 sep        = "," | newline
 tag        = "@" name
 directive  = "#" name [ "(" [ arg { sep arg } [ sep ] ] ")" ]
-arg        = [ name ":" ] literal
+arg        = [ name ":" ] value | name block
 scalar     = null | bare-scalar | quoted-scalar | triple-quoted
 ```
 
@@ -380,8 +380,8 @@ key: """
 The layout of a block is picked by **markers** between the opening delimiter and the end of its
 line. A marker is a name — a run of the symbols `! # $ % & * + - . : ; < = > ? @ ^ | ~`, or a name
 by the key rule (§3) — followed, if it takes any, by its arguments in parentheses, written as a
-directive's are (§6): `name: literal` or a literal alone, the name bare or in backticks, separated
-by `,` with a trailing one allowed and an empty one an error, a literal being a
+directive's are (§6), literals only: `name: literal` or a literal alone, the name bare or in
+backticks, separated by `,` with a trailing one allowed and an empty one an error, a literal being a
 string in `"…"` (with its escapes, `{$` and `{#` errors) or `'…'`, an integer, or a bare name. As in
 Scala, positional arguments go to the parameters in order and come before the named ones:
 `width(2)` and `width(n: 2)` are one. Markers are separated by whitespace; none may stand before
@@ -540,7 +540,7 @@ ordinary tag.
 The extension point, and the reason `include` is not a keyword. A directive is
 
 ```
-#name(arg: literal, arg: literal)
+#name(arg: value, arg: value)
 ```
 
 The `#` is the C preprocessor's, and for the same reason: directives are expanded while parsing,
@@ -572,7 +572,7 @@ A directive may appear in three positions:
   as a substitution with a `*` does (§9);
 - **in a string**, `"…"` or `"""…"""`, written `{#name(…)}` (session 48): what it gives is part of
   the scalar, as what `{$path}` finds is in a concatenation (§9). Its arguments are read by their
-  own rules, as a formatter's are in quotes: a `"` or a `}` in an argument's literal closes neither
+  own rules, as a formatter's are in quotes: a `"` or a `}` in an argument closes neither
   the string nor the call, so `"{#env(name: "HOME")}/logs"` is one string. It is expanded in phase
   1 as every call is, and what it gives is checked there too (session 49): it must be a scalar, an
   error at the call otherwise, `null` included, as for a substitution in a concatenation, and
@@ -595,34 +595,55 @@ across lines. The rules are a block's (§3): a run of newlines with at most one 
 separator, a trailing one is allowed, an empty argument is an error, and newlines after `(` or
 before `)` are no argument.
 
-**A named argument is written as a field is, `name: literal`**, and follows the rules of `:` (§3):
+**A named argument is written as a field is, `name: value`**, and follows the rules of `:` (§3):
 whitespace or the end of the line after it, so `#x(a:1)` is an error with a hint, as `a:1` is in a
 block. The handler gets its arguments as a map (below), and they are written as one: Psi has one
 way to pair a name with a value. `=` is no part of the syntax; `#x(a = 1)` is an error that says
-to write `:`. An argument may also be positional — a literal alone, going to the handler's
+to write `:`. An argument may also be positional — a value alone, going to the handler's
 parameters in order — and positional arguments come before the named ones, as in Scala; markers
-take arguments the same way (§5). An argument's value is a literal or a substitution (below); a block or a
-sequence written there is planned for the next step (§13 item 14), the arguments being a map anyway.
+take arguments the same way (§5), literals only.
 
 A parameter name follows the rule of every other name: bare if it matches the key pattern, in
 backticks otherwise, ``#x(`odd name`: 1)``. An argument given twice by name, or a positional one
 after a named one, is an error the parser reports; one given by position and again by name is
 reported where the handler's parameters are known (plan step 10), as for markers (§5).
 
-Argument literals are strings in `"…"` or `'…'` — not `"""…"""` or `'''…'''` in v1, an argument
-being a short literal — bare identifiers, `true`/`false`, which are bare identifiers like any
-other, and integers: an optional `-` and decimal digits with no leading zeros, as a marker's (§5).
-Every one reaches the handler as a string (below), which these rules keep to one spelling per
-number.
+**An argument is any value a field can have** (session 50), the user's call, so that what may
+stand after `name:` in a call is what may stand after `key:` in a block, and nothing is to be
+looked up: a scalar of any kind, `"""…"""` and `'''…'''` included, `null`, a tag, a block
+`{…}`, a sequence `[…]`, a substitution and a call, with everything each of them may hold, `*`
+inside a block or a sequence among it. A named block is written as a field's is, `opts { … }` as
+`opts: { … }`.
 
-**An argument may be a substitution** (session 48), the user's idea:
+- **Braces only.** Indentation means nothing inside a directive's `(…)`, as in Scala 3's
+  parentheses (§4), so a block or a sequence in an argument is written in `{…}` or `[…]`, and a
+  `- ` element or a value on the line below its `:` is an error there; inside a `{` it opens, a
+  block is laid out as anywhere, indentation included.
+- **`)` ends an unquoted scalar inside a call's parentheses**, as `}` and `]` do everywhere:
+  `#d(x: a)b)` is `a` and then a stray `b`, and a value holding `)` is written in quotes.
+  Outside a call `)` stays ordinary, `a: f(x)` the scalar `f(x)`.
+- **No `*` at the top of an argument**, `#d($a*)` or `#d(#e*)`, an error: the arguments are a map
+  of values, with no fields or elements of their own to inject into. In a block or a sequence an
+  argument holds, a `*` is what it is anywhere.
+- **A call in an argument is expanded first**, `#d(x: #e(…))` or `#d(x: [#e(…)*])`, its result in
+  the argument as it would be at a key, the outer call made with what it gave.
+- **A scalar reaches the handler as a string** (below), as everywhere in `cfg`: `true` and
+  `"true"`, `2` and `"2"`, `1.5` and `"1.5"` arrive the same; a tag as the node's.
+
+Markers and formatters (§5, §9) keep literals alone: a marker is applied with the layout of a
+block, and a formatter is read inside `{$…}`, where neither has a place for a value of its own.
+
+**An argument may hold a substitution** (session 48), the user's idea:
 `basic-auth: #md5($secret.login, $secret.password)`. It is written as a value is: `$path` or
 `$?path`, or a string in `"…"` holding `{$…}`, `#d(url: "https://{$host}/x")`, a formatter
-included. A call with one is **late**: directives are expanded before merging and a substitution is
-resolved after it (§8), so the call cannot be expanded until what its arguments refer to exists, and
-is resolved in phase 4 instead, as a substitution standing where it stands would be. A call whose
-arguments are all literals is expanded early, as before; which of the two a call is is read off its
-text.
+included, at the top of the argument or at any depth in a block or a sequence it holds,
+`#d(hosts: [$a*, b])` (session 50). A call with one is **late**: directives are expanded before
+merging and a substitution is resolved after it (§8), so the call cannot be expanded until what
+its arguments refer to exists, and is resolved in phase 4 instead, as a substitution standing where it stands would be. A call whose
+arguments hold no substitution is expanded early, as before. Which of the two a call is is read off
+its text and the calls in its arguments, expanded first (session 50): one whose result holds a
+substitution, or is late itself, makes the call around it late, so `#d(x: #include(file: y))`
+is late when `y` holds a substitution.
 
 - **What an argument finds is passed as found**, whatever it is, the user's call: a scalar, `null`,
   a map or a sequence, resolved, as a graft would take it and a formatter is given it (§9), keyed by
@@ -632,9 +653,6 @@ text.
 - **An optional substitution finding nothing gives no argument**: the parameter is then as if not
   given, its handler's default applying, and a required one missing an error at the call. In a
   string, `{$?…}` reads as the empty string, as anywhere.
-- **No `*` in an argument**, `#d($a*)`, an error: the arguments are a map of values, not fields or
-  elements to inject. No call as an argument either, `#d(#e)` or `#d("{#e}")`, both errors; one
-  could be allowed later without breaking a file.
 - **The arguments are checked against the parameters in phase 1**, as an early call's are: one to
   no parameter, given twice, or positional after a named one. A required one missing is known there
   unless an optional substitution could give it, and is then reported in phase 4.
@@ -704,9 +722,10 @@ turning them off, as a loader for input it does not trust would.
 whether it is required, and gets the arguments as a `Node.IMap` keyed by them, positional
 arguments already laid out over the parameters in order, as markers' are (§5); so the map never
 mixes the two. An argument to no parameter, given twice, or a required one missing, is reported as
-for a marker, and the handler is not called. A literal arrives as a scalar string, as everywhere in
-`cfg`: `true` and `"true"`, `2` and `"2"` arrive the same; a substitution as the node it finds
-(above); and reading one, and reporting an argument it cannot read, is the handler's job. It gets as well a *context*: the call's location,
+for a marker, and the handler is not called. A scalar arrives as a string, as everywhere in
+`cfg`: `true` and `"true"`, `2` and `"2"` arrive the same; a block or a sequence as the node it is,
+resolved; a substitution as the node it finds (above); and reading one, and reporting an argument
+it cannot read, is the handler's job. It gets as well a *context*: the call's location,
 the name and URL of the source the call stands in (a source given as text has no URL), and a way to
 parse another source; and, from session 39, `#include`'s search for a target — the parameters
 `file`, `resource`, `url` and `optional`, and from the arguments given for them each candidate in
@@ -1283,8 +1302,8 @@ mistake is worse than stopping.
   `#x(…)` alike. The braced syntax is what makes this cheap. Each source is parsed independently,
   so an error in one file never hides errors in another.
 - **What recovery skips leaves a hole.** The broken item is left out of the syntax tree, with no
-  node of its own standing for it; phases 3–6 never see the tree (below), and an early
-  call's arguments are literals, a late one's resolved in phase 4 (§6), so no hole can make an error
+  node of its own standing for it; phases 3–6 never see the tree (below), and a call with any
+  error in its arguments is left out whole (below), so no hole can make an error
   of its own. What the lexer finds in skipped
   text is not reported, a fatal error excepted: the parser cannot tell what the text was meant to be.
   Nor is a quote inside a word the parser reports as joined to a value, HOCON's `"a"${b}"c"`: the
@@ -1571,13 +1590,9 @@ mistake is worse than stopping.
       not reaching it.
 
 13. ~~**Which directives may be called late**~~ — settled in session 50: all of them (§6).
-14. **Blocks and sequences written as arguments**, `#d(hosts: [a, b], opts { x: 1 })` (§6),
-    planned for the next step of the implementation, with late calls: a late call already passes a
-    map or a sequence to a handler, and one written in place passes the same without a key to hold
-    it. To settle before it is coded: whether an argument's block or sequence is written as a
-    field's value is, indentation included, or only braced; whether a substitution in one makes the
-    call late, as one at the top of an argument does; and whether a tag, a `*`, a call or a
-    `"""…"""` may stand in one, each an error today.
+14. ~~**Blocks and sequences written as arguments**~~ — settled in session 50: an argument is any
+    value a field can have, braces only (§6); planned for the next step of the implementation,
+    with late calls.
 
 ## 14. Decision log
 
@@ -3252,5 +3267,16 @@ Fixed on a fifth review, put to the user with the fixes:
 - **A late call keeps the chain of sources that led to it** (§6), mine, in this write-up: without
   it a late `#include` of the source it stands in would go round with nothing on the stack to see
   it, until the depth or the read limit stopped it.
-- **Blocks and sequences as arguments go into the plan of the next step** (§13 item 14), the user's
-  call, with late calls; what they may hold is to be settled before they are coded.
+- **An argument is any value a field can have** (§6, §13 item 14 opened and closed), planned for
+  the next step of the implementation with late calls, the user's call. The user first answered
+  yes to three questions — an argument's block or sequence indented as a field's, a substitution in
+  one making the call late, and a tag, a `*`, a call and `"""…"""` allowed in one. I put two
+  objections, both taken: indentation inside `(…)` would undo session 28's rule that it means
+  nothing in parentheses, as in Scala 3, where a `{` opened in an argument already gives it back;
+  and allowing in a block what the top of an argument refused, `#d(x: [#e])` but not `#d(x: #e)`,
+  is the rule with exceptions the late calls were decided against. So: braces only, and one rule
+  at every depth, `*` excepted at the top, which has nothing to inject into. Followed from it, in
+  this write-up: `)` ends an unquoted scalar inside a call, as `]` and `}` do; a call in an
+  argument is expanded first, and makes the call around it late when what it gives holds a
+  substitution, so lateness is read off the text and the inner calls, not the text alone; markers
+  and formatters keep literals.
