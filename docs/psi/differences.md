@@ -101,6 +101,10 @@ hosts:
 - **`include` is a directive**: `include "defaults"` is `#include(file: "defaults")*`, and it may stand in any block.
   With no extension it reads the first Psi source it finds, one of `.Ψ`, `.ψ` and `.psi`, where HOCON merges the
   `.conf`, `.json` and `.properties` of that name.
+- **A path starts at the root, in an included source too**: HOCON looks for a path of an included file first below
+  the place of the include, so that `${x}` in a file included in `block` finds `block.x`, and at the root only when
+  nothing is there; in Psi `$x` finds `x` at the root, wherever the `#include` stands
+  ([caveats](caveats.md#a-path-starts-at-the-root)).
 - **A reference is resolved with the application**, not on its own
   ([caveats](caveats.md#a-reference-resolves-with-the-application)).
 - **Triple quotes strip the indent and take escapes and substitutions**: HOCON's `"""…"""` is raw and kept as written;
