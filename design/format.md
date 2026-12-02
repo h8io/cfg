@@ -602,7 +602,7 @@ way to pair a name with a value. `=` is no part of the syntax; `#x(a = 1)` is an
 to write `:`. An argument may also be positional — a literal alone, going to the handler's
 parameters in order — and positional arguments come before the named ones, as in Scala; markers
 take arguments the same way (§5). An argument's value is a literal or a substitution (below); a block or a
-sequence written there could be allowed later, the arguments being a map anyway.
+sequence written there is planned for the next step (§13 item 14), the arguments being a map anyway.
 
 A parameter name follows the rule of every other name: bare if it matches the key pattern, in
 backticks otherwise, ``#x(`odd name`: 1)``. An argument given twice by name, or a positional one
@@ -653,10 +653,20 @@ text.
 - **A late call is made once where it stands**, and a graft of it copies what it gave: a handler is
   expected to give the same for the same arguments. Two calls with the same arguments in two places
   are two calls.
-- **Which directives may be called late is open** (§13 item 13), the user leaning to all of them.
-  Read so, `#include(url: $endpoint)` reads a URL the config computes, which a literal would have
-  shown in the text: a loader for input it does not trust would then need a way to refuse late
-  calls, or `#include` among them.
+- **Every directive may be called late** (session 50), the user's call: a rule with exceptions
+  would have to be looked up to be known, where one for all is known once read. No handler
+  declares that it takes late calls, and a loader has no switch to refuse them: one for input it
+  does not trust disables `#include` (below), which covers the late call with the early. So
+  `#include(url: $endpoint)` reads a URL the config computes, which no line of the text shows; a
+  handler written with literals in mind gets a map or a sequence from a late call, and reports
+  what it cannot take as an error of its own.
+- **A late `#include` brings its keys in phase 4**, as an injection does: a lookup through the block
+  it stands in waits for it, and one that only what it brings could answer, the target computed
+  from a key the included source sets, is a cycle of substitutions (§11).
+- **A late call parses its source on the stack of the one it stands in** (cycles, below): the chain
+  of sources that led to a call is kept with it until phase 4, so that a late `#include` of a source
+  already on it is a `DirectiveCycle` naming the chain, as an early one is, and the stack's 64 levels
+  are counted across both phases.
 
 `{$` and `{#` in a marker's arguments stay errors, and `$path` there too, each read as the text
 written: markers are applied with the layout of a block, which has no place for a substitution
@@ -1560,14 +1570,14 @@ mistake is worse than stopping.
       thread, `ThreadLocal`s other than inheritable ones not seen, and an interrupt of the caller
       not reaching it.
 
-13. **Which directives may be called late** (session 48), with a substitution among their
-    arguments (§6). The user leans to all of them; the alternative is a handler declaring that it
-    takes late calls, or refusing them. What weighs: `#include`, `#yaml` and `#hocon` with a target
-    the config computes read a URL no line of the text shows, a loader for input it does not trust
-    needing then a way to refuse that; and a late `#include` brings its keys only in phase 4, so a
-    lookup through the block it stands in waits for it, as for an injection, where an early one's
-    keys are there to be merged. A handler written for early calls alone, which reads every argument
-    as a scalar, gets a map or a sequence from a late one, and has to report it.
+13. ~~**Which directives may be called late**~~ — settled in session 50: all of them (§6).
+14. **Blocks and sequences written as arguments**, `#d(hosts: [a, b], opts { x: 1 })` (§6),
+    planned for the next step of the implementation, with late calls: a late call already passes a
+    map or a sequence to a handler, and one written in place passes the same without a key to hold
+    it. To settle before it is coded: whether an argument's block or sequence is written as a
+    field's value is, indentation included, or only braced; whether a substitution in one makes the
+    call late, as one at the top of an argument does; and whether a tag, a `*`, a call or a
+    `"""…"""` may stand in one, each an error today.
 
 ## 14. Decision log
 
@@ -3230,3 +3240,17 @@ Fixed on a fifth review, put to the user with the fixes:
   session 38 left it out where a formatter stood alone, which no longer exists, and a
   concatenation holding a formatter's text was counted already. Every formatter now stands in a
   concatenation, so all of them count.
+
+### Session 50 — 2026-12-02
+
+- **Every directive may be called late** (§6, §13 item 13 closed), the user's call: a rule with
+  exceptions would have to be looked up in the documentation to be known. Rejected: a handler
+  declaring that it takes late calls, and a loader's switch refusing them. What it costs, put in
+  §6: a late `#include` reads a URL no line of the text shows, which a loader for input it does
+  not trust already avoids by disabling `#include`; its keys arrive in phase 4, a lookup through
+  them waiting as for an injection; and a handler gets a map or a sequence it may not take.
+- **A late call keeps the chain of sources that led to it** (§6), mine, in this write-up: without
+  it a late `#include` of the source it stands in would go round with nothing on the stack to see
+  it, until the depth or the read limit stopped it.
+- **Blocks and sequences as arguments go into the plan of the next step** (§13 item 14), the user's
+  call, with late calls; what they may hold is to be settled before they are coded.
