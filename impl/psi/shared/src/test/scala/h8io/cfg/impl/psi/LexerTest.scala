@@ -763,6 +763,18 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
     key("${a*}") shouldBe Lexed(List(plain("${a*}")), List(BracedSubstitution(loc(1, 1))))
   }
 
+  "A call in quotes with a formatter" should "be read with it, its arguments by their own rules" in {
+    val read = tokens("\"{#d(1); join(\"}\")}x\"", ValueMode).read.map(_.kind)
+    read match {
+      case List(Scalar(Vector(Calling(call, Some(join: Join)), Text("x")), true, _)) =>
+        (call.name, call.location, join.separator, join.call) shouldBe (("d", loc(1, 2), "}", "join(\"}\")"))
+        Token.written(Vector(Calling(call, Some(join))), quoted = true) shouldBe "{#d(…); join(\"}\")}"
+        Token.written(Vector(Gave(call, AST.Null(None, loc(1, 1)), join)), quoted = true) shouldBe
+          "{#d(…); join(\"}\")}"
+      case other => fail(other.toString)
+    }
+  }
+
   "A call in quotes" should "be read with its arguments, up to its `}`" in {
     lex("\"{#d}{#`e f`(1, n: '}')}\"") shouldBe
       Lexed(
@@ -785,10 +797,12 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   it should "be reported where it cannot be read, and skipped up to its `}`" in {
     lex("\"{#}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(MissingDirectiveName(loc(1, 3))))
     lex("\"{#d*}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(MarkedInString(loc(1, 2))))
-    lex("\"{#d*;}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(MarkedInString(loc(1, 2))))
-    lex("\"{#d; join(\",\")}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(FormattedCall(loc(1, 5))))
-    lex("\"{#d; f('}\\'', \"\\\"}\")}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(FormattedCall(loc(1, 5))))
-    lex("\"{#d; f('}") shouldBe Lexed(Nil, List(FormattedCall(loc(1, 5)), UnterminatedString(loc(1, 1), "\"")))
+    lex("\"{#d*;}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(FormattedInjection(loc(1, 2))))
+    lex("\"{#d; f('}\\'', \"\\\"}\")}x\"") shouldBe
+      Lexed(List(quoted(Text("x"))), List(UnknownFormatter(loc(1, 7), "f")))
+    lex("\"{#d; 1f('}\\'')}y\"") shouldBe Lexed(List(quoted(Text("y"))), List(InvalidFormatter(loc(1, 7))))
+    lex("\"{#d; join('}") shouldBe
+      Lexed(Nil, List(InvalidFormatter(loc(1, 12)), UnterminatedString(loc(1, 1), "\"")))
     lex("\"{#d x}y\"") shouldBe Lexed(List(quoted(Text("y"))), List(InvalidCall(loc(1, 5))))
     lex("\"{#d (1)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(DetachedArguments(loc(1, 6))))
     lex("\"{#d(a: 1, a: 2)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(DuplicateArgument(loc(1, 12), "a")))

@@ -2,8 +2,8 @@
 source.psi
   2:10: a '*' marks an injection, and a string cannot hold one
         hint: write '$a*' alone outside quotes to inject, or '"{$a}*"' for the text '*' after a substitution
-  3:32: a call in a string takes no formatter
-        hint: give what it gives a key, and format a substitution of that
-  6:8: '#prop' in a string gave something other than a scalar
-       hint: make it the value of a field
-  9:11: unknown directive '#nope'
+  3:13: a formatted substitution or call cannot inject: a string is no fields or elements
+        hint: remove the '*', or the formatter
+  7:8: '#prop' in a string gave something other than a scalar
+       hint: format it, as in '{#name(…); join(",")}', or make it the value of a field
+  10:11: unknown directive '#nope'

@@ -1,7 +1,7 @@
 package h8io.cfg.impl.psi
 
 import h8io.cfg.Id
-import h8io.cfg.impl.psi.Token.{Called, Calling, Formatted, KeyMode, Reference, Text, ValueMode}
+import h8io.cfg.impl.psi.Token.{Called, Calling, Formatted, Gave, KeyMode, Reference, Text, ValueMode}
 
 /** Writes a merged tree as Psi source, which parses and merges back to the same tree, its locations aside.
   *
@@ -175,9 +175,12 @@ private[psi] object Render {
         val _ = out ++= (if (optional) "{$?" else "{$") ++= Message.path(path) += '}'
       case Formatted(Reference(path, optional, _), formatting) =>
         val _ = out ++= (if (optional) "{$?" else "{$") ++= Message.path(path) ++= "; " ++= formatting.call += '}'
-      case Calling(call) =>
+      case Calling(call, _) =>
         throw new IllegalStateException(
           Message.directive(call.name) + " at " + call.location.description + " was never expanded")
+      case Gave(call, _, _) =>
+        throw new IllegalStateException(
+          Message.directive(call.name) + " at " + call.location.description + " was never formatted")
     }
     out += '"'
     ()

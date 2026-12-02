@@ -119,6 +119,8 @@ every loader has.
   an empty one. Anything but a sequence, and an element that is no value, `null` included, are errors.
 - What a formatter gives is part of the string it stands in, which takes only the tag written before it. It is never
   an injection: `{$hosts*; join(",")}` is an error.
+- A [call in a string](directives.md#in-a-string) takes a formatter as a path does, `{#name(…); join(",")}`, and has
+  whatever it gives formatted.
 - `{$?path; …}` with nothing at `path` calls no formatter, and reads as the empty string. A field left out when the
   substitution finds nothing has no spelling with a formatter: `"{$?hosts; join(",")}"` is `""`.
 - A formatter is written in quotes only: after `$path` outside quotes a `;` is a separator or text. A substitution

@@ -483,7 +483,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
         Some("write '$" + "a*' alone outside quotes to inject, or '\"{$" +
           "a}*\"' for the text '*' after a substitution")))
     (FormattedInjection(at(1, 1)).message, FormattedInjection(at(1, 1)).hint) shouldBe
-      (("a formatted substitution cannot inject: a string is no fields or elements",
+      (("a formatted substitution or call cannot inject: a string is no fields or elements",
         Some("remove the '*', or the formatter")))
   }
 }

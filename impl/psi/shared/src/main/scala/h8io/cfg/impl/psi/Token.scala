@@ -70,8 +70,15 @@ private[psi] object Token {
   /** `{\$path; name(…)}`, in quotes: a reference, and the formatter called on what it finds, bound to its arguments. */
   final case class Formatted(reference: Reference, formatting: Formatting) extends Part
 
-  /** `{#name(…)}` in quotes, a call whose result is part of the string: not expanded yet, or late. */
-  final case class Calling(call: AST.Call) extends Part
+  /** `{#name(…)}` in quotes, a call whose result is part of the string, or `{#name(…); f(…)}`, what it gives formatted
+    * by `formatting`: not expanded yet, or late.
+    */
+  final case class Calling(call: AST.Call, formatting: Option[Formatting] = None) extends Part
+
+  /** What a call in quotes with a formatter gave once expanded, `value`, still to be resolved and formatted by
+    * `formatting`.
+    */
+  final case class Gave(call: AST.Call, value: AST.Value, formatting: Formatting) extends Part
 
   /** What a call in quotes gave once expanded, a scalar's `value`, at `location`, behind the call. */
   final case class Called(value: String, location: DirectiveLocation) extends Part
@@ -101,7 +108,7 @@ private[psi] object Token {
   /** Whether `part` is a substitution, formatted or not, or a call: what makes a scalar a concatenation. */
   def substitutes(part: Part): Boolean =
     part match {
-      case _: Reference | _: Formatted | _: Calling | _: Called => true
+      case _: Reference | _: Formatted | _: Calling | _: Called | _: Gave => true
       case Text(_) => false
     }
 
@@ -145,6 +152,10 @@ private[psi] object Token {
   /** A scalar's parts as text, a substitution as `\$path` outside quotes and `{\$path}` in them, a call as
     * `{#name(…)}`.
     */
+  /** A call in quotes as written, its arguments elided, and its formatter as written. */
+  private def calling(call: AST.Call, formatting: Option[Formatting]): String =
+    "{#" + named(call.name) + (if (call.arguments.isEmpty) "" else "(…)") + formatting.fold("")("; " + _.call) + "}"
+
   def written(parts: Vector[Part], quoted: Boolean): String =
     parts.iterator.map {
       case Text(value) => value
@@ -153,7 +164,8 @@ private[psi] object Token {
         if (quoted) "{" + reference + "}" else reference
       case Formatted(Reference(path, optional, _), formatting) =>
         "{$" + (if (optional) "?" else "") + Message.path(path) + "; " + formatting.call + "}"
-      case Calling(call) => "{#" + named(call.name) + (if (call.arguments.isEmpty) "" else "(…)") + "}"
+      case Calling(call, formatting) => calling(call, formatting)
+      case Gave(call, _, formatting) => calling(call, Some(formatting))
       case Called(value, _) => value
     }.mkString
 }

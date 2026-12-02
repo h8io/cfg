@@ -88,9 +88,9 @@ object Base64Marker extends Marker {
 ## Formatters
 
 A formatter turns what a substitution finds into text, `{$path; name(arguments)}` in quotes
-([Substitutions](substitutions.md#formatters)). It is called in two steps: with its arguments when the source is
-read, so that what it refuses is reported with the errors of the syntax, and then with the node, resolved, at the
-position it is defined at. Each step gives an error of its own or what comes next: a function, then the string.
+([Substitutions](substitutions.md#formatters)), or what a call gives, `{#call(…); name(arguments)}`. It is called in
+two steps: with its arguments when the source is read, so that what it refuses is reported with the errors of the
+syntax, and then with the node, resolved, at the position it is defined at, or at the root for what a call gave. Each step gives an error of its own or what comes next: a function, then the string.
 
 ```scala mdoc:silent
 final case class InvalidWidth(width: String) extends FormatterError {

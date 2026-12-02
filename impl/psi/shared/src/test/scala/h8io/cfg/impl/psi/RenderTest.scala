@@ -1,7 +1,7 @@
 package h8io.cfg.impl.psi
 
 import h8io.cfg.{Id, Node}
-import h8io.cfg.impl.psi.Token.{Called, Calling, Formatted, Join, Reference, Text}
+import h8io.cfg.impl.psi.Token.{Called, Calling, Formatted, Gave, Join, Reference, Text}
 import org.scalacheck.Arbitrary.arbitrary
 import org.scalacheck.Gen
 import org.scalatest.flatspec.AnyFlatSpec
@@ -41,6 +41,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
             case f: Formatted => formatted(f)
             case c: Called => c.copy(location = c.location.copy(at = nowhere, origin = nowhere))
             case c: Calling => c
+            case g: Gave => g
             case text: Text => text
           },
           tags,
@@ -295,6 +296,9 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     val calling = Calling(AST.Call("d", Vector.empty, nowhere))
     the[IllegalStateException] thrownBy Render.value(Tree.Concatenation(Vector(calling), None, nowhere)) should
       have message "'#d' at s:1:1 was never expanded"
+    val gave = Gave(AST.Call("d", Vector.empty, nowhere), AST.Null(None, nowhere), Join(",", "join(\",\")", nowhere))
+    the[IllegalStateException] thrownBy Render.value(Tree.Concatenation(Vector(gave), None, nowhere)) should
+      have message "'#d' at s:1:1 was never formatted"
   }
 
   it should "not write what a call gave or will give, which has no source" in {

@@ -164,6 +164,15 @@ test("markers and formatters run over values and nodes", () => {
     { a: "HI", z: ["1", "2"], c: "3" });
 });
 
+test("a formatter formats what a call in a string gives, early or late", () => {
+  const load = loader({
+    directives: { list: { parameters: [{ name: "n", required: false }], apply: args => args.n ?? ["a", "b"] } },
+    formatters: { count: { apply: () => node => String(node.length) } },
+  });
+  assert.deepEqual(load.parse("f", 'z: [1, 2, 3]\na: "{#list; join(\"+\")}"\nb: "{#list($z); count}"'),
+    { z: ["1", "2", "3"], a: "a+b", b: "3" });
+});
+
 test("a value of the wrong type is a TypeError", () => {
   assert.ok(errorsOf(() => parse(1, "x")) instanceof TypeError);
   assert.ok(errorsOf(() => loader({ depthLimit: 1.5 })) instanceof TypeError);

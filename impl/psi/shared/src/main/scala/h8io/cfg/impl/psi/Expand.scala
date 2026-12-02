@@ -98,7 +98,14 @@ private[psi] final class Expand private (
     */
   private def part(part: Token.Part, stack: List[Source], depth: Int): Option[Token.Part] =
     part match {
-      case Token.Calling(call) => expanded(call, stack, depth)(late => Some(Token.Calling(late)), text(call, _), None)
+      case Token.Calling(call, None) =>
+        expanded(call, stack, depth)(late => Some(Token.Calling(late)), text(call, _), None)
+      // formatted once resolved, as what a substitution finds is
+      case Token.Calling(call, Some(formatting)) =>
+        expanded(call, stack, depth)(
+          late => Some(Token.Calling(late, Some(formatting))),
+          placed(call, None, _, depth + 1).map(Token.Gave(call, _, formatting)),
+          None)
       case _ => Some(part)
     }
 
@@ -341,6 +348,7 @@ private[psi] object Expand {
       case _: AST.Contents => true
       case AST.Concatenation(parts, _, _) => parts.exists {
           case _: Token.Reference | _: Token.Formatted | _: Token.Calling => true
+          case Token.Gave(_, value, _) => substitutes(value)
           case _ => false
         }
       case AST.Marked(inner, _) => substitutes(inner)

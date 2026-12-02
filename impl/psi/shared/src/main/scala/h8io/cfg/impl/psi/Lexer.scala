@@ -116,13 +116,6 @@ private[psi] final class Lexer(
   /** Whether `c` stands right where reading does. */
   def ahead(c: Char): Boolean = at(offset, c)
 
-  /** Whether a `}` stands right where reading does, closing a call in quotes; read past when it does. */
-  def closes(): Boolean =
-    at(offset, '}') && {
-      offset += 1
-      true
-    }
-
   /** How many levels stand around the token read next, which the parser keeps up to date: those a call in quotes stands
     * in.
     */
@@ -712,8 +705,8 @@ private[psi] final class Lexer(
       case Some(path) if at(offset, '*') && at(offset + 1, ';') =>
         report(FormattedInjection.apply, start)
         offset += 1
-        formatted(Reference(path, optional, source.location(start)))
-      case Some(path) if at(offset, ';') => formatted(Reference(path, optional, source.location(start)))
+        formatted(Formatted(Reference(path, optional, source.location(start)), _))
+      case Some(path) if at(offset, ';') => formatted(Formatted(Reference(path, optional, source.location(start)), _))
       case _ if !ended =>
         if (has(offset) && isSpace(text.charAt(offset)))
           report(WhitespaceInSubstitution.apply, offset)
@@ -725,8 +718,8 @@ private[psi] final class Lexer(
   }
 
   /** `{#name}` or `{#name(…)}` in quotes from its `{`, read up to the `}` by a parser of its own over the rest of the
-    * line, its arguments values as anywhere: a `"` or a `}` inside an argument closes nothing. One that cannot be read
-    * is reported, and skipped up to the next `}` on its line.
+    * line, its arguments values as anywhere: a `"` or a `}` inside an argument closes nothing; and a formatter after a
+    * `;` if any. One that cannot be read is reported, and skipped up to the next `}` on its line.
     */
   private def call(): Option[Part] = {
     val start = offset
@@ -734,7 +727,10 @@ private[psi] final class Lexer(
     new Parser(lexer, depth, limit).quoted(source.location(start)) match {
       case Right(call) =>
         offset = lexer.position
-        Some(Calling(call))
+        if (at(offset, '}')) {
+          offset += 1
+          Some(Calling(call))
+        } else formatted(formatting => Calling(call, Some(formatting)))
       case Left((errors, trusted)) =>
         reported ++= errors
         // read on from where it went wrong, or, when it ran past the string's end, from the start of the call
@@ -779,11 +775,11 @@ private[psi] final class Lexer(
     else while (has(offset) && !endsAfterReference(offset)) offset += 1
   }
 
-  /** `reference` with the formatter after its `;`, read by its own rules up to the `}`: in quotes, a `"` or a `}`
-    * inside an argument closes nothing. One that cannot be read, or that its arguments do not bind, is reported, and
-    * the substitution is skipped.
+  /** The part `part` makes of the formatter after the `;` reading stands at, read by its own rules up to the `}`: in
+    * quotes, a `"` or a `}` inside an argument closes nothing. One that cannot be read, or that its arguments do not
+    * bind, is reported, and the substitution or the call it follows is skipped.
     */
-  private def formatted(reference: Reference): Option[Part] = {
+  private def formatted(part: Formatting => Part): Option[Part] = {
     val from = offset + 1
     val stop = lineStop(from)
     val (formatting, end) =
@@ -797,7 +793,7 @@ private[psi] final class Lexer(
     formatting match {
       case Some(formatting) =>
         offset += 1
-        Some(Formatted(reference, formatting))
+        Some(part(formatting))
       case None =>
         skipCall()
         None
