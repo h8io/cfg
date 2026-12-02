@@ -105,7 +105,14 @@ private[npm] object Values {
       }
     }
 
-  /** The arguments of a call, every value a scalar string, as an object of strings. */
+  /** The arguments of a directive's call, as an object of nodes. */
+  def nodes(arguments: Node.IMap[Id.Root]): js.Dictionary[Any] = {
+    val obj = js.Dictionary.empty[Any]
+    arguments.iterator.foreach(child => set(obj, child.id.key, NodeJS(child)))
+    obj
+  }
+
+  /** The arguments of a marker's or a formatter's call, every value a scalar string, as an object of strings. */
   def arguments(arguments: Node.IMap[Id.Root]): js.Dictionary[String] = {
     val obj = js.Dictionary.empty[String]
     arguments.iterator.foreach {

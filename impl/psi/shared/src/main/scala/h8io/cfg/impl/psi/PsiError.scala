@@ -204,16 +204,20 @@ final case class InvalidArgument(location: SourceLocation, argument: String) ext
   def message: String = "the value of argument " + Message.quote(argument) + " cannot be taken"
 }
 
-/** A substitution in an argument, `\$a` or `{\$a}` in a string, which is literal; quoted and escaped, it is text. */
+/** A substitution in an argument of a marker or a formatter, `{\$a}` in a string, which is literal; escaped, it is
+  * text.
+  */
 final case class SubstitutionInArgument(location: SourceLocation) extends PsiError {
-  def message: String = "a substitution in an argument, which is taken as written"
+  def message: String = "a substitution in an argument of a marker or a formatter, which is taken as written"
 
   override def hint: Option[String] = Some("to mean the text, quote it, and write '\\{$' for '{$'")
 }
 
-/** `{#` in a string argument, a call, which an argument cannot hold; escaped, it is text. */
+/** `{#` in a string argument of a marker or a formatter, a call, which such an argument cannot hold; escaped, it is
+  * text.
+  */
 final case class CallInArgument(location: SourceLocation) extends PsiError {
-  def message: String = "a call in an argument, which is taken as written"
+  def message: String = "a call in an argument of a marker or a formatter, which is taken as written"
 
   override def hint: Option[String] = Some("to mean the text, write '\\{#' for '{#'")
 }
@@ -339,20 +343,15 @@ final case class QuotedKey(location: SourceLocation, key: String) extends PsiErr
     Some("write a key bare, or in backticks when it has to be quoted: " + Message.key(key))
 }
 
-/** A `"""` or `\'\'\'` string in a directive's arguments, which take `"…"` and `'…'` only; read all the same. */
-final case class TripleQuotedArgument(location: SourceLocation) extends PsiError {
-  def message: String = "a triple-quoted string in a directive's arguments; it is read all the same"
-
-  override def hint: Option[String] = Some("write it in \"…\" or '…'")
-}
-
-/** An unquoted word in a directive's arguments that is neither a name by the key rule nor an integer, such as `1.5`,
-  * `007` or `a.b`; `literal` is the word. A value of any other shape is quoted.
+/** A `*` at the top of a directive's argument, `#d(\$a*)` or `#d(#e*)`: the arguments are a map of values, with no
+  * fields or elements of their own to inject into. Inside a block or a sequence an argument holds, a `*` injects as
+  * anywhere.
   */
-final case class InvalidLiteral(location: SourceLocation, literal: String) extends PsiError {
-  def message: String = Message.quote(literal) + " is neither a name nor an integer"
+final case class InjectedArgument(location: SourceLocation) extends PsiError {
+  def message: String = "a '*' at the top of an argument, which has nothing to inject into"
 
-  override def hint: Option[String] = Some("quote it: " + Message.cut("\"" + literal + "\""))
+  override def hint: Option[String] =
+    Some("remove the '*' to pass the node itself, or put it in brackets, as in '[$a*]', to pass its elements")
 }
 
 /** The `(` of a directive's arguments apart from its name, after whitespace, a comment or a newline: it touches the
@@ -702,6 +701,17 @@ final case class InjectionAtRoot(location: SourceLocation) extends PsiError {
   def message: String = "an injection at the root, which every path goes through, refers to the tree it builds"
 
   override def hint: Option[String] = Some("inject into a block, or include the source at the root with #include")
+}
+
+/** A late call, one with a substitution among its arguments, among the fields of the root: what it gives is known only
+  * once substitutions are resolved, and every path goes through the root, so that it would refer to the tree it builds.
+  */
+final case class LateCallAtRoot(location: SourceLocation, name: String) extends PsiError {
+  def message: String =
+    Message.directive(name) + " with a substitution among its arguments at the root, which every path goes through, " +
+      "refers to the tree it builds"
+
+  override def hint: Option[String] = Some("call it in a block, or give its arguments without a substitution")
 }
 
 /** An injection among the fields of a block, at `location`, of `\$path`, which is not a map; `found` is where its node

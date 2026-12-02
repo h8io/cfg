@@ -9,7 +9,9 @@ in front.
 
 How a directive is written, and what it may give where it stands, is [Directives](directives.md).
 
-A handler declares its parameters and gets the arguments as a map keyed by them, every value a string. It also gets a
+A handler declares its parameters and gets the arguments as a map keyed by them, each the node written or, for a
+[late call](directives.md#arguments), found: a scalar, `null`, a map or a sequence. `Directive.text(arguments, name)`
+reads one as text, an error for anything but a scalar, which a handler that takes text gives back. It also gets a
 context: where the call stands, the name and URL of the source holding it, a way to parse another Psi source, a search
 for the target its arguments name as `#include`'s do, each candidate opened by a function of the handler's (`find`,
 with `Target.parameters`), and a way to read a URL's bytes under the load's limits on reading (`read`). It gives back

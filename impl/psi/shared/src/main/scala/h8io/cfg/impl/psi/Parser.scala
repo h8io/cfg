@@ -31,8 +31,17 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
   /** The mode the last token taken through [[next]] was read in, where skipping a broken item goes on in. */
   private var reading: Mode = KeyMode
 
-  /** The brackets open around the token being read, innermost first. */
-  private var open: List[Closing] = Nil
+  /** The brackets open around the token being read, innermost first; the lexer is told whether a directive's
+    * parentheses are among them.
+    */
+  private var brackets: List[Closing] = Nil
+
+  private def open: List[Closing] = brackets
+
+  private def open_=(brackets: List[Closing]): Unit = {
+    this.brackets = brackets
+    lexer.inArguments = brackets.exists(_.kind == RightParen)
+  }
 
   /** The keys after a dot of the dotted keys around the token being read, each a level. */
   private var dots = 0
@@ -85,6 +94,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     reportedBefore = lexer.errorCount
     reading = mode
     before = lexer.mark()
+    lexer.depth = depth
     val token = lexer.next(mode)
     reportedAfter = lexer.errorCount
     if (token.startsLine && token.kind != Newline) lineColumn = token.location.column
@@ -376,7 +386,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
         mode
       case LeftParen =>
         enter(token, reported)
-        skipNested(Closing(RightParen, token.location), ArgumentMode, reported)
+        skipNested(Closing(RightParen, token.location), KeyMode, reported)
         mode
       case Directive(_) =>
         // arguments apart from the name on its line are its still, or their separators would end the skipping
@@ -384,7 +394,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
         val paren = lexer.next(KeyMode)
         if (paren.kind == LeftParen) {
           enter(paren, reported)
-          skipNested(Closing(RightParen, paren.location), ArgumentMode, reported)
+          skipNested(Closing(RightParen, paren.location), KeyMode, reported)
         } else lexer.reset(mark)
         mode
       case Newline | Comma => context
@@ -429,7 +439,6 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
           else wordError(word, inBlock = true)
         fail(word, explain(error))
       case ValueMode => fail(token, explain(wordError(token, inBlock = false)))
-      case ArgumentMode => fail(token, MissingSeparator(token.location, describe(token.kind)))
     }
 
   /** A second value after one: joined, as HOCON joins them, when either holds a substitution; a second word of an
@@ -896,7 +905,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     var named = Set.empty[String]
     val arguments = Vector.newBuilder[AST.Argument]
     new Items(
-      ArgumentMode,
+      KeyMode,
       Some(Closing(RightParen, open.location)),
       documented = false,
       None,
@@ -917,41 +926,76 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     arguments.result()
   }
 
-  /** `name: literal`, or a literal alone; `name = literal` is an error that says to write `:`. */
+  /** `name: value`, `name { … }`, or a value alone, any a field can have; `name = value` is an error that says to write
+    * `:`, and so is a `*` at the top, an argument having nothing to inject into.
+    */
   private def argument(first: Token): AST.Argument =
     first.kind match {
-      case Name(name, _) =>
+      case Name(name, quoted) =>
         val mark = lexer.mark()
-        val token = next(ArgumentMode)
+        val token = next(KeyMode)
         token.kind match {
-          case Colon =>
-            val value = next(ArgumentMode)
-            AST.Argument(Some(name), literal(value), first.location, value.location)
+          case Colon => AST.Argument(Some(name), whole(value(next(ValueMode), None)), first.location)
+          case LeftBrace => AST.Argument(Some(name), block(token, None), first.location)
           case Equals => fail(token, EqualsInArgument(token.location))
           case _ =>
             rewind(mark)
-            AST.Argument(None, literal(first), first.location, first.location)
+            if (quoted) fail(first, BacktickedValue(first.location))
+            positional()
         }
-      case Integer(_) | Scalar(_, _, _) => AST.Argument(None, literal(first), first.location, first.location)
-      case _ => fail(first, ExpectedArgument(first.location, describe(first.kind)))
+      // what value mode would read as text
+      case Equals | Colon | Replace => fail(first, ExpectedArgument(first.location, describe(first.kind)))
+      case _ => positional()
     }
 
-  /** An argument's value, as the string the handler gets: a bare name, an integer as written, a quoted string. */
-  private def literal(token: Token): String =
+  /** A value alone, read again from the start of its item in value mode: key mode reads a word as a name. */
+  private def positional(): AST.Argument = {
+    rewind(itemMark)
+    val token = next(ValueMode)
     token.kind match {
-      case Name(name, false) => name
-      case Name(_, true) => fail(token, BacktickedValue(token.location))
-      case Integer(value) => value
-      case Scalar(parts, _, _) =>
-        parts.collectFirst {
-          case reference: Reference => SubstitutionInArgument(reference.location)
-          case Formatted(reference, _) => SubstitutionInArgument(reference.location)
-          case Calling(call) => CallInArgument(call.location)
-        } match {
-          case Some(error) => fail(token, error)
-          case None => text(parts)
+      case Dash => fail(token, ExpectedArgument(token.location, describe(token.kind)))
+      case _ => AST.Argument(None, whole(value(token, None)), token.location)
+    }
+  }
+
+  /** An argument's value, which a `*` cannot mark: it is reported, and the call left out. */
+  private def whole(value: AST.Value): AST.Value =
+    value match {
+      case AST.Contents(_, _, location) =>
+        record(InjectedArgument(location))
+        throw Dropped
+      case _ => value
+    }
+
+  /** A call in quotes, `{#name}` or `{#name(…)}`, read from its `#` up to the `}` that closes it, at `location`, its
+    * `{`, reading stopping after the `}`; or the errors that it cannot be read with, reading stopping where they were
+    * found, and `None` when it ran on past the end of the string, so that nothing it read can be trusted.
+    */
+  def quoted(location: SourceLocation): Either[(List[PsiError], Boolean), AST.Call] =
+    try {
+      val token = next(KeyMode)
+      token.kind match {
+        case Directive(name) if lexer.errorCount == 0 =>
+          val (call, marked) = this.call(token, name)
+          if (marked) record(MarkedInString(location))
+          else if (!lexer.closes()) record(if (lexer.ahead(';')) FormattedCall(lexer.here) else InvalidCall(lexer.here))
+          if (lexer.errorCount == 0) Right(call.copy(location = location)) else Left((lexer.errors, true))
+        // a name missing or never closed, which the lexer has reported
+        case _ => Left((lexer.errors, true))
+      }
+    } catch {
+      case Broken(error, reported, _) =>
+        lexer.settle(reported, error)
+        Left((lexer.errors, true))
+      case Dropped => Left((lexer.errors, true))
+      // a bracket left open or closing another one, or a fatal error of the lexer: the call ran past the end of the
+      // string, which is where it went wrong; or it went too deep, which ends the call, not the source
+      case Halt(error, _) =>
+        val cause = error.getOrElse(lexer.errors.last) match {
+          case DepthExceeded(at, limit, _) => DepthExceeded(at, limit, fatal = false)
+          case other => InvalidCall(other.location)
         }
-      case _ => fail(token, MissingValue(token.location, describe(token.kind)))
+        Left((List(cause), false))
     }
 
   private def text(parts: Vector[Part]): String = parts.collect { case Text(value) => value }.mkString
@@ -968,7 +1012,7 @@ private[psi] object Parser {
       base: Int = 0,
       limit: Int = PsiLoader.DefaultDepthLimit,
       formatters: Map[String, Formatter] = Map.empty): Result[AST.Document] =
-    new Parser(new Lexer(source, markers, formatters), base, limit).document()
+    new Parser(new Lexer(source, markers, formatters, limit), base, limit).document()
 
   /** The lines of a block, which start at `width`, unknown in a `{…}` until a line starts in it; `indented` for a block
     * opened by indentation, which a line further left ends.

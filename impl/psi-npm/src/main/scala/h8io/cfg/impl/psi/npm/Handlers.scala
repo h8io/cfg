@@ -45,7 +45,7 @@ private[npm] object Handlers {
     val parameters: Seq[Parameter] = Handlers.parameters(handler, what)
 
     def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
-      HandlerFailure.caught(call(handler, Values.arguments(arguments), new DirectiveContextJS(context))).flatMap {
+      HandlerFailure.caught(call(handler, Values.nodes(arguments), new DirectiveContextJS(context))).flatMap {
         case gave if js.isUndefined(gave) => Right(Fragment.None)
         case parsed: ParsedJS => Right(parsed.fragment)
         case gave =>

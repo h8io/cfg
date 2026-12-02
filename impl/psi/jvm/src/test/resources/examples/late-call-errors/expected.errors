@@ -1,0 +1,5 @@
+3 errors in 1 source
+source.psi
+  5:7: '#env': argument 'name' takes a scalar, not a sequence
+  8:7: argument 'name' is required and not given
+  12:5: '$a' leads back to itself

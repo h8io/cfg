@@ -277,8 +277,9 @@ class FormatterTest extends AnyFlatSpec with Matchers {
     errors("a: \"{$x ; join(\",\")}\"") shouldBe List(WhitespaceInSubstitution(at(1, 8)))
   }
 
-  it should "be no substitution in a directive's argument" in {
-    errors("#include(file: \"{$x; join(\",\")}\")*") shouldBe List(SubstitutionInArgument(at(1, 17)))
+  it should "make a directive's argument it stands in late, the call given its text" in {
+    errors("h: [a, b]\nk: #env(name: \"{$h; join(\"_\")}\")") shouldBe
+      List(DirectiveFailed(at(2, 4), "env", VariableNotSet("a_b")))
   }
 
   "A formatted substitution" should "inject nothing: marked, an error, and in quotes no key" in {

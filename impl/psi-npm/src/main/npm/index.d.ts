@@ -115,11 +115,12 @@ export interface DirectiveContext {
   parse(name: string, text: string): Parsed;
 }
 
-/** `#name(…)`, expanded while the source is read. */
+/** `#name(…)`, expanded while the source is read, or, with a substitution among its arguments, once substitutions are
+ * resolved. */
 export interface Directive {
   readonly parameters?: Parameter[];
-  /** The arguments given, by parameter name. */
-  apply(args: Record<string, string>, context: DirectiveContext): Fragment;
+  /** The arguments given, by parameter name, each the node it is: a scalar, null, a map or a sequence. */
+  apply(args: Record<string, Node>, context: DirectiveContext): Fragment;
 }
 
 /** A marker of a triple-quoted block, run over its value once its substitutions are resolved. */

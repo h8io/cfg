@@ -46,9 +46,6 @@ private[psi] object Token {
   /** `@name`, in either mode: a tag before a key is an error the parser explains */
   final case class Tag(name: String) extends Kind
 
-  /** An integer in a directive's arguments: an optional `-` and decimal digits with no leading zeros, as written. */
-  final case class Integer(value: String) extends Kind
-
   /** `#name`, before its arguments */
   final case class Directive(name: String) extends Kind
 
@@ -73,7 +70,7 @@ private[psi] object Token {
   /** `{\$path; name(…)}`, in quotes: a reference, and the formatter called on what it finds, bound to its arguments. */
   final case class Formatted(reference: Reference, formatting: Formatting) extends Part
 
-  /** `{#name(…)}` in quotes, a call whose result is part of the string: not expanded yet. */
+  /** `{#name(…)}` in quotes, a call whose result is part of the string: not expanded yet, or late. */
   final case class Calling(call: AST.Call) extends Part
 
   /** What a call in quotes gave once expanded, a scalar's `value`, at `location`, behind the call. */
@@ -108,17 +105,10 @@ private[psi] object Token {
       case Text(_) => false
     }
 
-  /** What the parser asks the lexer for: the same characters mean different things on either side of `:`, and in a
-    * directive's arguments.
-    */
+  /** What the parser asks the lexer for: the same characters mean different things on either side of `:`. */
   sealed trait Mode
   case object KeyMode extends Mode
   case object ValueMode extends Mode
-
-  /** Inside a directive's parentheses: names, integers, quoted strings, `:`, `,` and `)`; `=` too, which the parser
-    * explains.
-    */
-  case object ArgumentMode extends Mode
 
   /** What a token is, for a message saying what was found where something else was expected. */
   def describe(kind: Kind): String =
@@ -140,7 +130,6 @@ private[psi] object Token {
       case DocComment(_) => "a doc comment"
       case Name(value, quoted) => Message.quote(if (quoted) Id.Key(value, Id.Root).path else value)
       case Tag(name) => Message.quote("@" + named(name))
-      case Integer(value) => Message.quote(value)
       case Directive(name) => Message.quote("#" + named(name))
       case Spread(reference) => Message.quote(written(Vector(reference), quoted = false) + "*")
       case Scalar(parts, quoted, _) =>

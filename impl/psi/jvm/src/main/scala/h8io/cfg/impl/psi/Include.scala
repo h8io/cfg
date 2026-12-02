@@ -25,7 +25,7 @@ private[psi] object Include extends Directive {
     * candidate is there and the target is optional.
     */
   def find[A](arguments: Node.IMap[Id.Root], extensions: Seq[String], base: Option[URL])(
-      open: URL => Either[IOException, A]): Either[IncludeError, Option[A]] =
+      open: URL => Either[IOException, A]): Either[DirectiveError, Option[A]] =
     for {
       written <- this.written(arguments)
       candidates <- urls(written._1, written._2, extensions, base)
@@ -33,15 +33,12 @@ private[psi] object Include extends Directive {
     } yield found
 
   /** The kind of target `arguments` give, the target as written, and whether it is optional. */
-  private def written(arguments: Node.IMap[Id.Root]): Either[IncludeError, (String, String, Boolean)] = {
-    def argument(name: String): Option[String] =
-      arguments(name) match {
-        case Node.IScalar(_, _, value, _) => Some(value)
-        case _ => None
-      }
-    val targets = List("file", "resource", "url").flatMap(kind => argument(kind).map(kind -> _))
+  private def written(arguments: Node.IMap[Id.Root]): Either[DirectiveError, (String, String, Boolean)] = {
+    val read = List("file", "resource", "url").map(kind => Directive.text(arguments, kind).map(_.map(kind -> _)))
     for {
-      optional <- argument("optional") match {
+      targets <- read.collectFirst { case Left(error) => error }.toLeft(read.flatMap(_.toOption.flatten))
+      written <- Directive.text(arguments, "optional")
+      optional <- written match {
         case None | Some("false") => Right(false)
         case Some("true") => Right(true)
         case Some(other) => Left(IncludeOptional(other))

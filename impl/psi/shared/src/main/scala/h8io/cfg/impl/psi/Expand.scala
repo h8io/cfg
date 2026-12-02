@@ -8,8 +8,11 @@ import scala.util.control.ControlThrowable
 /** Parses a source and expands its directives, the sources they parse included, depth-first.
   *
   * A call is expanded only when its directive is registered and not disabled and its arguments go to its parameters;
-  * any failure is reported at the call, which then contributes nothing, and expansion goes on. Every source being
-  * expanded is on a stack, known by its key: parsing one already there is a cycle.
+  * any failure is reported at the call, which then contributes nothing, and expansion goes on. The calls in its
+  * arguments are expanded first. A call with a substitution among its arguments, at any depth, or a late call there, is
+  * late: it is left standing, its arguments bound, and expanded once substitutions are resolved ([[Expand.Calls]]).
+  * Every source being expanded is on a stack, known by its key: parsing one already there is a cycle, and a late call
+  * keeps the stack it stood on.
   *
   * A source a handler parses is expanded on its own, and its errors travel with the fragment, reported where the
   * fragment is used: a fragment is a value a handler may keep and give back again, in this load or a later one.
@@ -20,6 +23,7 @@ private[psi] final class Expand private (
     markers: Map[String, Marker],
     formatters: Map[String, Formatter],
     limit: Int,
+    characterLimit: Int,
     budget: ReadBudget,
     nodes: Expand.Nodes) {
   import Expand.*
@@ -51,8 +55,11 @@ private[psi] final class Expand private (
         value(field.value, stack, depth + field.keys.size - 1).map(value => field.copy(value = value))
       // a source parsed among fields stands a level below the call, as one in a value does: it opens none in the tree,
       // but its parse takes a level's stack, which a chain of them would otherwise add on top of the limit
-      case AST.DirectiveStatement(call, _) =>
-        run(call, stack, depth + 1).fold(Vector.empty[AST.Statement])(fields(call, _, depth))
+      case AST.DirectiveStatement(call, doc) =>
+        expanded(call, stack, depth + 1)(
+          late => Vector(AST.DirectiveStatement(late, doc)),
+          fields(call, _, depth),
+          Vector.empty[AST.Statement])
     }
 
   /** `value` expanded, with `depth` levels around it. */
@@ -61,21 +68,25 @@ private[psi] final class Expand private (
       case block: AST.Block => Some(block.copy(statements = statements(block.statements, stack, depth + 1)))
       case sequence: AST.Sequence =>
         val elements = sequence.elements.flatMap { e =>
-          val values = (e.value, e.put) match {
+          (e.value, e.put) match {
             case (AST.DirectiveValue(call, _), AST.Put.Elements) =>
-              run(call, stack, depth + 2).fold(Vector.empty[AST.Value])(injected(call, _, depth + 1))
-            case (other, _) => this.value(other, stack, depth + 1).toVector
+              expanded(call, stack, depth + 2)(
+                late => Vector(e.copy(value = AST.DirectiveValue(late, None))),
+                injected(call, _, depth + 1).map(v => e.copy(value = v)),
+                Vector.empty[AST.Element])
+            case (other, _) => this.value(other, stack, depth + 1).toVector.map(v => e.copy(value = v))
           }
-          values.map(v => e.copy(value = v))
         }
         Some(sequence.copy(elements = elements))
       case AST.DirectiveValue(call, tag) =>
-        run(call, stack, depth + 1).fold(Option.empty[AST.Value])(placed(call, tag, _, depth))
+        expanded(call, stack, depth + 1)(late => Some(AST.DirectiveValue(late, tag)), placed(call, tag, _, depth), None)
       // what a call gives is kept, to be put once substitutions are resolved, as what a substitution finds is
       case AST.Contents(AST.Injected.Calling(call), tag, location) =>
-        run(call, stack, depth + 1)
-          .fold(Option.empty[AST.Value])(placed(call, None, _, depth))
-          .map(gave => AST.Contents(AST.Injected.Given(call, gave), tag, location))
+        expanded(call, stack, depth + 1)(
+          late => Some(AST.Contents(AST.Injected.Calling(late), tag, location)),
+          placed(call, None, _, depth).map(gave => AST.Contents(AST.Injected.Given(call, gave), tag, location)),
+          None
+        )
       case concatenation: AST.Concatenation =>
         Some(concatenation.copy(parts = concatenation.parts.flatMap(part(_, stack, depth + 1))))
       case AST.Marked(inner, markers) => this.value(inner, stack, depth).map(AST.Marked(_, markers))
@@ -87,12 +98,12 @@ private[psi] final class Expand private (
     */
   private def part(part: Token.Part, stack: List[Source], depth: Int): Option[Token.Part] =
     part match {
-      case Token.Calling(call) => run(call, stack, depth).fold(Option.empty[Token.Part])(text(call, _))
+      case Token.Calling(call) => expanded(call, stack, depth)(late => Some(Token.Calling(late)), text(call, _), None)
       case _ => Some(part)
     }
 
   /** The text of a fragment a call in quotes gave, which must be a scalar. */
-  private def text(call: AST.Call, fragment: Fragment.Some): Option[Token.Part] =
+  private def text(call: AST.Call, fragment: Fragment.Some): Option[Token.Called] =
     fragment match {
       case Fragment.Built(Node.IScalar(_, _, value, location)) =>
         Some(Token.Called(value, DirectiveLocation(call.location, call.name, location)))
@@ -197,64 +208,95 @@ private[psi] final class Expand private (
     }
   }
 
-  /** The fragment a call gives, [[Fragment.None]] when it gives nothing or fails; a source it parses stands `base`
-    * levels deep.
+  /** What `call` comes to, standing on `stack`, a source it parses `base` levels deep: `late` of the call left
+    * standing, its arguments bound, when it is late, `early` of the fragment it gave when it gave one, `none` when it
+    * gave nothing or failed.
     */
-  private def run(call: AST.Call, stack: List[Source], base: Int): Fragment =
+  private def expanded[A](call: AST.Call, stack: List[Source], base: Int)(
+      late: AST.Call => A,
+      early: Fragment.Some => A,
+      none: => A): A =
     if (disabled(call.name)) {
       report(DisabledDirective(call.location, call.name))
-      Fragment.None
+      none
     } else
       directives.get(call.name) match {
         case Some(directive) =>
-          arguments(call, directive.parameters).fold[Fragment](Fragment.None) { arguments =>
-            directive(arguments, new Context(call, stack, base)) match {
-              case Left(error) =>
-                report(DirectiveFailed(call.location, call.name, error))
-                Fragment.None
-              case Right(fragment) => fragment
-            }
+          bound(call, directive.parameters, stack, base) match {
+            case Some(arguments) if arguments.exists(argument => substitutes(argument._2.value)) =>
+              late(call.copy(bound = Some(AST.Bound(directive, arguments, stack))))
+            case Some(arguments) =>
+              handed(call, arguments).fold(none)(invoke(call, directive, _, stack, base).fold(none)(early))
+            case None => none
           }
         case None =>
           report(UnknownDirective(call.location, call.name))
-          Fragment.None
+          none
       }
 
-  /** The arguments of `call` by parameter — positional ones in order, then named ones — or none when one goes to no
-    * parameter, or to one already given, or a required one is missing; every such argument reported.
+  /** The fragment `directive` gives for `call` with `arguments`, [[Fragment.None]] when it gives nothing or fails. */
+  private def invoke(
+      call: AST.Call,
+      directive: Directive,
+      arguments: Node.IMap[Id.Root],
+      stack: List[Source],
+      base: Int): Fragment =
+    directive(arguments, new Context(call, stack, base)) match {
+      case Left(error) =>
+        report(DirectiveFailed(call.location, call.name, error))
+        Fragment.None
+      case Right(fragment) => fragment
+    }
+
+  /** The arguments of `call` by parameter — positional ones in order, then named ones — the calls in them expanded;
+    * none when one goes to no parameter, or to one already given, or a required one is missing, every such argument
+    * reported, or when a call in one fails. A call in an argument that gives nothing leaves the argument out. A
+    * required one whose value is an optional substitution may turn out missing, which only resolving it tells.
     */
-  private def arguments(call: AST.Call, parameters: Seq[Parameter]): Option[Node.IMap[Id.Root]] = {
+  private def bound(call: AST.Call, parameters: Seq[Parameter], stack: List[Source], base: Int)
+      : Option[Vector[(Parameter, AST.Argument)]] = {
     val names = parameters.map(_.name).toVector
-    val bound = mutable.LinkedHashMap.empty[String, AST.Argument]
+    val taken = mutable.Map.empty[String, AST.Argument]
     val wrong = call.arguments.zipWithIndex.map {
-      case (argument @ AST.Argument(None, _, at, _), index) =>
-        if (index < names.length) bind(bound, names(index), argument)
+      case (argument @ AST.Argument(None, _, at), index) =>
+        if (index < names.length) bind(taken, names(index), argument)
         else fail(ExtraArgument(at))
-      case (argument @ AST.Argument(Some(name), _, at, _), _) =>
+      case (argument @ AST.Argument(Some(name), _, at), _) =>
         if (!names.contains(name)) fail(UnknownArgument(at, name))
-        else if (bound.contains(name)) fail(DuplicateArgument(at, name))
-        else bind(bound, name, argument)
+        else if (taken.contains(name)) fail(DuplicateArgument(at, name))
+        else bind(taken, name, argument)
     }
-    val missing = parameters.filter(p => p.required && !bound.contains(p.name)).map { parameter =>
-      fail(MissingArgument(call.location, parameter.name))
+    val before = errors.size
+    val expanded = parameters.toVector.flatMap { parameter =>
+      taken.get(parameter.name).flatMap(argument =>
+        value(argument.value, stack, base).map(value => parameter -> argument.copy(value = value)))
     }
-    if (wrong.contains(false) || missing.nonEmpty) None
-    else {
-      val keys = names.filter(bound.contains)
-      val entries = keys.map(key =>
-        key -> (Tree.Scalar(bound(key).value, None, bound(key).valueLocation): Tree.Value))
-      Some(MapImpl(Id.Root, Tree.Map(keys, immutable.Map(entries*), None, call.location)))
+    parameters.foreach { parameter =>
+      if (parameter.required && !expanded.exists(_._1 == parameter))
+        report(MissingArgument(call.location, parameter.name))
     }
+    if (wrong.contains(false) || errors.size > before) None else Some(expanded)
   }
 
-  private def bind(bound: mutable.Map[String, AST.Argument], name: String, argument: AST.Argument): Boolean = {
-    bound(name) = argument
+  private def bind(taken: mutable.Map[String, AST.Argument], name: String, argument: AST.Argument): Boolean = {
+    taken(name) = argument
     true
   }
 
   private def fail(error: PsiError): Boolean = {
     report(error)
     false
+  }
+
+  /** The arguments of an early call as its handler gets them: merged and resolved, their markers run. */
+  private def handed(call: AST.Call, arguments: Vector[(Parameter, AST.Argument)]): Option[Node.IMap[Id.Root]] = {
+    val merging = new Merge
+    val entries = arguments.map { case (parameter, argument) => parameter.name -> merging.tree(argument.value) }
+    val calls = new Calls(directives, disabled, markers, formatters, limit, characterLimit, budget, nodes)
+    val (resolved, _) = Resolve.within(
+      Tree.Map(entries.map(_._1), immutable.Map(entries*), None, call.location), limit, nodes, characterLimit, calls)
+    errors ++= resolved.errors
+    if (resolved.errors.isEmpty) Some(MapImpl(Id.Root, resolved.value)) else None
   }
 
   private final class Context(call: AST.Call, stack: List[Source], base: Int)
@@ -278,7 +320,7 @@ private[psi] final class Expand private (
       } else if (stack.length >= MaxDepth)
         Fragment.Parsed(AST.Document(Vector.empty), root, DirectiveTooDeep(call.location, MaxDepth) :: Nil, Nil)
       else {
-        val expand = new Expand(directives, disabled, markers, formatters, limit, budget, nodes)
+        val expand = new Expand(directives, disabled, markers, formatters, limit, characterLimit, budget, nodes)
         val document = expand.document(source, stack, base)
         nodes.made(Fragment.Parsed(document, root, expand.errors.toList, source.name :: expand.included.toList))
       }
@@ -287,6 +329,81 @@ private[psi] final class Expand private (
 }
 
 private[psi] object Expand {
+
+  /** Whether `value`, its calls expanded, holds a substitution or a late call, at any depth: what makes a call whose
+    * argument it is late.
+    */
+  private def substitutes(value: AST.Value): Boolean =
+    value match {
+      // a call left standing once expanded is late
+      case _: AST.Substitution | _: AST.DirectiveValue => true
+      case AST.Contents(AST.Injected.Given(_, gave), _, _) => substitutes(gave)
+      case _: AST.Contents => true
+      case AST.Concatenation(parts, _, _) => parts.exists {
+          case _: Token.Reference | _: Token.Formatted | _: Token.Calling => true
+          case _ => false
+        }
+      case AST.Marked(inner, _) => substitutes(inner)
+      case AST.Block(statements, _, _) => statements.exists {
+          case field: AST.Field => substitutes(field.value)
+          case _ => true
+        }
+      case AST.Sequence(elements, _, _) => elements.exists(element => substitutes(element.value))
+      case _ => false
+    }
+
+  /** Makes the late calls of a load once substitutions are resolved, with the handlers, markers, formatters and limits
+    * the load expanded its sources with: each call's handler given its arguments resolved, what it gives put in the
+    * position the call stands in, and the errors found on the way, and the sources it parsed, given back with it.
+    */
+  final class Calls(
+      directives: Map[String, Directive],
+      disabled: Set[String],
+      markers: Map[String, Marker],
+      formatters: Map[String, Formatter],
+      limit: Int,
+      characterLimit: Int,
+      budget: ReadBudget,
+      nodes: Nodes) {
+
+    private def made[A](late: AST.Call, arguments: Node.IMap[Id.Root], base: Int)(
+        put: (Expand, Fragment.Some) => A,
+        none: A): Made[A] = {
+      val expand = new Expand(directives, disabled, markers, formatters, limit, characterLimit, budget, nodes)
+      // a late call is bound
+      val bound = late.bound.get
+      val fragment = expand.invoke(late, bound.directive, arguments, bound.stack, base)
+      val value = fragment.fold(none)(put(expand, _))
+      Made(value, expand.errors.toList, expand.included.toList)
+    }
+
+    /** What `late` gives in value position, `depth` levels around it, with `tag` in place of its own. */
+    def value(late: AST.Call, arguments: Node.IMap[Id.Root], tag: Option[String], depth: Int): Made[Option[AST.Value]] =
+      made(late, arguments, depth + 1)(_.placed(late, tag, _, depth), None)
+
+    /** What `late` gives among the fields of a block `depth` levels deep. */
+    def fields(late: AST.Call, arguments: Node.IMap[Id.Root], depth: Int): Made[Vector[AST.Statement]] =
+      made(late, arguments, depth + 1)(_.fields(late, _, depth), Vector.empty)
+
+    /** What `late` gives injected among the elements of a sequence, which stand `depth` levels deep. */
+    def elements(late: AST.Call, arguments: Node.IMap[Id.Root], depth: Int): Made[Vector[AST.Value]] =
+      made(late, arguments, depth + 1)(_.injected(late, _, depth), Vector.empty)
+
+    /** What `late` gives in quotes, standing `depth` levels deep. */
+    def text(late: AST.Call, arguments: Node.IMap[Id.Root], depth: Int): Made[Option[Token.Called]] =
+      made(late, arguments, depth)(_.text(late, _), None)
+  }
+
+  object Calls {
+
+    /** Makes no late call: for a tree that holds none. */
+    def none(limit: Int, characterLimit: Int, nodes: Nodes): Calls =
+      new Calls(Map.empty, Set.empty, Map.empty, Map.empty, limit, characterLimit,
+        new ReadBudget(0, scala.concurrent.duration.Duration.Zero), nodes)
+  }
+
+  /** What a late call gave, `value`, with the errors found making it and the names of the sources it parsed. */
+  final case class Made[A](value: A, errors: List[PsiError], included: List[String])
 
   /** How many sources deep directives may parse, a backstop for a key that changes on every step. */
   def MaxDepth: Int = 64
@@ -375,9 +492,10 @@ private[psi] object Expand {
       markers: Map[String, Marker],
       formatters: Map[String, Formatter],
       limit: Int,
+      characterLimit: Int,
       budget: ReadBudget,
       nodes: Nodes): Result[(AST.Document, List[String])] = {
-    val expand = new Expand(directives, disabled, markers, formatters, limit, budget, nodes)
+    val expand = new Expand(directives, disabled, markers, formatters, limit, characterLimit, budget, nodes)
     val document = expand.document(source, Nil, 0)
     val included = expand.included.toList
     // the lexer reports what is wrong inside a token as it reads it, and the parser what is wrong with the token once

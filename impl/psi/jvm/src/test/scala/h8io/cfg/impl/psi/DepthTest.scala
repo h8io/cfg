@@ -280,8 +280,8 @@ class DepthTest extends AnyFlatSpec with Matchers {
       Left(List("nothing at '" + "x." * 10 + "…' to substitute"))
     Psi.parse("s", "a: x $" + path).left.map(_.errors.map(_.message)) shouldBe
       Left(List("a value right after another; values never join"))
-    Psi.parse("s", "#x(1 \"{$" + path + "}\")*").left.map(_.errors.map(_.message)) shouldBe
-      Left(List("expected ',' or a line break, found a quoted string \"{$" + "x." * 8 + "x…"))
+    Psi.parse("s", "a \"{$" + path + "}\"").left.map(_.errors.map(_.message)) shouldBe
+      Left(List("expected ':', ':=' or '{' after a key, found a quoted string \"{$" + "x." * 8 + "x…"))
   }
 
   "Input of any depth" should "give errors, never overflow the stack, at the default limit" in {

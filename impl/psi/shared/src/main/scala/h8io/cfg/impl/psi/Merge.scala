@@ -30,7 +30,7 @@ private[psi] final class Merge {
       case (map, AST.Field(keys, operator, value, _)) => field(map, keys, operator, value)
       case (map, AST.InjectionStatement(path, optional, location, _)) =>
         map.copy(steps = Vector(Tree.Step.Injection(path, optional, location)))
-      case (_, AST.DirectiveStatement(call, _)) => unexpanded(call)
+      case (map, AST.DirectiveStatement(call, _)) => map.copy(steps = Vector(Tree.Step.Call(late(call))))
     }
 
   /** `keys: value`, the operator applying to the last key, every key before it a block at its key. */
@@ -60,11 +60,15 @@ private[psi] final class Merge {
       case (earlier: Tree.Layer, AST.Substitution(path, optional, tag, location)) =>
         Tree.Layers(earlier, Tree.Substitution(path, optional, tag, location))
       case (earlier: Tree.Layer, contents: AST.Contents) => Tree.Layers(earlier, this.contents(contents))
-      // what finds nothing puts nothing, and what stands before it, no map, stands then
+      case (earlier: Tree.Layer, AST.DirectiveValue(call, tag)) => Tree.Layers(earlier, Tree.Called(late(call), tag))
+      // what finds nothing puts nothing, and what stands before it, no map, stands then; a late call may give nothing
       case (earlier, AST.Substitution(path, true, tag, location)) =>
         Tree.Layers(Tree.Kept(earlier), Tree.Substitution(path, optional = true, tag, location))
       case (earlier, contents @ AST.Contents(AST.Injected.Referring(reference), _, _)) if reference.optional =>
         Tree.Layers(Tree.Kept(earlier), this.contents(contents))
+      case (earlier, contents @ AST.Contents(_: AST.Injected.Calling, _, _)) =>
+        Tree.Layers(Tree.Kept(earlier), this.contents(contents))
+      case (earlier, AST.DirectiveValue(call, tag)) => Tree.Layers(Tree.Kept(earlier), Tree.Called(late(call), tag))
       // kept as written, so that a `:=` in it replaces what the earlier finds, once it is found
       case (Merge.Unknown(earlier), AST.Block(statements, tag, location)) =>
         Tree.Layers(earlier, Tree.Map.empty(tag, location).copy(steps = Merge.steps(statements)))
@@ -72,7 +76,7 @@ private[psi] final class Merge {
     }
 
   /** A value with nothing before it to merge with. */
-  private def tree(value: AST.Value): Tree.Value =
+  private[psi] def tree(value: AST.Value): Tree.Value =
     value match {
       case AST.Scalar(text, tag, location) => Tree.Scalar(text, tag, location)
       case AST.Null(tag, location) => Tree.Null(tag, location)
@@ -82,17 +86,15 @@ private[psi] final class Merge {
       case contents: AST.Contents => this.contents(contents)
       case AST.Concatenation(parts, tag, location) => Tree.Concatenation(parts, tag, location)
       case AST.Marked(value, markers) => Tree.Marked(tree(value), markers)
-      case AST.DirectiveValue(call, _) => unexpanded(call)
+      case AST.DirectiveValue(call, tag) => Tree.Called(late(call), tag)
     }
 
-  private def contents(contents: AST.Contents): Tree.Contents = {
-    val kept = contents.item match {
-      case AST.Injected.Calling(call) => unexpanded(call)
-      case gave: AST.Injected.Given => Left(gave)
-      case AST.Injected.Referring(reference) => Right(reference)
+  private def contents(contents: AST.Contents): Tree.Contents =
+    contents.item match {
+      case AST.Injected.Calling(call) =>
+        Tree.Contents(AST.Injected.Calling(late(call)), contents.tag, contents.location)
+      case item => Tree.Contents(item, contents.tag, contents.location)
     }
-    Tree.Contents(kept, contents.tag, contents.location)
-  }
 
   /** A sequence of `elements`, with nothing before it to merge with. */
   private[psi] def sequence(elements: Vector[AST.Element], tag: Option[String], location: PsiLocation): Tree.Sequence =
@@ -102,11 +104,14 @@ private[psi] final class Merge {
   private def element(element: AST.Element): Tree.Value =
     (element.value, element.put) match {
       case (AST.Substitution(path, optional, _, location), AST.Put.Elements) => Tree.Injection(path, optional, location)
+      case (AST.DirectiveValue(call, _), AST.Put.Elements) => Tree.CalledElements(late(call))
       case (value, _) => tree(value)
     }
 
-  private def unexpanded(call: AST.Call): Nothing =
-    throw new IllegalStateException("#" + call.name + " at " + call.location.description + " was never expanded")
+  /** A call left standing once expanded, which is late; one never expanded is a bug of the loader. */
+  private def late(call: AST.Call): AST.Call =
+    if (call.bound.isDefined) call
+    else throw new IllegalStateException("#" + call.name + " at " + call.location.description + " was never expanded")
 }
 
 private[psi] object Merge {
@@ -122,11 +127,12 @@ private[psi] object Merge {
   }
 
   /** `statements` kept as steps, merged in order once what they merge over is known. */
-  private def steps(statements: Vector[AST.Statement]): Vector[Tree.Step] =
+  private[psi] def steps(statements: Vector[AST.Statement]): Vector[Tree.Step] =
     statements.foldLeft(Vector.empty[Tree.Step]) {
       case (steps, statement) if steps.nonEmpty => step(steps, statement)
       case (_, AST.InjectionStatement(path, optional, location, _)) =>
         Vector(Tree.Step.Injection(path, optional, location))
+      case (_, AST.DirectiveStatement(call, _)) => Vector(Tree.Step.Call(call))
       case (_, statement) => Vector(Tree.Step.Statements(Vector(statement)))
     }
 
@@ -137,6 +143,7 @@ private[psi] object Merge {
     (statement, steps.last) match {
       case (AST.InjectionStatement(path, optional, location, _), _) =>
         steps :+ Tree.Step.Injection(path, optional, location)
+      case (AST.DirectiveStatement(call, _), _) => steps :+ Tree.Step.Call(call)
       case (_, Tree.Step.Statements(statements)) => steps.init :+ Tree.Step.Statements(statements :+ statement)
       case _ => steps :+ Tree.Step.Statements(Vector(statement))
     }

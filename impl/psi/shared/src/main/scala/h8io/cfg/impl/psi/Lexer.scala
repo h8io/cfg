@@ -8,18 +8,26 @@ import java.nio.CharBuffer
 import scala.annotation.tailrec
 import scala.collection.mutable
 
-/** Reads the tokens of one source, in the mode the parser asks for.
+/** Reads the tokens of one source, in the mode the parser asks for, from `start` up to `end`: the whole source, or the
+  * rest of a line holding a call in quotes, which a parser of its own reads.
   *
   * Errors are collected rather than thrown. A fatal one — an unterminated quote or comment — leaves nothing to
   * resynchronise on, so the lexer reports it and answers [[Token.End]] from then on.
+  *
+  * @param limit
+  *   how many levels deep the tree may go, which the arguments of a call in quotes count against
   */
 private[psi] final class Lexer(
     source: Source,
     markers: Map[String, Marker] = Map.empty,
-    formatters: Map[String, Formatter] = Map.empty) {
+    formatters: Map[String, Formatter] = Map.empty,
+    limit: Int = PsiLoader.DefaultDepthLimit,
+    start: Int = 0,
+    end: Int = -1) {
   private val text = source.text
-  private var offset = 0
-  private var atLineStart = true
+  private val until = if (end < 0) text.length else end
+  private var offset = start
+  private var atLineStart = start == 0
   private var afterDash = false
   private var ended = false
   // errors are forgotten from the end, often, as the parser reads ahead and comes back: an array drops a tail in place
@@ -99,12 +107,38 @@ private[psi] final class Lexer(
   /** Whether a fatal error has ended the source, so that its [[Token.End]] is no real end. */
   def halted: Boolean = ended
 
+  /** Where reading stands in the source. */
+  def position: Int = offset
+
+  /** Where reading stands, as a location. */
+  def here: SourceLocation = source.location(offset)
+
+  /** Whether `c` stands right where reading does. */
+  def ahead(c: Char): Boolean = at(offset, c)
+
+  /** Whether a `}` stands right where reading does, closing a call in quotes; read past when it does. */
+  def closes(): Boolean =
+    at(offset, '}') && {
+      offset += 1
+      true
+    }
+
+  /** How many levels stand around the token read next, which the parser keeps up to date: those a call in quotes stands
+    * in.
+    */
+  var depth = 0
+
+  /** Whether the token read next stands inside a directive's parentheses, where a `)` ends an unquoted scalar; the
+    * parser keeps it up to date.
+    */
+  var inArguments = false
+
   def next(mode: Mode): Token = {
     val before = offset
     skipBlanks()
     val start = offset
     val startsLine = atLineStart
-    val kind = if (ended || offset >= text.length) End else read(mode)
+    val kind = if (ended || offset >= until) End else read(mode)
     atLineStart = kind == Newline
     afterDash = kind == Dash
     Token(kind, source.location(start), startsLine, spaced = start > before)
@@ -126,7 +160,7 @@ private[psi] final class Lexer(
     End
   }
 
-  @inline private def has(i: Int): Boolean = i < text.length
+  @inline private def has(i: Int): Boolean = i < until
   @inline private def at(i: Int, c: Char): Boolean = has(i) && text.charAt(i) == c
   @inline private def startsWith(s: String, i: Int = offset): Boolean = text.startsWith(s, i)
 
@@ -258,10 +292,8 @@ private[psi] final class Lexer(
       case '[' => advance(1, LeftBracket)
       case ']' => advance(1, RightBracket)
       case ',' => advance(1, Comma)
+      case ')' if inArguments => advance(1, RightParen)
       case '/' if isDocComment => skipBlockComment().fold[Kind](End)(comment => DocComment(comment.substring(1)))
-      case '"' | '\'' if mode == ArgumentMode && (startsWith("\"\"\"") || startsWith("\'\'\'")) =>
-        report(TripleQuotedArgument.apply, start)
-        triple(start, text.charAt(start))
       case '"' if startsWith("\"\"\"") => triple(start, '"')
       case '"' => quoted()
       case '\'' if startsWith("'''") => triple(start, '\'')
@@ -271,13 +303,11 @@ private[psi] final class Lexer(
         offset += 1
         name(MissingDirectiveName.apply, start).fold[Kind](End)(Directive.apply)
       case '@' => tag(start)
-      case '-' if mode != ArgumentMode && (atLineStart || afterDash) && (!has(offset + 1) || isBreak(offset + 1)) =>
-        advance(1, Dash)
+      case '-' if (atLineStart || afterDash) && (!has(offset + 1) || isBreak(offset + 1)) => advance(1, Dash)
       case c =>
         mode match {
           case KeyMode => keyMode(c, start)
           case ValueMode => unquoted()
-          case ArgumentMode => argumentMode(c, start)
         }
     }
   }
@@ -305,40 +335,6 @@ private[psi] final class Lexer(
         if (!Id.isSafeKey(key)) report(InvalidKey(_, key), start)
         Name(key, quoted = false)
     }
-
-  private def argumentMode(c: Char, start: Int): Kind =
-    c match {
-      case '(' => advance(1, LeftParen)
-      case ')' => advance(1, RightParen)
-      case '=' => advance(1, Equals)
-      case ':' =>
-        offset += 1
-        if (has(offset) && !isBreak(offset)) report(ColonWithoutSpace.apply, start)
-        Colon
-      case '$' if startsWith("${") =>
-        // no substitution: reported, and read as the text written
-        report(BracedSubstitution.apply, start)
-        pastBraces()
-        Name(text.substring(start, offset), quoted = false)
-      case '$' if startsBare(offset) =>
-        // an argument is literal: reported, and read as the text written
-        report(SubstitutionInArgument.apply, start)
-        bare().foreach(_ => ())
-        Name(text.substring(start, offset), quoted = false)
-      case _ =>
-        while (has(offset) && !endsArgument(offset)) offset += 1
-        val word = text.substring(start, offset)
-        if (IntegerPattern.matcher(word).matches()) Integer(word)
-        else {
-          if (!Id.isSafeKey(word)) report(InvalidLiteral(_, word), start)
-          Name(word, quoted = false)
-        }
-    }
-
-  /** A word in a directive's arguments ends where a key does, but runs on past a dot, which neither a name nor an
-    * integer has: `1.5` and `a.b` are one invalid literal each.
-    */
-  private def endsArgument(i: Int): Boolean = text.charAt(i) != '.' && endsKey(i)
 
   private def endsKey(i: Int): Boolean =
     isBreak(i) ||
@@ -422,9 +418,10 @@ private[psi] final class Lexer(
     } else fail(UnterminatedString(_, "\""), start)
   }
 
-  /** An unquoted scalar: everything up to whitespace, `,`, `}` or `]`, comment openers and backslashes included. A `$`
-    * in it opens a substitution, `\$path`; one that opens none is reported and read as text, and so are `\${`, `{$` and
-    * `{#`, braces being for quotes, up to the `}` that closes them, if any.
+  /** An unquoted scalar: everything up to whitespace, `,`, `}` or `]`, and `)` inside a directive's parentheses,
+    * comment openers and backslashes included. A `$` in it opens a substitution, `\$path`; one that opens none is
+    * reported and read as text, and so are `\${`, `{$` and `{#`, braces being for quotes, up to the `}` that closes
+    * them, if any.
     */
   private def unquoted(): Kind = {
     val parts = new Parts
@@ -464,7 +461,11 @@ private[psi] final class Lexer(
     }
   }
 
-  private def endsUnquoted(i: Int): Boolean = isBreak(i) || at(i, ',') || at(i, '}') || at(i, ']')
+  /** Whether an unquoted scalar ends at `i`: at whitespace, `,`, `}` or `]`, and inside a directive's parentheses at
+    * `)`.
+    */
+  private def endsUnquoted(i: Int): Boolean =
+    isBreak(i) || at(i, ',') || at(i, '}') || at(i, ']') || inArguments && at(i, ')')
 
   /** A raw string in `'…'`, Perl's single quotes: `\'` and `\\` are its only escapes, and `{$` and `{#` are text. */
   private def raw(): Kind = {
@@ -723,23 +724,21 @@ private[psi] final class Lexer(
     }
   }
 
-  /** `{#name}` or `{#name(…)}` in quotes from its `{`, read by its own rules up to the `}`: a `"` or a `}` inside an
-    * argument's literal closes nothing. One that cannot be read is reported, and skipped up to the next `}` on its
-    * line.
+  /** `{#name}` or `{#name(…)}` in quotes from its `{`, read up to the `}` by a parser of its own over the rest of the
+    * line, its arguments values as anywhere: a `"` or a `}` inside an argument closes nothing. One that cannot be read
+    * is reported, and skipped up to the next `}` on its line.
     */
   private def call(): Option[Part] = {
     val start = offset
-    val from = offset + 2
-    val stop = lineStop(from)
-    val (read, end) =
-      new CallParser(CharBuffer.wrap(text, from, stop), from to stop, (error, at) => report(error, at), source.location)
-        .call(source.location(start))
-    offset = from + end
-    read match {
-      case Some(call) =>
-        offset += 1
+    val lexer = new Lexer(source, markers, formatters, limit, offset + 1, lineStop(offset + 2))
+    new Parser(lexer, depth, limit).quoted(source.location(start)) match {
+      case Right(call) =>
+        offset = lexer.position
         Some(Calling(call))
-      case None =>
+      case Left((errors, trusted)) =>
+        reported ++= errors
+        // read on from where it went wrong, or, when it ran past the string's end, from the start of the call
+        offset = if (trusted) lexer.position else start + 2
         skipCall()
         None
     }
@@ -970,9 +969,6 @@ private[psi] object Lexer {
       val afterDash: Boolean,
       val ended: Boolean,
       val reported: Int)
-
-  /** An integer argument: an optional `-` and decimal digits with no leading zeros. */
-  private val IntegerPattern = java.util.regex.Pattern.compile("^-?(0|[1-9][0-9]*)$")
 
   /** Whitespace inside a line: space and tab, nothing else. */
   def isSpace(c: Char): Boolean = c == ' ' || c == '\t'
