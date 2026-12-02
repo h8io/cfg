@@ -123,8 +123,8 @@ every loader has.
   whatever it gives formatted.
 - `{$?path; …}` with nothing at `path` calls no formatter, and reads as the empty string. A field left out when the
   substitution finds nothing has no spelling with a formatter: `"{$?hosts; join(",")}"` is `""`.
-- A formatter is written in quotes only: after `$path` outside quotes a `;` is a separator or text. A substitution
-  takes one formatter, and no whitespace before the `;` or the `}`.
+- A formatter is written in quotes only: after `$path` outside quotes a `;` is a separator or text. A substitution or
+  a call takes one formatter, and no whitespace before the `;` or the `}`.
 - The arguments are literals, strings, integers and bare names, read by their own rules, so a `"` or a `}` inside one
   closes nothing: `"hosts: {$hosts; join(", ")}"` is one string. A substitution or a call in one is an error, unlike
   in a [directive's](directives.md#arguments).

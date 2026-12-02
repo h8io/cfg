@@ -105,6 +105,7 @@ Example.psi(
   """
 logs: "{#env(LOG_DIR, default: "/var/log")}/orders"
 home: "{#prop("user.home", optional: true)}/.orders"
+hosts: "{#prop("db.hosts", default: [db1, db2]); join(",")}"
 template: '{{#if user}}hi{{/if}}'
 """,
   Psi.builder.withSystemProperties(Map.empty).withEnvironment(Map("LOG_DIR" -> "/srv/log")).build.toOption.get)
