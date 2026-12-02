@@ -640,10 +640,10 @@ included, at the top of the argument or at any depth in a block or a sequence it
 `#d(hosts: [$a*, b])` (session 50). A call with one is **late**: directives are expanded before
 merging and a substitution is resolved after it (§8), so the call cannot be expanded until what
 its arguments refer to exists, and is resolved in phase 4 instead, as a substitution standing
-where it stands would be. A call whose arguments hold no substitution is expanded early, as before. Which of the two a call is is read off
-its text and the calls in its arguments, expanded first (session 50): one whose result holds a
-substitution, or is late itself, makes the call around it late, so `#d(x: #include(file: y))`
-is late when `y` holds a substitution.
+where it stands would be. A call whose arguments hold no substitution is expanded early, as before.
+Which of the two a call is is read off its text and the calls in its arguments, expanded first
+(session 50): one whose result holds a substitution, or is late itself, makes the call around it
+late, so `#d(x: #include(file: y))` is late when `y` holds a substitution.
 
 - **What an argument finds is passed as found**, whatever it is, the user's call: a scalar, `null`,
   a map or a sequence, resolved, as a graft would take it and a formatter is given it (§9), keyed by
