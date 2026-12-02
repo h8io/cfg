@@ -571,16 +571,24 @@ A directive may appear in three positions:
   `[…, #d(…)*, …]` put the elements of a sequence it gives, and `a: #d(…)*` a node of what it gives,
   as a substitution with a `*` does (§9);
 - **in a string**, `"…"` or `"""…"""`, written `{#name(…)}` (session 48): what it gives is part of
-  the scalar, as what `{$path}` finds is in a concatenation (§9). Its arguments are read by their
-  own rules, as a formatter's are in quotes: a `"` or a `}` in an argument closes neither
-  the string nor the call, so `"{#env(name: "HOME")}/logs"` is one string. It is expanded in phase
-  1 as every call is, and what it gives is checked there too (session 49): it must be a scalar, an
-  error at the call otherwise, `null` included, as for a substitution in a concatenation, and
-  reported with the errors of the syntax and the directives (§11); its text joins the
-  concatenation in phase 4 (§8). *Nothing* reads as the empty string, as `{$?path}` finding
-  nothing does. A `*` there,
-  `{#d(…)*}`, is an error, a string being neither fields nor elements, and so is a formatter,
-  `{#d(…); join(",")}`, which can be added later without breaking a file.
+  the scalar, as what `{$path}` finds is in a concatenation (§9). Its arguments are read as they
+  are outside quotes (session 50): a `"` or a `}` in an argument closes neither the string nor the
+  call, so `"{#env(name: "HOME")}/logs"` is one string, and a call left open at the end of the
+  string is an error. Early, it is expanded in phase 1, and what it gives is checked there too
+  (session 49): it must be a scalar, an error at the call otherwise, `null` included, as for a
+  substitution in a concatenation, and reported with the errors of the syntax and the directives
+  (§11); late, it is made in phase 4 and checked then, its error in the second batch. Its text
+  joins the concatenation in phase 4 (§8). *Nothing* reads as the empty string, as `{$?path}`
+  finding nothing does. A `*` there, `{#d(…)*}`, is an error, a string being neither fields nor
+  elements.
+- **in a string with a formatter**, `{#name(…); f(…)}` (session 51): what the call gives, any node,
+  a scalar, `null`, a map or a sequence, is formatted as what a substitution finds is (§9), and the
+  text the formatter gives is part of the scalar. So `"{#yaml(file: hosts); join(",")}"` joins the
+  hosts a file lists. The formatter is written as after a path, one of them, and read and checked
+  with its arguments in phase 1 as there; its function is applied in phase 4, with the
+  concatenation, whether the call is early or late, since a source a handler parses holds
+  substitutions that only phase 4 resolves. A call that gives nothing calls no formatter and
+  reads as the empty string, as `{$?path; f}`. `{#d*; f}` is an error, as `{#d*}` is.
 
 A directive name follows the key rule, as a tag name does (§5): bare if it matches
 the key pattern, in backticks otherwise — ``#`my.directive`(…)``. One rule covers every name
@@ -1168,6 +1176,8 @@ are (§5, §6).
   it, as a concatenation does: `a: @t "{$hosts; join(",")}"` is tagged `t`,
   `a: "{$hosts; join(",")}"` has none. **It never injects**: `{$hosts*; join(",")}` is an error, a
   string being neither fields nor elements.
+- **A call takes a formatter as a path does** (session 51): `{#name(…); f(…)}` formats what the
+  call gives, any node, its function applied in phase 4 whether the call is early or late (§6).
 - **What it formats is anything the path finds**, scalar, `null`, map or sequence, resolved, as a
   graft would take it; the formatter decides what it can format, and an error of its own reports
   the rest. An optional substitution that finds nothing calls no formatter: the concatenation
@@ -3280,3 +3290,19 @@ Fixed on a fifth review, put to the user with the fixes:
   argument is expanded first, and makes the call around it late when what it gives holds a
   substitution, so lateness is read off the text and the inner calls, not the text alone; markers
   and formatters keep literals.
+
+### Session 51 — 2026-12-02
+
+- **A call in a string takes a formatter**, `{#name(…); f(…)}` (§6, §9), the user's choice of the
+  next step, among the additions earlier sessions left open. What the call gives may then be any
+  node, as what a path finds may: the point is `"{#yaml(file: hosts); join(",")}"`, a sequence
+  joined that no key holds. Written as after a path, one formatter, `{#d*; f}` an error; a call
+  giving nothing calls no formatter and reads as the empty string.
+- **Its function is applied in phase 4 for an early call too** (§6), my proposal, taken: a source
+  a handler parses holds substitutions that only phase 4 resolves, so applying it at once where the
+  node is ready would make two paths and still defer that one. Its cost: a formatter's error on an
+  early call comes in the second batch, where the call's own "not a scalar" error without a
+  formatter stays in the first. The formatter and its arguments are still checked in phase 1.
+- **§6's call in a string brought up to session 50**, found while writing this: its arguments are
+  read as outside quotes, no longer by a formatter's rules, and a late one is made and checked in
+  phase 4.
