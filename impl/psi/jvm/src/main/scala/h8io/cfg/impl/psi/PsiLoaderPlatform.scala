@@ -8,9 +8,9 @@ import scala.jdk.CollectionConverters.*
 
 /** The JVM's part of [[PsiLoader]]: sources read from URLs, the class path's among them, and `#include`. */
 trait PsiLoaderPlatform {
-  private[psi] def budget(): ReadBudget
+  private[psi] def limits(): Limits
 
-  private[psi] def load(sources: Seq[Either[PsiError, Source]], budget: ReadBudget)
+  private[psi] def load(sources: Seq[Either[PsiError, Source]], limits: Limits)
       : Either[PsiErrors, Node.IMap[Id.Root]]
 
   /** The built-in directives that read sources. */
@@ -36,17 +36,17 @@ trait PsiLoaderPlatform {
 
   /** Loads the sources at `urls`, in order, an error standing for one that could not even be looked for. */
   private def read(urls: Seq[Either[PsiError, URL]]): Either[PsiErrors, Node.IMap[Id.Root]] = {
-    val budget = this.budget()
+    val limits = this.limits()
     load(
       urls.flatMap {
         case Right(url) =>
-          Source.read(url.toString, url, budget) match {
+          Source.read(url.toString, url, limits.read) match {
             case Right(source) => source.map(Right(_)).toList
             case Left(error) => Left(error) :: Nil
           }
         case Left(error) => Left(error) :: Nil
       },
-      budget
+      limits
     )
   }
 }
