@@ -88,12 +88,15 @@ db {
 Inside `"…"` and `"""…"""`, `{#name(arguments)}` puts what the call gives in the string, as `{$path}` puts what a
 substitution finds: `"{#env(HOME)}/logs"` needs no key to hold the variable.
 
-- What it gives must be a value: a block, a sequence or `null` is an error at the call. A call that gives nothing,
-  `optional: true` with nothing set, reads as the empty string.
+- What it gives must be a value: a block, a sequence or `null` is an error at the call, unless it is formatted. A call
+  that gives nothing, `optional: true` with nothing set, reads as the empty string.
+- A [formatter](substitutions.md#formatters) after it, `{#name(arguments); f(…)}`, turns whatever it gives into text,
+  as after a path: `"{#yaml(file: hosts); join(",")}"` joins the hosts a YAML file lists. A call that gives nothing
+  calls no formatter.
 - Its arguments are read as outside quotes, so a `"` or a `}` inside a string argument closes neither the string nor
   the call: `"{#env(name: "HOME")}/logs"` is one string. A call left open at the end of the string is an error.
-- It is part of a string, never an injection: `{#d*}` is an error, and so is a formatter after it,
-  `{#d; join(",")}`. Outside quotes a call is never part of a word: `x{#d}` is an error, and `x#d` is text.
+- It is part of a string, never an injection: `{#d*}` is an error, with a formatter or without. Outside quotes a call
+  is never part of a word: `x{#d}` is an error, and `x#d` is text.
 - `\{#` is the text `{#`, which a Mustache or a Jinja template in `"…"` needs, `{{#if}}` written `{\{#if}}`; a raw
   string, `'…'` or `'''…'''`, takes it as written.
 

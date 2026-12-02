@@ -712,7 +712,7 @@ private[psi] final class Resolve(
       case Token.Text(text) => Right(Vector(text) -> None)
       case Token.Called(text, location) => Right(Vector(text) -> Some(location))
       // a late call: nothing reads as the empty string
-      case Token.Calling(late) =>
+      case Token.Calling(late, None) =>
         call(id, late)(_.text(late, _, segments(id).size)).map(_.fold(
           Vector.empty[String] -> Option.empty[PsiLocation])(called => Vector(called.value) -> Some(called.location)))
       case part: Token.Reference =>
@@ -729,6 +729,9 @@ private[psi] final class Resolve(
             format(formatting, found, path).map(_ -> Some(ReferenceLocation(at, Message.path(path), found.location)))
           case None => Right(Vector.empty -> None)
         }
+      case Token.Calling(late, Some(formatting)) =>
+        call(id, late)(_.value(late, _, None, segments(id).size)).flatMap(formatted(id, late, _, formatting))
+      case Token.Gave(call, value, formatting) => formatted(id, call, Some(value), formatting)
     }
     failure(parts).toLeft(parts.collect { case Right(part) => part }).flatMap { parts =>
       val (texts, references) = parts.unzip
@@ -753,10 +756,22 @@ private[psi] final class Resolve(
         Tree.Scalar(texts.mkString, tag, at)
     }
 
-  /** The text `formatting` gives for `found`, the node at `path`, in pieces not joined yet, so that what they add is
+  /** What `call` in a string at `id` gave, `value`, resolved below it and formatted by `formatting`; nothing, which
+    * calls no formatter, the empty string.
+    */
+  private def formatted(id: Id, call: AST.Call, value: Option[AST.Value], formatting: Token.Formatting)
+      : Either[Failure, (Vector[String], Option[PsiLocation])] =
+    value.fold[Either[Failure, (Vector[String], Option[PsiLocation])]](Right(Vector.empty -> None)) { value =>
+      // what a call gives is a block, a sequence or a node built, never a substitution that could find nothing
+      resolve(Id.Key(Gave + call.location.toString, id), merging.tree(value)).map(_.get).flatMap { found =>
+        format(formatting, found, Id.Root).map(_ -> Some(DirectiveLocation(call.location, call.name, found.location)))
+      }
+    }
+
+  /** The text `formatting` gives for `found`, the node at `id`, in pieces not joined yet, so that what they add is
     * counted before it is built; an error of the formatter is reported at its name.
     */
-  private def format(formatting: Token.Formatting, found: Tree.Value, path: Id.Branch)
+  private def format(formatting: Token.Formatting, found: Tree.Value, id: Id)
       : Either[Failure, Vector[String]] =
     formatting match {
       case Token.Join(separator, _, at) =>
@@ -771,7 +786,7 @@ private[psi] final class Resolve(
           case other => failed(FormatterFailed(at, formatting.name, JoinNotSequence(other.location)))
         }
       case Token.Handled(name, _, at, format) =>
-        format(wrap(path, found)).fold(error => failed(FormatterFailed(at, name, error)), text => Right(Vector(text)))
+        format(wrap(id, found)).fold(error => failed(FormatterFailed(at, name, error)), text => Right(Vector(text)))
     }
 
   /** Counts `nodes` and `characters` more added to the tree, before they are built; past either limit the load fails,
@@ -846,6 +861,9 @@ private[psi] object Resolve {
   /** Where the arguments of a late call stand, below the call: a key no source can write, so that no path finds them.
     */
   private def Arguments: String = "\u0000#"
+
+  /** Where what a call in a string with a formatter gave stands, below the string, as [[Arguments]] does. */
+  private def Gave: String = "\u0000{#"
 
   def apply(
       root: Tree.Map,

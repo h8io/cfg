@@ -313,9 +313,9 @@ final case class MissingDirectiveName(location: SourceLocation) extends PsiError
   override def hint: Option[String] = Some("a comment is written '//' or '/* … */'")
 }
 
-/** Whitespace inside `{$…}`. */
+/** Whitespace inside `{$…}`, or after a formatter, before its `}`. */
 final case class WhitespaceInSubstitution(location: SourceLocation) extends PsiError {
-  def message: String = "whitespace inside '{$…}'"
+  def message: String = "whitespace inside '{$…}' or after a formatter"
 
   override def hint: Option[String] = Some("remove it")
 }
@@ -751,11 +751,11 @@ final case class InvalidFormatter(location: SourceLocation) extends PsiError {
     Some("a formatter is a name with its arguments in parentheses or none, right before the '}'")
 }
 
-/** A second `;` after a substitution's formatter: a substitution takes one. */
+/** A second `;` after the formatter of a substitution or a call: each takes one. */
 final case class SecondFormatter(location: SourceLocation) extends PsiError {
-  def message: String = "a second formatter in one substitution"
+  def message: String = "a second formatter after a substitution or a call"
 
-  override def hint: Option[String] = Some("give a substitution one formatter")
+  override def hint: Option[String] = Some("give it one formatter")
 }
 
 /** A formatter the loader has no handler for, and that is not the built-in `join`; `name` is its name. */
@@ -771,11 +771,11 @@ final case class FormatterFailed(location: SourceLocation, name: String, error: 
   override def hint: Option[String] = error.hint
 }
 
-/** A formatted substitution marked with a `*`, `{\$a*; f(…)}`: what a formatter gives is a string, which is neither
-  * fields nor elements.
+/** A formatted substitution or call marked with a `*`, `{\$a*; f(…)}` or `{#d*; f(…)}`: what a formatter gives is a
+  * string, which is neither fields nor elements.
   */
 final case class FormattedInjection(location: SourceLocation) extends PsiError {
-  def message: String = "a formatted substitution cannot inject: a string is no fields or elements"
+  def message: String = "a formatted substitution or call cannot inject: a string is no fields or elements"
 
   override def hint: Option[String] = Some("remove the '*', or the formatter")
 }
@@ -838,20 +838,14 @@ final case class InvalidCall(location: SourceLocation) extends PsiError {
     Some("a call in a string is '{#name}' or '{#name(arguments)}', the arguments in parentheses touching its name")
 }
 
-/** A formatter on a call in quotes, `{#d(…); join(",")}`, which takes none. */
-final case class FormattedCall(location: SourceLocation) extends PsiError {
-  def message: String = "a call in a string takes no formatter"
-
-  override def hint: Option[String] = Some("give what it gives a key, and format a substitution of that")
-}
-
 /** A call in quotes, `{#name(…)}`, whose handler gave something other than a scalar, `null` included: a string holds
   * text only.
   */
 final case class DirectiveNotScalar(location: SourceLocation, name: String) extends PsiError {
   def message: String = Message.directive(name) + " in a string gave something other than a scalar"
 
-  override def hint: Option[String] = Some("make it the value of a field")
+  override def hint: Option[String] =
+    Some("format it, as in '{#name(…); join(\",\")}', or make it the value of a field")
 }
 
 /** A call of a directive the loader has no handler for. */

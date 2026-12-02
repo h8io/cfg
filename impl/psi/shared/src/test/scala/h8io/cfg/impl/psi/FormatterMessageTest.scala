@@ -14,13 +14,13 @@ class FormatterMessageTest extends AnyFlatSpec with Matchers {
         "the formatter of a substitution cannot be read from here",
         Some("a formatter is a name with its arguments in parentheses or none, right before the '}'")))
     text(SecondFormatter(at)) shouldBe
-      (("a second formatter in one substitution", Some("give a substitution one formatter")))
+      (("a second formatter after a substitution or a call", Some("give it one formatter")))
     text(UnknownFormatter(at, "f")) shouldBe (("unknown formatter 'f'", None))
   }
 
   "A formatted substitution marked with a '*'" should "say that a string is no fields or elements" in {
     text(FormattedInjection(at)) shouldBe
-      (("a formatted substitution cannot inject: a string is no fields or elements",
+      (("a formatted substitution or call cannot inject: a string is no fields or elements",
         Some("remove the '*', or the formatter")))
   }
 

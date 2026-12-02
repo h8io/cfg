@@ -2,14 +2,15 @@ package h8io.cfg.impl.psi
 
 import h8io.cfg.{Id, Node}
 
-/** A formatter, registered with a loader under a name through [[PsiBuilder.withFormatter]]: what `{\$path; name(…)}`,
-  * in quotes, calls to turn the node a substitution finds into a string.
+/** A formatter, registered with a loader under a name through [[PsiBuilder.withFormatter]]: what `{\$path; name(…)}`
+  * and `{#call(…); name(…)}`, in quotes, call to turn the node a substitution finds, or a call gives, into a string.
   *
   * It is called in two steps. First with its arguments, literals only, laid out over the [[parameters]] as a
   * directive's are, once the framework has found every argument going to a parameter, none twice and every required one
   * given; this happens when the source is read, so that what it refuses is reported with the errors of the syntax. Then
   * the function it gave is called with the node, resolved, when the substitution is: a scalar, a `null`, a map or a
-  * sequence, at the position it is defined at. An optional substitution that finds nothing calls no function.
+  * sequence, at the position it is defined at, or at the root for what a call gave. An optional substitution that finds
+  * nothing calls no function, nor does a call that gives nothing.
   *
   * The name is the loader's to give, as a directive's is: a handler's messages do not name it, the report putting the
   * name it was called by in front.

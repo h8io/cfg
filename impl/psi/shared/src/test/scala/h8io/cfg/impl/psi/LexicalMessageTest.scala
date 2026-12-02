@@ -100,7 +100,8 @@ class LexicalMessageTest extends AnyFlatSpec with Matchers {
   }
 
   "Substitutions" should "say what cannot be read" in {
-    text(WhitespaceInSubstitution(at)) shouldBe (("whitespace inside '{$" + "…}'", Some("remove it")))
+    text(WhitespaceInSubstitution(at)) shouldBe
+      (("whitespace inside '{$" + "…}' or after a formatter", Some("remove it")))
     text(InvalidSubstitution(at)) shouldBe
       ((
         "the path of a substitution cannot be read",
@@ -129,7 +130,5 @@ class LexicalMessageTest extends AnyFlatSpec with Matchers {
         "the call cannot be read from here",
         Some(
           "a call in a string is '{#name}' or '{#name(arguments)}', the arguments in parentheses touching its name")))
-    text(FormattedCall(at)) shouldBe
-      (("a call in a string takes no formatter", Some("give what it gives a key, and format a substitution of that")))
   }
 }

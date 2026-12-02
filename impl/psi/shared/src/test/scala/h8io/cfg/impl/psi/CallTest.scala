@@ -29,8 +29,35 @@ class CallTest extends AnyFlatSpec with Matchers {
         Right(context.parse("p", text))
     }
 
+  /** Gives its argument `n` itself. */
+  private val same: (String, Directive) =
+    "same" -> new Directive {
+      def parameters: Seq[Parameter] = Seq(Parameter("n", required = true))
+      def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
+        arguments("n") match {
+          case node: Node.ISome[?] => Right(Fragment(node))
+          case other => fail(other.toString)
+        }
+    }
+
+  /** Formats a node as Psi writes it, counting its calls. */
+  private object Shown extends Formatter {
+    var calls = 0
+    val parameters: Seq[Parameter] = Nil
+    def apply(arguments: Node.IMap[Id.Root]): Either[FormatterError, Node.Some => Either[FormatterError, String]] =
+      Right { node =>
+        calls += 1
+        Right(node match {
+          case Node.IScalar(_, _, value, _) => value
+          case _: Node.INull[?] => "null"
+          case other => other.toString.trim
+        })
+      }
+  }
+
   private val loader: PsiLoader =
     Psi.builder
+      .withFormatters("shown" -> Shown)
       .withSystemProperties(Map.empty)
       .withEnvironment(Map("HOME" -> "/home/app"))
       .withDirectives(
@@ -40,7 +67,10 @@ class CallTest extends AnyFlatSpec with Matchers {
         giving("seq", Some(node("v: [1]"))),
         giving("none", None),
         parsing("parsed", "x: 1"),
-        parsing("broken", "x: [")
+        parsing("broken", "x: ["),
+        parsing("subst", "x: $h"),
+        giving("hosts", Some(node("v: [a, b]"))),
+        same
       )
       .build
       .fold(e => fail(e.toString), identity)
@@ -109,5 +139,47 @@ class CallTest extends AnyFlatSpec with Matchers {
       Resolve(
         Tree.Map(Vector("a"), Map("a" -> Tree.Concatenation(Vector(calling), None, at(1, 4))), None, at(1, 1))) should
       have message "#d at s:1:5 was never expanded"
+  }
+
+  "A call in quotes with a formatter" should "format what it gives, whatever node, the text in the string" in {
+    val root = loaded(
+      "a: \"<{#hosts; join(\",\")}>\"\nb: \"{#null; shown}|{#map; shown}|{#parsed; shown}|{#one; shown}\"")
+    scalar(root("a")).value shouldBe "<a,b>"
+    scalar(root("b")).value shouldBe "null|m: 1|x: 1|x"
+    scalar(root("a")).location match {
+      case ConcatenationLocation(_, List(DirectiveLocation(call, "hosts", _))) => call shouldBe at(1, 6)
+      case other => fail(other.toString)
+    }
+  }
+
+  it should "resolve the substitutions of a source it parsed before formatting it" in {
+    scalar(loaded("h: y\na: \"{#subst; shown}\"")("a")).value shouldBe "x: y"
+  }
+
+  it should "call no formatter on nothing, which reads as the empty string" in {
+    Shown.calls = 0
+    scalar(loaded("a: \"<{#none; shown}>\"")("a")).value shouldBe "<>"
+    scalar(loaded("h: x\na: \"<{#none(n: $h); shown}>\"")("a")).value shouldBe "<>"
+    Shown.calls shouldBe 0
+  }
+
+  it should "format what a late call gives, once it is made" in {
+    scalar(loaded("h: [a, b]\na: \"{#same($h); join(\"+\")}\"")("a")).value shouldBe "a+b"
+    scalar(loaded("h: [a, b]\na: \"{#same(n: [$h*, c]); join(\"+\")}\"")("a")).value shouldBe "a+b+c"
+  }
+
+  it should "make a call around it late only when what it gave holds a substitution" in {
+    scalar(loaded("a: #same(\"{#seq; join(\",\")}\")")("a")).value shouldBe "1"
+    scalar(loaded("h: y\na: #same(\"{#subst; shown}\")")("a")).value shouldBe "x: y"
+  }
+
+  it should "report the formatter's error once resolved, after the errors of the syntax" in {
+    loader.parse("s", "a: \"{#map; join(\",\")}\"").left.map(_.errors.map(_.message)) shouldBe
+      Left(List("formatter 'join': what it joins is not a sequence; it is defined at s:1:5 (#map from d:1:3)"))
+  }
+
+  it should "report its formatter with the errors of the syntax, and a '*' before it" in {
+    errors("a: \"{#seq; nope}\"\nb: \"{#seq*; join(\",\")}\"") shouldBe
+      List(UnknownFormatter(at(1, 12), "nope"), FormattedInjection(at(2, 5)))
   }
 }
