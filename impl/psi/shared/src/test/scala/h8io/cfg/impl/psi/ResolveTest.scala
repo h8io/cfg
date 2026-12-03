@@ -281,7 +281,8 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     val site = at(1, 1)
     def map(key: String, value: String): Tree.Map =
       Tree.Map(Vector(key), scala.collection.immutable.Map(key -> Tree.Scalar(value, None, site)), None, site)
-    def sub(key: String): Tree.Substitution = Tree.Substitution(Id.Key(key, Id.Root), optional = false, None, site)
+    def sub(key: String): Tree.Substitution =
+      Tree.Substitution(Path(Id.Key(key, Id.Root)), optional = false, None, site)
     val layers = Tree.Layers(Vector(sub("b"), Tree.Layers(Vector(sub("c"), map("z", "3")))))
     val root = Tree.Map(
       Vector("b", "c", "a"),
@@ -356,8 +357,9 @@ class ResolveTest extends AnyFlatSpec with Matchers {
   }
 
   "A graft" should "not take a substitution left unresolved, which is a bug of the loader" in {
-    val substitution = Tree.Substitution(keyed("a"), optional = false, None, at(1, 4))
-    the[IllegalStateException] thrownBy Resolve.graft(substitution, at(2, 4), keyed("b"), None) should have message
+    val substitution = Tree.Substitution(Path(keyed("a")), optional = false, None, at(1, 4))
+    the[IllegalStateException] thrownBy Resolve.graft(substitution, at(2, 4), Path(keyed("b")), None) should
+      have message
       "An unresolved substitution at s:1:4 grafted"
   }
 }

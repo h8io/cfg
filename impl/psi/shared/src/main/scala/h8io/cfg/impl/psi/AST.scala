@@ -1,7 +1,5 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.Id
-
 /** The syntax tree of one source: fields in source order with their operators, nothing merged yet. */
 private[psi] object AST {
 
@@ -32,7 +30,7 @@ private[psi] object AST {
   /** An injection, `\$path*` alone among the fields of a block: the fields of the map at `path`, merged there as if
     * written there.
     */
-  final case class InjectionStatement(path: Id.Branch, optional: Boolean, location: SourceLocation, doc: Option[String])
+  final case class InjectionStatement(path: Path, optional: Boolean, location: SourceLocation, doc: Option[String])
       extends Statement
 
   /** `#name(arguments)`, or `#name` alone with none, at `location`, the `#`; `bound` once expanded to a late call,
@@ -90,7 +88,7 @@ private[psi] object AST {
   /** `\$path` or `\$?path` unquoted and alone: the node it refers to, grafted whole, as a field's value or as an
     * element of a sequence.
     */
-  final case class Substitution(path: Id.Branch, optional: Boolean, tag: Option[String], location: SourceLocation)
+  final case class Substitution(path: Path, optional: Boolean, tag: Option[String], location: SourceLocation)
       extends Value
 
   /** An injection after a key, `a: \$b*` or `a: #d(…)*`: a node of what it finds or gives, a map holding its fields or

@@ -73,6 +73,14 @@ private[psi] final class Resolve(
     */
   private val abandoned = mutable.Map.empty[Id, List[Tree.Map]]
 
+  /** By position, the arguments of late calls and what calls in strings gave, which stand in no tree, so that a
+    * relative path below them finds them.
+    */
+  private val standing = mutable.Map.empty[Id, Tree.Value]
+
+  /** By the position of a late call's arguments, the container the call stands in, where they stand too. */
+  private val calledFrom = mutable.Map.empty[Id, Option[Id]]
+
   /** By position, the walk of the last sequence looked into there by index ([[indexed]]). */
   private val walks = mutable.Map.empty[Id, Walk]
 
@@ -106,7 +114,7 @@ private[psi] final class Resolve(
       case called: Tree.Called => after(id, calling(id, called))
       case Tree.CalledElements(late) =>
         // its elements stand where it does, below the sequence it stands in
-        once(id, None)(call(id, late)(_.elements(late, _, segments(id).size - 1)).map(elements =>
+        once(id, None)(call(id, around(id), late)(_.elements(late, _, segments(id).size - 1)).map(elements =>
           Some(Tree.Sequence(elements.map(merging.tree), None, late.location))))
       case layers: Tree.Layers => after(id, stacked(id, layers))
       // inside the layers it stands below, resolved once with them: what needs `once` of its own is resolved without
@@ -120,7 +128,8 @@ private[psi] final class Resolve(
         }
       case Tree.Substitution(path, optional, tag, at) =>
         once(id, Some(new Following(at, path)))(
-          reference(path, optional, at).flatMap(_.fold[Resolution](Right(None))(grafted(id, _, at, path, tag))))
+          reference(path, optional, at, around(id)).flatMap(
+            _.fold[Resolution](Right(None))(grafted(id, _, at, path, tag))))
       case concatenation: Tree.Concatenation =>
         once(id, first(concatenation))(this.concatenation(id, concatenation).map(Some(_)))
       case Tree.Marked(value, markers) =>
@@ -211,7 +220,7 @@ private[psi] final class Resolve(
           loop(next, more)
         case Tree.Step.Call(late) :: more =>
           // made after a failure too, for its own errors alone
-          val made = call(id, late)(_.fields(late, _, segments(id).size))
+          val made = call(id, Some(id), late)(_.fields(late, _, segments(id).size))
           made.left.foreach(failure => failures += Left(failure))
           made match {
             case Right(statements) if failures.isEmpty => loop(current, Merge.steps(statements).toList ++ more)
@@ -264,32 +273,33 @@ private[psi] final class Resolve(
   private def fields(
       id: Id,
       current: Tree.Map,
-      path: Id.Branch,
+      path: Path,
       optional: Boolean,
       at: SourceLocation): Either[Failure, Tree.Map] =
-    reference(path, optional, at).flatMap(_.fold[Either[Failure, Tree.Map]](Right(current)) {
+    // it stands among the fields of the map
+    reference(path, optional, at, Some(id)).flatMap(_.fold[Either[Failure, Tree.Map]](Right(current)) {
       case found: Tree.Map => into(id, current, found, at, path)
-      case other => failed(InjectionNotMap(at, Message.path(path), other.location))
+      case other => failed(InjectionNotMap(at, path.written, other.location))
     })
 
   /** The map `current` at `id` with the fields of `found`, the map at `path`, merged into it, as an injection at `at`
     * merges them.
     */
-  private def into(id: Id, current: Tree.Map, found: Tree.Map, at: SourceLocation, path: Id.Branch)
+  private def into(id: Id, current: Tree.Map, found: Tree.Map, at: SourceLocation, path: Path)
       : Either[Failure, Tree.Map] =
     // its fields stand where the map's do
     if (segments(id).size - 1 + height(found) > limit) failed(DepthExceeded(at, limit, fatal = false))
     else
-      grow(size(found) - 1, 0, ResolutionTooLarge(at, Message.path(path), limits.nodeLimit))
+      grow(size(found) - 1, 0, ResolutionTooLarge(at, path.written, limits.nodeLimit))
         // a map grafted is a map
         .map(_ => over(current, graft(found, at, path, None).asInstanceOf[Tree.Map]))
 
   /** The elements of `found`, the sequence at `path`, injected at `at` where `around` levels stand around them. */
-  private def elements(around: Int, found: Tree.Sequence, at: SourceLocation, path: Id.Branch)
+  private def elements(around: Int, found: Tree.Sequence, at: SourceLocation, path: Path)
       : Either[Failure, Vector[Tree.Value]] =
     if (around - 1 + height(found) > limit) failed(DepthExceeded(at, limit, fatal = false))
     else
-      grow(size(found) - 1, 0, ResolutionTooLarge(at, Message.path(path), limits.nodeLimit))
+      grow(size(found) - 1, 0, ResolutionTooLarge(at, path.written, limits.nodeLimit))
         // a sequence grafted is a sequence
         .map(_ => graft(found, at, path, None).asInstanceOf[Tree.Sequence].elements)
 
@@ -326,20 +336,22 @@ private[psi] final class Resolve(
     item match {
       case AST.Injected.Given(call, gave) => container(call, gave, tag, location).map(Some(_))
       case AST.Injected.Calling(late) =>
-        call(id, late)(_.value(late, _, None, segments(id).size - 1)).flatMap {
+        call(id, around(id), late)(_.value(late, _, None, segments(id).size - 1)).flatMap {
           case Some(gave) => container(late, gave, tag, location).map(Some(_))
           case None => Right(None)
         }
       case AST.Injected.Referring(r) =>
-        reference(r.path, r.optional, r.location).flatMap {
+        // put again a level below where it stands, so it keeps where it starts from
+        val path = r.path.copy(from = anchor(r.path, around(id)))
+        reference(r.path, r.optional, r.location, around(id)).flatMap {
           case None => Right(None)
           case Some(_: Tree.Map) =>
-            val injection = AST.InjectionStatement(r.path, r.optional, r.location, None)
+            val injection = AST.InjectionStatement(path, r.optional, r.location, None)
             Right(Some(Left(merging.block(Tree.Map.empty(tag, location), Vector(injection)))))
           case Some(_: Tree.Sequence) =>
-            val injection = AST.Substitution(r.path, r.optional, None, r.location)
+            val injection = AST.Substitution(path, r.optional, None, r.location)
             Right(Some(Right(merging.sequence(Vector(AST.Element(injection, None, AST.Put.Elements)), tag, location))))
-          case Some(other) => failed(InjectionNotContainer(r.location, Message.path(r.path), other.location))
+          case Some(other) => failed(InjectionNotContainer(r.location, r.path.written, other.location))
         }
     }
   }
@@ -364,7 +376,7 @@ private[psi] final class Resolve(
   /** What a late call alone at `id` gives, as [[calling]] says, not marked as being resolved: its caller marks it. */
   private def gave(id: Id, called: Tree.Called): Resolution = {
     val Tree.Called(late, tag) = called
-    call(id, late)(_.value(late, _, tag, segments(id).size - 1)).flatMap {
+    call(id, around(id), late)(_.value(late, _, tag, segments(id).size - 1)).flatMap {
       case Some(value) =>
         merging.tree(value) match {
           case map: Tree.Map => complete(id, map).map(Some(_))
@@ -378,9 +390,9 @@ private[psi] final class Resolve(
     * stands, then its handler given them. Its errors, and those of what it gives, fail it, as do the node limit gone
     * past while what it gives is put in place, and a required argument an optional substitution left out.
     */
-  private def call[A](id: Id, late: AST.Call)(make: (Expand.Calls, Node.IMap[Id.Root]) => Expand.Made[A])
-      : Either[Failure, A] =
-    arguments(id, late).flatMap { arguments =>
+  private def call[A](id: Id, container: Option[Id], late: AST.Call)(
+      make: (Expand.Calls, Node.IMap[Id.Root]) => Expand.Made[A]): Either[Failure, A] =
+    arguments(id, container, late).flatMap { arguments =>
       val before = limits.error
       val made = make(calls, arguments)
       errors ++= made.errors
@@ -392,15 +404,19 @@ private[psi] final class Resolve(
       if (made.errors.nonEmpty || limits.error.isDefined) Left(Failed) else Right(made.value)
     }
 
-  /** The arguments of `late` at `id` resolved, by parameter, as its handler gets them: each where the call stands, in a
-    * position of its own, so that two calls merged at one key do not take each other's.
+  /** The arguments of `late` at `id` resolved, by parameter, as its handler gets them: each where the call stands, in
+    * `container`, in a position of its own, so that two calls merged at one key do not take each other's.
     */
-  private def arguments(id: Id, late: AST.Call): Either[Failure, Node.IMap[Id.Root]] = {
+  private def arguments(id: Id, container: Option[Id], late: AST.Call): Either[Failure, Node.IMap[Id.Root]] = {
     val at = Id.Key(Arguments + late.location.toString, id)
+    calledFrom(at) = container
     val bound = late.bound.getOrElse(
       throw new IllegalStateException("#" + late.name + " at " + late.location.description + " was never expanded"))
     val resolved = bound.arguments.map { case (parameter, argument) =>
-      parameter -> resolve(Id.Key(parameter.name, at), merging.tree(argument.value))
+      val position = Id.Key(parameter.name, at)
+      val value = merging.tree(argument.value)
+      standing(position) = value
+      parameter -> resolve(position, value)
     }
     failure(resolved.map(_._2)).toLeft(()).flatMap { _ =>
       val present = resolved.collect { case (parameter, Right(Some(value))) => parameter.name -> value }
@@ -414,15 +430,15 @@ private[psi] final class Resolve(
   }
 
   /** `value`, found by `\$path` at `at`, grafted at `id` with the tag written before it in place of its own. */
-  private def grafted(id: Id, value: Tree.Value, at: SourceLocation, path: Id.Branch, tag: Option[String]): Resolution =
+  private def grafted(id: Id, value: Tree.Value, at: SourceLocation, path: Path, tag: Option[String]): Resolution =
     placed(id, value, at, path, tag).map(Some(_))
 
   /** `value` grafted at `id`, as [[grafted]] does. */
-  private def placed(id: Id, value: Tree.Value, at: SourceLocation, path: Id.Branch, tag: Option[String])
+  private def placed(id: Id, value: Tree.Value, at: SourceLocation, path: Path, tag: Option[String])
       : Either[Failure, Tree.Value] =
     // the levels around the substitution, and those its value opens
     if (segments(id).size - 1 + height(value) > limit) failed(DepthExceeded(at, limit, fatal = false))
-    else grow(size(value), 0, ResolutionTooLarge(at, Message.path(path), limits.nodeLimit)).map(_ =>
+    else grow(size(value), 0, ResolutionTooLarge(at, path.written, limits.nodeLimit)).map(_ =>
       graft(value, at, path, tag))
 
   /** What an injection among elements finds: a sequence, whose elements are to stand in its place; none when an
@@ -430,11 +446,11 @@ private[psi] final class Resolve(
     */
   private def injected(id: Id, injection: Tree.Injection): Resolution = {
     val Tree.Injection(path, optional, at) = injection
-    reference(path, optional, at).flatMap(_.fold[Resolution](Right(None)) {
+    reference(path, optional, at, around(id)).flatMap(_.fold[Resolution](Right(None)) {
       case found: Tree.Sequence =>
         // its elements stand where the injection does, below the sequence it stands in
         elements(segments(id).size - 1, found, at, path).map(e => Some(found.copy(elements = e)))
-      case found => failed(InjectionNotSequence(at, Message.path(path), found.location))
+      case found => failed(InjectionNotSequence(at, path.written, found.location))
     })
   }
 
@@ -486,7 +502,7 @@ private[psi] final class Resolve(
         case Nil => Right((() => Right(None), maps))
         case (map: Tree.Map) :: earlier => back(earlier, map :: maps)
         case Tree.Substitution(path, optional, tag, at) :: earlier =>
-          reference(path, optional, at) match {
+          reference(path, optional, at, around(id)) match {
             case Right(None) => back(earlier, maps)
             case Right(Some(found: Tree.Map)) =>
               placed(id, found, at, path, tag) match {
@@ -560,35 +576,94 @@ private[psi] final class Resolve(
   private def tooDeep(site: Option[Following]): Resolution = {
     site.filterNot(_.reported).foreach { site =>
       site.reported = true
-      errors += ResolutionTooDeep(site.at, Message.path(site.path), limit)
+      errors += ResolutionTooDeep(site.at, site.path.written, limit)
     }
     Left(Failed)
   }
 
-  /** `\$path` or `\$?path` at `at`: the node it refers to, resolved, or `None` for an optional one with none. */
-  private def reference(path: Id.Branch, optional: Boolean, at: SourceLocation): Resolution = {
-    following = new Following(at, path) :: following
-    try
-      step(lookup(path)) match {
-        case Left(Cycle) if cycleFromEnd =>
-          cycleFromEnd = false
-          failed(CycleFromEnd(at, Message.path(path)))
-        case Left(Cycle) => failed(SubstitutionCycle(at, Message.path(path)))
-        case Right(None) if !optional => failed(UnresolvedSubstitution(at, Message.path(path)))
-        case other => other
-      }
-    finally following = following.tail
-  }
+  /** `\$path` or `\$?path` at `at`, standing in `container`: the node it refers to, resolved, or `None` for an optional
+    * one with none.
+    */
+  private def reference(path: Path, optional: Boolean, at: SourceLocation, container: Option[Id]): Resolution =
+    aimed(path, optional, at, container).map(_.map(_._2))
+
+  /** What [[reference]] gives, with the path it led to: written from the root, a relative one rebased where it starts,
+    * unless that is among a call's arguments or what a call in a string gave, which no path from the root reaches.
+    */
+  private def aimed(path: Path, optional: Boolean, at: SourceLocation, container: Option[Id])
+      : Either[Failure, Option[(Id.Branch, Tree.Value)]] =
+    anchor(path, container) match {
+      case None => failed(PastRoot(at, path.written))
+      case Some(from) =>
+        val led = Option.when(path.up > 0 && !segments(from).exists(synthetic))(rebased(from, path.branch))
+        following = new Following(at, path) :: following
+        try
+          step(lookup(from, path.branch)) match {
+            case Left(Cycle) if cycleFromEnd =>
+              cycleFromEnd = false
+              failed(CycleFromEnd(at, path.written, led.map(Message.path)))
+            case Left(Cycle) => failed(SubstitutionCycle(at, path.written, led.map(Message.path)))
+            case Right(None) if !optional => failed(UnresolvedSubstitution(at, path.written, led.map(Message.path)))
+            case other => other.map(_.map(led.getOrElse(path.branch) -> _))
+          }
+        finally following = following.tail
+    }
+
+  /** Where `path` starts, standing in `container`: the root for an absolute one, and for a relative one the container,
+    * or the one around it for each dot after the first; `None` past the root.
+    */
+  private def anchor(path: Path, container: Option[Id]): Option[Id] =
+    path.from.orElse(if (path.up == 0) Some(Id.Root) else climbed(container, path.up - 1))
+
+  @tailrec private def climbed(container: Option[Id], levels: Int): Option[Id] =
+    container match {
+      case Some(inner) if levels > 0 => climbed(around(inner), levels - 1)
+      case other => other
+    }
+
+  /** The container a value at `position` stands in: the one above it, but for an argument of a late call, which stands
+    * where the call does, and what a call in a string gave, which stands where the string does; `None` at the root.
+    */
+  @tailrec private def around(position: Id): Option[Id] =
+    position match {
+      case Id.Key(_, arguments @ Id.Key(key, _)) if key.startsWith(Arguments) => calledFrom(arguments)
+      case Id.Key(key, string) if key.startsWith(Gave) => around(string)
+      case branch: Id.Branch => Some(branch.parent)
+      case _: Id.Root => None
+    }
 
   private def failed[A](error: PsiError): Either[Failure, A] = {
     errors += error
     Left(Failed)
   }
 
-  private def lookup(path: Id.Branch): Resolution = find(Id.Root, root, Resolve.segments(path))
+  /** The node at `branch` below `from`, resolved. The way to `from` is a way down the tree as it stands, a container
+    * that is no tree's but a call's argument or what it gave found where it was put, and an index on it a position
+    * there rather than the element it ends up.
+    */
+  private def lookup(from: Id, branch: Id.Branch): Resolution = {
+    val (start, value) = origin(from)
+    val way = Resolve.segments(from).drop(Resolve.segments(start).size)
+    find(start, value, way ++ Resolve.segments(branch), way.size)
+  }
 
-  /** The node at `segments` below `value` at `id`, resolved; looked up a segment at a time, not by recursion. */
-  @tailrec private def find(id: Id, value: Tree.Value, segments: List[Id.Branch]): Resolution =
+  /** The deepest of `id` and the positions above it that holds a value of its own: a call's argument, what a call in a
+    * string gave, or the root.
+    */
+  @tailrec private def origin(id: Id): (Id, Tree.Value) =
+    standing.get(id) match {
+      case Some(value) => id -> value
+      case None =>
+        id match {
+          case branch: Id.Branch => origin(branch.parent)
+          case _: Id.Root => id -> root
+        }
+    }
+
+  /** The node at `segments` below `value` at `id`, resolved; looked up a segment at a time, not by recursion. The first
+    * `positional` segments go down the tree as it stands, an index a position there.
+    */
+  @tailrec private def find(id: Id, value: Tree.Value, segments: List[Id.Branch], positional: Int): Resolution =
     segments match {
       case Nil => resolve(id, value)
       case next :: rest =>
@@ -602,8 +677,9 @@ private[psi] final class Resolve(
           case map: Tree.Map if map.steps.nonEmpty => completed(id, map).map(Some(_))
           case _ => Right(Some(value))
         }
-        here.flatMap(_.fold[Either[Failure, Option[(Id, Tree.Value)]]](Right(None))(child(id, _, next))) match {
-          case Right(Some((childId, child))) => find(childId, child, rest)
+        here.flatMap(
+          _.fold[Either[Failure, Option[(Id, Tree.Value)]]](Right(None))(child(id, _, next, positional > 0))) match {
+          case Right(Some((childId, child))) => find(childId, child, rest, positional - 1)
           case Right(None) => Right(None)
           case Left(failure) => Left(failure)
         }
@@ -613,13 +689,16 @@ private[psi] final class Resolve(
     * substitution before it in a sequence is resolved, to know how many elements it puts, and an injection that puts
     * several gives its own position to each.
     */
-  private def child(id: Id, container: Tree.Value, segment: Id.Branch): Either[Failure, Option[(Id, Tree.Value)]] =
+  private def child(id: Id, container: Tree.Value, segment: Id.Branch, positional: Boolean)
+      : Either[Failure, Option[(Id, Tree.Value)]] =
     (container, segment) match {
       case (map: Tree.Map, Id.Key(key, _)) =>
         map.entries.get(key) match {
           case Some(value) => Right(Some(Id.Key(key, id) -> value))
           case None => Right(None)
         }
+      case (sequence: Tree.Sequence, Id.Index(index, _)) if positional =>
+        Right(sequence.elements.lift(index).map(Id.Index(index, id) -> _))
       case (sequence: Tree.Sequence, Id.Index(index, _)) => indexed(id, sequence, index)
       case _ => Right(None)
     }
@@ -711,24 +790,25 @@ private[psi] final class Resolve(
       case Token.Called(text, location) => Right(Vector(text) -> Some(location))
       // a late call: nothing reads as the empty string
       case Token.Calling(late, None) =>
-        call(id, late)(_.text(late, _, segments(id).size)).map(_.fold(
+        call(id, around(id), late)(_.text(late, _, segments(id).size)).map(_.fold(
           Vector.empty[String] -> Option.empty[PsiLocation])(called => Vector(called.value) -> Some(called.location)))
       case part: Token.Reference =>
         val (path, optional, at) = (part.path, part.optional, part.location)
-        reference(path, optional, at).flatMap {
+        reference(path, optional, at, around(id)).flatMap {
           case Some(Tree.Scalar(text, _, origin)) =>
-            Right(Vector(text) -> Some(ReferenceLocation(at, Message.path(path), origin)))
-          case Some(other) => failed(NonScalarInConcatenation(at, Message.path(path), other.location))
+            Right(Vector(text) -> Some(ReferenceLocation(at, path.written, origin)))
+          case Some(other) => failed(NonScalarInConcatenation(at, path.written, other.location))
           case None => Right(Vector.empty -> None)
         }
       case Token.Formatted(Token.Reference(path, optional, at), formatting) =>
-        reference(path, optional, at).flatMap {
-          case Some(found) =>
-            format(formatting, found, path).map(_ -> Some(ReferenceLocation(at, Message.path(path), found.location)))
+        aimed(path, optional, at, around(id)).flatMap {
+          case Some((target, found)) =>
+            format(formatting, found, target).map(_ -> Some(ReferenceLocation(at, path.written, found.location)))
           case None => Right(Vector.empty -> None)
         }
       case Token.Calling(late, Some(formatting)) =>
-        call(id, late)(_.value(late, _, None, segments(id).size)).flatMap(formatted(id, late, _, formatting))
+        call(id, around(id), late)(_.value(late, _, None, segments(id).size)).flatMap(
+          formatted(id, late, _, formatting))
       case Token.Gave(call, value, formatting) => formatted(id, call, Some(value), formatting)
     }
     failure(parts).toLeft(parts.collect { case Right(part) => part }).flatMap { parts =>
@@ -761,7 +841,10 @@ private[psi] final class Resolve(
       : Either[Failure, (Vector[String], Option[PsiLocation])] =
     value.fold[Either[Failure, (Vector[String], Option[PsiLocation])]](Right(Vector.empty -> None)) { value =>
       // what a call gives is a block, a sequence or a node built, never a substitution that could find nothing
-      resolve(Id.Key(Gave + call.location.toString, id), merging.tree(value)).map(_.get).flatMap { found =>
+      val position = Id.Key(Gave + call.location.toString, id)
+      val tree = merging.tree(value)
+      standing(position) = tree
+      resolve(position, tree).map(_.get).flatMap { found =>
         format(formatting, found, Id.Root).map(_ -> Some(DirectiveLocation(call.location, call.name, found.location)))
       }
     }
@@ -844,7 +927,7 @@ private[psi] object Resolve {
   type Resolution = Either[Failure, Option[Tree.Value]]
 
   /** A substitution being followed, written at `at`, and whether it has been reported for going too deep. */
-  private final class Following(val at: SourceLocation, val path: Id.Branch) {
+  private final class Following(val at: SourceLocation, val path: Path) {
     var reported = false
   }
 
@@ -862,6 +945,22 @@ private[psi] object Resolve {
 
   /** Where what a call in a string with a formatter gave stands, below the string, as [[Arguments]] does. */
   private def Gave: String = "\u0000{#"
+
+  /** Whether `segment` is a key no source can write, below which stand the arguments of a call or what it gave. */
+  private def synthetic(segment: Id.Branch): Boolean =
+    segment match {
+      case Id.Key(key, _) => key.startsWith("\u0000")
+      case _: Id.Index => false
+    }
+
+  /** `branch` below `from`. */
+  private def rebased(from: Id, branch: Id.Branch): Id.Branch =
+    segments(branch).foldLeft[Id](from) {
+      case (parent, Id.Key(key, _)) => Id.Key(key, parent)
+      case (parent, Id.Index(index, _)) => Id.Index(index, parent)
+    }
+      // a branch has a segment at least
+      .asInstanceOf[Id.Branch]
 
   def apply(
       root: Tree.Map,
@@ -917,9 +1016,10 @@ private[psi] object Resolve {
   /** `value` grafted at `at` by `\$path`, with the tag written before it in place of its own: every node of it keeps
     * its origin under a reference to the path it was taken by.
     */
-  private[psi] def graft(value: Tree.Value, at: SourceLocation, path: Id.Branch, tag: Option[String]): Tree.Value = {
+  private[psi] def graft(value: Tree.Value, at: SourceLocation, path: Path, tag: Option[String]): Tree.Value = {
+    val dots = "." * path.up
     def moved(value: Tree.Value, id: Id.Branch, tag: Option[String]): Tree.Value = {
-      val location = ReferenceLocation(at, Message.path(id), value.location)
+      val location = ReferenceLocation(at, dots + Message.path(id), value.location)
       value match {
         case scalar: Tree.Scalar => scalar.copy(tag = tag.orElse(scalar.tag), location = location)
         case node: Tree.Null => node.copy(tag = tag.orElse(node.tag), location = location)
@@ -935,6 +1035,6 @@ private[psi] object Resolve {
           throw new IllegalStateException("An unresolved substitution at " + value.location.description + " grafted")
       }
     }
-    moved(value, path, tag)
+    moved(value, path.branch, tag)
   }
 }

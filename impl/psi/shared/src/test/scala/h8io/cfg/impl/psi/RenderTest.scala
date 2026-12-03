@@ -158,15 +158,20 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   private val tagOptions: Gen[Option[String]] =
     Gen.frequency(3 -> Gen.const(None), 1 -> strings.map(Some(_)))
 
-  private val path: Gen[Id.Branch] = {
+  /** A path, from the root or relative, a relative one starting with an index or a key. */
+  private val path: Gen[Path] = {
     val step = Gen.oneOf(strings.map(Left(_)), Gen.choose(0, Int.MaxValue).map(Right(_)))
     for {
-      first <- strings
+      up <- Gen.frequency(3 -> Gen.const(0), 1 -> Gen.choose(1, 3))
+      first <- if (up == 0) strings.map(Left(_)) else step
       steps <- Gen.choose(0, 3).flatMap(Gen.listOfN(_, step))
-    } yield steps.foldLeft[Id.Branch](Id.Key(first, Id.Root)) {
-      case (parent, Left(key)) => Id.Key(key, parent)
-      case (parent, Right(index)) => Id.Index(index, parent)
-    }
+    } yield Path(
+      up,
+      steps.foldLeft[Id.Branch](first.fold(Id.Key(_, Id.Root), Id.Index(_, Id.Root))) {
+        case (parent, Left(key)) => Id.Key(key, parent)
+        case (parent, Right(index)) => Id.Index(index, parent)
+      }
+    )
   }
 
   /** Parts as the lexer gives them: no empty text, no two texts in a row, a reference among them. */
@@ -283,7 +288,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
 
   it should "not write layers alone, which a key written again for each writes" in {
     val nowhere = SourceLocation("s", 1, 1)
-    val sub = Tree.Substitution(Id.Key("a", Id.Root), optional = false, None, nowhere)
+    val sub = Tree.Substitution(Path(Id.Key("a", Id.Root)), optional = false, None, nowhere)
     the[IllegalStateException] thrownBy Render.value(Tree.Layers(sub, sub)) should have message
       "Layers at s:1:1 with no key to write again"
     the[IllegalStateException] thrownBy Render.value(Tree.Kept(Tree.Scalar("v", Some("t"), nowhere))) should

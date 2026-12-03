@@ -149,8 +149,8 @@ private[psi] object Render {
   private def name(name: String): String = Id.Key(name, Id.Root).path
 
   /** A substitution outside quotes, `\$path`, marked with a `*` when it injects. */
-  private def reference(out: StringBuilder, path: Id.Branch, optional: Boolean, marked: Boolean = false): Unit = {
-    val _ = out ++= (if (optional) "$?" else "$") ++= Message.path(path) ++= (if (marked) "*" else "")
+  private def reference(out: StringBuilder, path: Path, optional: Boolean, marked: Boolean = false): Unit = {
+    val _ = out ++= (if (optional) "$?" else "$") ++= path.written ++= (if (marked) "*" else "")
   }
 
   /** Whether `text` reads back alone, unquoted, as itself: the lexer's own answer, `null` being no string. Half a
@@ -172,9 +172,9 @@ private[psi] object Render {
       case Text(text) => escape(out, text)
       case Called(text, _) => escape(out, text)
       case Reference(path, optional, _) =>
-        val _ = out ++= (if (optional) "{$?" else "{$") ++= Message.path(path) += '}'
+        val _ = out ++= (if (optional) "{$?" else "{$") ++= path.written += '}'
       case Formatted(Reference(path, optional, _), formatting) =>
-        val _ = out ++= (if (optional) "{$?" else "{$") ++= Message.path(path) ++= "; " ++= formatting.call += '}'
+        val _ = out ++= (if (optional) "{$?" else "{$") ++= path.written ++= "; " ++= formatting.call += '}'
       case Calling(call, _) =>
         throw new IllegalStateException(
           Message.directive(call.name) + " at " + call.location.description + " was never expanded")

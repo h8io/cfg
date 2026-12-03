@@ -135,7 +135,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
         field(
           k("a", 1, 1),
           Block(
-            Vector(InjectionStatement(Id.Key("m", Id.Root), optional = false, loc(3, 3), Some(" d ")),
+            Vector(InjectionStatement(Path(Id.Key("m", Id.Root)), optional = false, loc(3, 3), Some(" d ")),
               field(k("y", 4, 3), str("2", 4, 6))),
             None,
             loc(3, 3))
@@ -149,8 +149,9 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
           k("a", 1, 1),
           Block(
             Vector(
-              InjectionStatement(Id.Key("m", Id.Root), optional = false, loc(3, 3), Some(" d ")),
-              InjectionStatement(Id.Key("n", Id.Root), optional = false, loc(4, 3), None)),
+              InjectionStatement(Path(Id.Key("m", Id.Root)), optional = false, loc(3, 3), Some(" d ")),
+              InjectionStatement(Path(Id.Key("n", Id.Root)), optional = false, loc(4, 3), None)
+            ),
             None,
             loc(3, 3)
           )
@@ -371,7 +372,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   private def at(key: String): Id.Key = Id.Key(key, Id.Root)
 
   private def ref(path: Id.Branch, line: Int, column: Int): Reference =
-    Reference(path, optional = false, loc(line, column))
+    Reference(Path(path), optional = false, loc(line, column))
 
   private def arg(value: String, line: Int, column: Int): Argument =
     Argument(None, Scalar(value, None, loc(line, column)), loc(line, column))
@@ -396,8 +397,8 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   "A substitution" should "be read alone and unquoted as a graft, with its tags" in {
     statements("a: $b.c[0]\nd: @t $?e") shouldBe
       Vector(
-        field(k("a", 1, 1), Substitution(Id.Index(0, Id.Key("c", at("b"))), optional = false, None, loc(1, 4))),
-        field(k("d", 2, 1), Substitution(at("e"), optional = true, Some("t"), loc(2, 7)))
+        field(k("a", 1, 1), Substitution(Path(Id.Index(0, Id.Key("c", at("b")))), optional = false, None, loc(1, 4))),
+        field(k("d", 2, 1), Substitution(Path(at("e")), optional = true, Some("t"), loc(2, 7)))
       )
   }
 
@@ -405,8 +406,9 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     forAll(branches) { (path: Id.Branch) =>
       statements("a: $" + path.path + "\nb: \"{$" + path.path + "}\"") shouldBe
         Vector(
-          field(k("a", 1, 1), Substitution(path, optional = false, None, loc(1, 4))),
-          field(k("b", 2, 1), Concatenation(Vector(Reference(path, optional = false, loc(2, 5))), None, loc(2, 4)))
+          field(k("a", 1, 1), Substitution(Path(path), optional = false, None, loc(1, 4))),
+          field(
+            k("b", 2, 1), Concatenation(Vector(Reference(Path(path), optional = false, loc(2, 5))), None, loc(2, 4)))
         )
     }
 
@@ -421,7 +423,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
           k("d", 6, 1),
           Sequence(
             Vector(
-              Element(Substitution(at("e"), optional = false, None, loc(6, 5)), None, Put.Whole),
+              Element(Substitution(Path(at("e")), optional = false, None, loc(6, 5)), None, Put.Whole),
               Element(Concatenation(Vector(Text("x"), ref(at("e"), 6, 10)), None, loc(6, 9)), None)
             ),
             None,

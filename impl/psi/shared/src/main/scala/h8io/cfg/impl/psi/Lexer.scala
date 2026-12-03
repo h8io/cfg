@@ -692,7 +692,7 @@ private[psi] final class Lexer(
     offset += 2
     val optional = at(offset, '?')
     if (optional) offset += 1
-    path(Id.Root) match {
+    path() match {
       case Some(path) if at(offset, '}') =>
         offset += 1
         Some(Reference(path, optional, source.location(start)))
@@ -827,11 +827,40 @@ private[psi] final class Lexer(
     else if (at(i, quote)) i
     else literalEnd(i + 1, quote, at(i, '\\'))
 
-  /** Whether a `\$path` or a `\$?path` starts at the `$` at `i`: a key, bare or in backticks, after it. */
+  /** Whether a `\$path` or a `\$?path` starts at the `$` at `i`: a key, bare or in backticks, after it, or after the
+    * dots of a relative path a key or an index.
+    */
   private def startsBare(i: Int): Boolean = {
-    val path = if (at(i + 1, '?')) i + 2 else i + 1
-    at(path, '`') || has(path) && isNameStart(text.codePointAt(path))
+    val after = if (at(i + 1, '?')) i + 2 else i + 1
+    val up = dots(after, 0)
+    val path = after + up
+    at(path, '`') || has(path) && isNameStart(text.codePointAt(path)) || up > 0 && at(path, '[') && indexAt(path + 1)
   }
+
+  /** How many dots stand from `i` on, `n` counted before it. */
+  @tailrec private def dots(i: Int, n: Int): Int = if (at(i, '.')) dots(i + 1, n + 1) else n
+
+  /** Whether an index and its `]` stand at `i`, after a `[`; nothing read. */
+  private def indexAt(i: Int): Boolean = {
+    val start = offset
+    offset = i
+    try index(Id.Root).isDefined
+    finally offset = start
+  }
+
+  /** The dots of a path, how many, read. */
+  private def up(): Int = {
+    val up = dots(offset, 0)
+    offset += up
+    up
+  }
+
+  /** The first segment of a path after its `up` dots: a key, or after a dot an index too. */
+  private def first(up: Int): Option[Id.Branch] =
+    if (up > 0 && at(offset, '[')) {
+      offset += 1
+      index(Id.Root)
+    } else key(Id.Root)
 
   /** `\$path` or `\$?path` from its `$`, outside quotes: it takes all it can, a `.` followed by a key and an `[index]`,
     * and stops before anything else, which is text again — `\$name.txt` is the path `name.txt`, and `"{\$name}.txt"` in
@@ -843,13 +872,14 @@ private[psi] final class Lexer(
     offset += 1
     val optional = at(offset, '?')
     if (optional) offset += 1
-    key(Id.Root).map { key =>
-      val path = greedy(key)
+    val dots = up()
+    first(dots).map { first =>
+      val path = greedy(first)
       if (at(offset, '*')) {
         offset += 1
         marked = true
       }
-      Reference(path, optional, source.location(start))
+      Reference(Path(dots, path), optional, source.location(start))
     }
   }
 
@@ -889,8 +919,11 @@ private[psi] final class Lexer(
     */
   private def endsAfterReference(i: Int): Boolean = at(i, '"') || isNewline(i) || isForbidden(i)
 
-  /** The segments of a path below `parent`: a key first, then `.key` or `[index]` any number of times. */
-  private def path(parent: Id): Option[Id.Branch] = key(parent).flatMap(segments)
+  /** A path in braces: its dots, if relative, then its first segment, then `.key` or `[index]` any number of times. */
+  private def path(): Option[Path] = {
+    val dots = up()
+    first(dots).flatMap(segments).map(Path(dots, _))
+  }
 
   @tailrec private def segments(current: Id.Branch): Option[Id.Branch] =
     if (at(offset, '.')) {

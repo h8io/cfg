@@ -1,7 +1,5 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.Id
-
 import scala.collection.immutable
 
 /** A configuration tree merged from one source or several: no operators, no duplicate keys, no directives. Merged, its
@@ -21,13 +19,13 @@ private[psi] object Tree {
   final case class Sequence(elements: Vector[Value], tag: Option[String], location: PsiLocation) extends Value
 
   /** `\$path` or `\$?path`, alone and unquoted: a graft. */
-  final case class Substitution(path: Id.Branch, optional: Boolean, tag: Option[String], location: SourceLocation)
+  final case class Substitution(path: Path, optional: Boolean, tag: Option[String], location: SourceLocation)
       extends Layer
 
   /** `\$path*` or `\$?path*` among the elements of a sequence, an injection: the elements of the sequence it finds,
     * which it must be, in its place.
     */
-  final case class Injection(path: Id.Branch, optional: Boolean, location: SourceLocation) extends Value {
+  final case class Injection(path: Path, optional: Boolean, location: SourceLocation) extends Value {
 
     /** None: the elements it puts keep their own, and nothing written before it may tag them. */
     def tag: Option[String] = None
@@ -137,7 +135,7 @@ private[psi] object Tree {
   object Step {
 
     /** An injection, `\$path*` among fields, of the map at `path`. */
-    final case class Injection(path: Id.Branch, optional: Boolean, location: SourceLocation) extends Step
+    final case class Injection(path: Path, optional: Boolean, location: SourceLocation) extends Step
 
     /** Statements written after an injection, merged as they would have been. */
     final case class Statements(statements: Vector[AST.Statement]) extends Step

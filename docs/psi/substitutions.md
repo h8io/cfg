@@ -5,7 +5,7 @@ import h8io.cfg.pages.Example
 ```
 
 `$path` is replaced by the node at `path`, written as keys joined by dots from the root of the tree, with indexes in
-brackets: `$servers[0].host` ([paths](#paths)). Substitutions are resolved once every source is merged, so a value
+brackets: `$servers[0].host`, or from where it stands after a dot, `$.host` ([paths](#paths)). Substitutions are resolved once every source is merged, so a value
 refers to its final state, whichever source set it.
 
 A substitution is written two ways, by where it stands: `$path` outside quotes, and `{$path}` inside `"…"` and
@@ -45,7 +45,8 @@ raw: '{$not.a.path}'
 
 ## Paths
 
-A path names a node by the keys and the indexes that lead to it from the root of the whole tree.
+A path names a node by the keys and the indexes that lead to it from the root of the whole tree, or from where it
+stands when it starts with a dot.
 
 - **Keys** are joined by dots, `$db.host`. A key that is not bare, anything but a letter or `_` followed by letters,
   digits, `_` and `-`, is written in backticks, as it is after a key: ``$`akka.actor`.timeout``, `` $`my key` ``. A
@@ -53,9 +54,17 @@ A path names a node by the keys and the indexes that lead to it from the root of
 - **Indexes** stand in brackets after a key or another index, `$servers[0].host`, `$grid[1][0]`. One after a `-`
   counts from the end, `$servers[-1]` being the last element. An index past either end finds nothing, as a missing
   key does: `$s[5]` and `$s[-5]` on three elements are errors, and `$?s[-5]` is left out.
-- **Every path starts at the root**, never at the block it stands in, in a source read by `#include` too: a block
-  refers to a key beside it by the full path, `$config.old`, not `$old`. There is no path relative to where a
-  substitution stands, and none to a parent ([caveats](caveats.md#a-path-starts-at-the-root)).
+- **A path starts at the root** unless it starts with a dot, in a source read by `#include` too: `$old` is the
+  root's `old` wherever it stands, never one beside it ([caveats](caveats.md#a-path-with-no-dot-starts-at-the-root)).
+  Nothing is searched for, up the tree or anywhere else.
+- **A dot starts it where it stands**, at the block or the sequence around it, and each further dot goes a level up:
+  `$.old` is the key `old` beside it, `$..old` one beside the block it stands in, and in a sequence `$.[0]` an element
+  beside it. A dot too many, up past the root, is an error, and so are dots with no key or index after them. Many dots
+  are a sign that the config is built wrong.
+- **A relative path starts where it is written**, and leads to one path from the root, as if written so there: in a
+  source read by `#include` it starts where the `#include` stands, among a late call's arguments where the call
+  stands, and in an element of a sequence at that element, wherever what an injection before it puts moves it. A copy,
+  `b: $a`, takes what its references found where `a` stands, not beside `b`.
 - **A path goes through what is resolved on the way**: a key that a substitution, an injection or a late call sets is
   followed into what it gives, `$replica.host` with `replica: $db`. One that leads back to itself is a cycle.
 - **Counting from the end needs the whole sequence**, so a reference inside a sequence, or one that an element of it
@@ -74,6 +83,20 @@ last: $servers[-1].host
 port: $db.port
 timeout: $`akka.actor`.timeout
 log: "{$db.host}.log"
+""")
+```
+
+```scala mdoc:passthrough
+Example.psi("""
+service {
+  name: orders
+  db {
+    host: db.local
+    url: "jdbc:postgresql://{$.host}/{$..name}"
+  }
+  hosts: [$..db.host, { first: $..[0] }]
+}
+copy: $service.db
 """)
 ```
 

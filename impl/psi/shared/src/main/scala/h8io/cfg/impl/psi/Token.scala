@@ -65,7 +65,7 @@ private[psi] object Token {
   final case class Text(value: String) extends Part
 
   /** `\$path`, or `{\$path}` in quotes, `\$?path` or `{\$?path}` when `optional`, found at `location`. */
-  final case class Reference(path: Id.Branch, optional: Boolean, location: SourceLocation) extends Part
+  final case class Reference(path: Path, optional: Boolean, location: SourceLocation) extends Part
 
   /** `{\$path; name(…)}`, in quotes: a reference, and the formatter called on what it finds, bound to its arguments. */
   final case class Formatted(reference: Reference, formatting: Formatting) extends Part
@@ -160,10 +160,10 @@ private[psi] object Token {
     parts.iterator.map {
       case Text(value) => value
       case Reference(path, optional, _) =>
-        val reference = "$" + (if (optional) "?" else "") + Message.path(path)
+        val reference = "$" + (if (optional) "?" else "") + path.written
         if (quoted) "{" + reference + "}" else reference
       case Formatted(Reference(path, optional, _), formatting) =>
-        "{$" + (if (optional) "?" else "") + Message.path(path) + "; " + formatting.call + "}"
+        "{$" + (if (optional) "?" else "") + path.written + "; " + formatting.call + "}"
       case Calling(call, formatting) => calling(call, formatting)
       case Gave(call, _, formatting) => calling(call, Some(formatting))
       case Called(value, _) => value

@@ -126,25 +126,26 @@ pool: @readonly { min: 1 }
 `:` merges a map into the one before it, so keys an earlier definition gave stay. `:=` replaces, and is the one way
 to drop them ([merging](merging.md)).
 
-## A path starts at the root
+## A path with no dot starts at the root
 
 `$path` is looked for from the root of the whole tree, never from the block it stands in: a block refers to a key
-beside it by the full path, `$config.old`, not `$old` ([substitutions](substitutions.md)). There is no path relative
-to where a substitution stands.
+beside it with a dot, `$.old`, or by the full path, `$config.old`, not `$old` ([paths](substitutions.md#paths)).
+Nothing is searched for up the tree.
 
 ```scala mdoc:passthrough
 Example.psi("""
 config {
   old { user: app }
   new: $config.old
+  beside: $.old
   wrong: $old
 }
 """)
 ```
 
 The same holds in a source read by `#include`: a path in it starts at the root of the tree it is included into, not
-at the block the `#include` stands in, where HOCON would look first. A source that refers to its own keys is written for the
-place it is included at, `$block.x` for one included in `block`.
+at the block the `#include` stands in, where HOCON would look first. A source that refers to its own keys writes them
+with a dot, `$.x`, which starts where it is included.
 
 ## Substitutions see the end
 

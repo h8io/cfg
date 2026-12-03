@@ -1,0 +1,8 @@
+3 errors in 1 source
+source.psi
+  3:6: '$...x' goes up past the root
+       hint: the first dot is the block or the sequence the reference stands in, and each further dot a level up; write fewer, or the path from the root
+  5:14: '$....x' goes up past the root
+        hint: the first dot is the block or the sequence the reference stands in, and each further dot a level up; write fewer, or the path from the root
+  7:4: a '$' outside quotes opens a substitution, and no path follows it
+       hint: write the path after it, or quote the value: "…$…"
