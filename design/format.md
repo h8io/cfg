@@ -150,7 +150,8 @@ loader path.
 
   **Outside quotes a `$` always opens a substitution**, `$path`, with no braces (§9; sessions 25
   and 48): `a: $b`, `jdbc:$host/db`. One that opens none — no path after it, as in `5$` or `$ x` —
-  is an error with a hint to quote the value, and is read as text. `${` outside quotes is an error
+  is an error with a hint to quote the value, and is read as text. A `.` right after the `$` opens
+  a relative path, `$.x`, `$..x` (§9, session 53). `${` outside quotes is an error
   too, with a hint to drop the braces, or to quote the value when they ended the path,
   `"{$name}.txt"` (session 48); it is read as text.
 
@@ -1048,6 +1049,47 @@ it is text.
   being part of a key, and `$name.txt` the path `name.txt`. A `.` not followed by a key, and a `[`
   not followed by an index, end the path and are text. A path that has to end where it would go on
   is written in quotes, where the braces end it: `"{$name}.txt"`, `"{$host}-name"`.
+- **A path that starts with a `.` is relative** (session 53): it starts at the container the value
+  stands in, and each further `.` goes up one level. Every other path starts at the root, and none
+  is looked for anywhere else: there is no search up the tree, so no key added above a reference
+  ever takes it over.
+
+  ```
+  a:
+    x: 9
+    b:
+      y: 1
+      z: $.y                  // a.b.y
+      w: $..x                 // a.x
+    s: [1, $.[0], { v: $..[0] }]  // a.s[0], twice
+  ```
+
+  - **The container** of a field is the block it stands in, a dotted key's included, being sugar
+    for nested blocks: `a.b.c: $.x` is `a.b.x`. Of an element, it is the sequence, so `$.[0]` is a
+    sibling element. A call's arguments count from where the call stands. A source read by
+    `#include` counts from where it is included: `$.host` in a file included under `replica` is
+    `replica.host`, what HOCON reaches by looking first below the include and then from the root,
+    and what an absolute path cannot say.
+  - **It is written as any path after its dots**: `$.x`, `$..[0]`, `$?.x`, `$.x*`, `{$.x}`,
+    `{$..hosts; join(",")}`, and outside quotes it takes all it can, as above. Dots with no key or
+    index after them, `$.` or `$../`, are an error, as `$` with no path is (§3): a reference to the
+    container itself, or to one around it, would be a cycle anyway. A `$.` was an error before, so
+    no source changes meaning.
+  - **It is bound where it is written**, and names the absolute path it leads to from there;
+    everything said here of a path holds of it, the final state merged from every source, cycles
+    and limits included. A copy points where the original did: with `a { x: 1, y: $.x }`, `b: $a`
+    gives `b.y` the `x` of `a`, as `$a.x` written there would. Binding where a node ends up, which
+    templates would want, stays with meta-fields (§13 item 6).
+  - **Below an element of a sequence it finds that element** wherever it ends up: an injection, an
+    optional substitution or a late call before it decides its index only in phase 4, and
+    `a: [$b*, { x: 1, y: $.x }]` reads the `x` beside it, whatever `b` holds. Elsewhere the absolute
+    path is known once the directives are expanded, and the reference is rewritten to it then.
+  - **Going up past the root is an error**, found when the directives are expanded and reported
+    with their errors, an included source's depth counted from where it is included. `Psi.check`
+    does not report it: a source on its own does not know where it will stand.
+  - **Errors name it as written and where it led**, `.x (a.b.x)`, as `[-1]` is kept as written.
+
+  Many dots are legal and a sign that the config is built wrong; nothing is long enough to ban.
 - **Inside quotes the path runs from `{$` or `{$?` right up to the `}`**, or to the `;` of a
   formatter (below): `"jdbc:{$host}/db"`, `"{$?suffix}"`. Anything else before the `}` is an error,
   whitespace included, as in a path outside quotes.
@@ -1144,7 +1186,8 @@ elements, and `[$b*, $c]` the elements of `b` and then `c`.
   among fields puts a map's fields, `- #d(…)*` and `[…, #d(…)*, …]` a sequence's elements, and
   `a: #d(…)*` a node of what it gives. Unmarked, a call is one node, and alone among fields or alone
   on its line among `- ` elements it is an error.
-- **Not at the root, nor into the block it stands in**: every path goes through the root, so an
+- **Not at the root, nor into the block it stands in**: every path goes through the root, a
+  relative one being an absolute one written from where it stands, so an
   injection among its fields would refer to the tree it builds, an error of its own; one that refers
   to the block it stands in, or one around it, is a cycle. A source included in a block puts its
   injections in that block. A field of the block may refer to another of it, the injections merged
@@ -1556,6 +1599,10 @@ mistake is worse than stopping.
    - With a path, `id` says little — it is the path's last segment — but other meta-fields do:
      `$workers^size`, `$db^tag`, `$db.url^source`. The user had no use for `$field^id` yet.
    - With the options of item 4, presumably node, meta-field, then options: `{$a^size; …}`.
+   - Session 53 took the way up for paths: `$..x`, one `.` per level (§9), bound where the
+     reference is written. `$^^meta`'s one `^` per level up now says what the dots say, and the
+     two are to be brought together when meta-fields are decided; so is when a meta-field binds,
+     which relative paths settled for themselves only.
 7. ~~**`#define`: a key with no value, expected at launch.**~~ — closed in session 25: `#prop` and
    `#env` stand where a value set at launch is expected, which is what `#define` was to name, and
    their `optional` and `default` say what happens when it is not set (§6).
@@ -3323,3 +3370,24 @@ Fixed on a fifth review, put to the user with the fixes:
   load was no longer a chain of substitutions but one of late calls, about twice its stack at the
   limit; 128 still holds on 1 MB, with a third to spare rather than half, and the test of the
   default limit on a 1 MB stack takes the chain of late calls too.
+
+### Session 53 — 2026-12-03
+
+- **Paths relative to where a reference stands**, `$.x` and `$..x`, one `.` per level up (§9),
+  the user's question. Raised by how `$x` is looked for: from the root only, with no search up
+  the tree, which the user wanted kept. HOCON was checked on typesafe-config 1.4.9 along the way:
+  it does not search up the tree either, but looks below an include first and then from the
+  root, and in the environment last; Psi keeps refusing both (session 1, §9). The marker is
+  explicit, so `$x` stays absolute, a reader sees which paths are relative, and no key added
+  above a reference takes it over. Mine, taken by the user: the dot, free since `$.` was an
+  error, and clear of `^`, which meta-fields keep (§13 item 6); bound where written, an absolute
+  path written from there, so a copy points where its original did and `#include` gets what
+  HOCON's look below the include gave; a call's arguments counting from where the call stands.
+  The user's: in a sequence `.` is the sequence, `$.[i]` and `$..[i]`, and many dots are a sign
+  of a config built wrong, not something to ban.
+- **Found while writing it down**: below an element of a sequence the absolute path is not known
+  when the directives are expanded, an injection, an optional substitution or a late call before
+  the element deciding its index in phase 4. Such a reference finds its own element wherever it
+  ends up, rather than counting the elements before it. Going up past the root is reported with
+  the directives' errors, not by `Psi.check`, a source on its own not knowing where it will be
+  included; errors name the path as written and where it led, as `[-1]` is kept.
