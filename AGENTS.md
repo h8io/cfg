@@ -154,8 +154,11 @@ its own over the string) and its directives expanded (`Expand`), `#include`, `#p
 (`Include`, `Launch`), then the sources are merged (`Merge` → `Tree`; a map keeps what follows its first injection as
 `steps`) and their substitutions resolved (`Resolve`, which merges each injection's map by `Merge`'s rules). A call
 with a substitution among its arguments is late: `Expand` binds it (`AST.Bound`) and leaves it standing, and
-`Resolve` makes it as it resolves a substitution there, through `Expand.Calls`; nothing set at launch overrides a
-value; `MapImpl` and `SeqImpl` are the `Node` views over the result, and
+`Resolve` makes it as it resolves a substitution there, through `Expand.Calls`. A reference holds a `Path`, its dots
+and segments: one with dots, `$.x`, is resolved where it stands, from its container's position in the merged tree,
+never rewritten to a path from the root, a parsed fragment being a value a handler may put in another place; the
+arguments of late calls and what a call in a string gave, which stand in no tree, `Resolve` keeps by position, and
+`Expand` checks that no path goes up past the root. Nothing set at launch overrides a value; `MapImpl` and `SeqImpl` are the `Node` views over the result, and
 `Render` writes a tree back as Psi, which is their `toString`.
 
 Errors are collected, never thrown: every `PsiError` carries a `PsiLocation`, a `message` and a `hint`, computed from
