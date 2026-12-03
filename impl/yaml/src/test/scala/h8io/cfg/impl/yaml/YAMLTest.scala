@@ -99,4 +99,27 @@ class YAMLTest extends AnyFlatSpec with Matchers with Inside {
     }
     (YAML.ConnectTimeout, YAML.ReadTimeout) shouldBe ((10000, 30000))
   }
+
+  it should "throw what fails reading a source as it is composed, not wrapped" in {
+    // the headers and the start of the body sent, and the rest never, the connection held open till the load is done
+    val server = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress)
+    val done = new java.util.concurrent.CountDownLatch(1)
+    val answering = new Thread(() => {
+      val socket = server.accept()
+      try {
+        socket.getOutputStream.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\na: 1\n".getBytes("UTF-8"))
+        socket.getOutputStream.flush()
+        done.await()
+      } finally socket.close()
+    })
+    answering.start()
+    try {
+      val url = java.net.URI.create("http://127.0.0.1:" + server.getLocalPort.toString + "/a.yaml").toURL
+      a[java.net.SocketTimeoutException] should be thrownBy YAML.load(Seq(url), 1000, 200)
+    } finally {
+      done.countDown()
+      server.close()
+      answering.join()
+    }
+  }
 }

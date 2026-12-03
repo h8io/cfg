@@ -159,7 +159,10 @@ export interface Loader {
   parse(name: string, text: string): { [key: string]: Value };
   /** The same as nodes: tags, locations and the order of keys kept. */
   parseNode(name: string, text: string): MapNode;
-  /** The errors of the syntax alone, in the order of their lines and columns, nothing run: for an editor. */
+  /**
+   * The errors of the syntax alone, in the order of their lines and columns, for an editor: nothing read and no
+   * directive run, each formatter only called with its arguments, which it checks with no effect of its own.
+   */
   check(name: string, text: string): PsiError[];
 }
 

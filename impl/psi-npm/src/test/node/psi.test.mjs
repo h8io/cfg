@@ -156,6 +156,16 @@ test("a value too deep or with a cycle fails its directive", () => {
   assert.match(e.errors[0].message, /deeper than the depth limit, 8/);
 });
 
+test("a value that holds one object many times is converted once, the node limit stopping what it grows to", () => {
+  let doubled = "leaf";
+  for (let i = 0; i < 40; i++) doubled = { a: doubled, b: doubled };
+  const shared = { x: 1 };
+  const load = loader({ nodeLimit: 1000, directives: { doubled: { apply: () => doubled }, shared: { apply: () => ({ p: shared, q: [shared] }) } } });
+  const e = errorsOf(() => load.parse("g", "x: #doubled()"));
+  assert.deepEqual(e.errors.map((e) => e.kind), ["FragmentTooLarge"]);
+  assert.deepEqual(load.parse("g", "x: #shared()"), { x: { p: { x: "1" }, q: [{ x: "1" }] } });
+});
+
 test("markers and formatters run over values and nodes", () => {
   const load = loader({
     markers: { up: { apply: (args, value) => value.toUpperCase() } },

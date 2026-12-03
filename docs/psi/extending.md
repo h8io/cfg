@@ -92,6 +92,13 @@ A formatter turns what a substitution finds into text, `{$path; name(arguments)}
 two steps: with its arguments when the source is read, so that what it refuses is reported with the errors of the
 syntax, and then with the node, resolved, at the position it is defined at, or at the root for what a call gave. Each step gives an error of its own or what comes next: a function, then the string.
 
+The first step runs whenever a source is read, a `check` included, which runs nothing else: it looks at its arguments
+and nothing more, and has no effect of its own. The second runs only as a source is loaded.
+
+The position a node is at is where the path leads in the tree as written: a relative one that goes through a sequence
+into an element takes the element's index as it stands among the others written, before what an injection among them
+brings in, and a node so found may stand further on in the sequence loaded.
+
 ```scala mdoc:silent
 final case class InvalidWidth(width: String) extends FormatterError {
   def message: String = "the width " + width + " is not a positive integer"

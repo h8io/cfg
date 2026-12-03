@@ -87,8 +87,10 @@ Psi.parse("app.psi", "a = 1").left.foreach(errors => println(errors.message))
 it, in the order of their lines and columns, and nothing when there are none: a check of a source as it is being
 written, for an editor or a linter. Nothing is read, no directive runs and no substitution is resolved, so it is cheap
 and safe on any input, and the errors those would find, a missing include or a substitution that finds nothing, are
-left to `parse`. A loader's own `check` knows its markers and formatters; `Psi`'s reports them as `UnknownMarker` and
-`UnknownFormatter`, which a tool that does not know the loader may pass over.
+left to `parse`. A loader's own `check` knows its markers and formatters, and calls each formatter with its arguments,
+the first of its two steps ([Extending](extending.md#formatters)), which reports what it refuses with the errors of the
+syntax; `Psi`'s reports them as `UnknownMarker` and `UnknownFormatter`, which a tool that does not know the loader may
+pass over.
 
 ```scala mdoc
 Psi.check("app.psi", "a: 1\nb:c\nd: $nowhere")

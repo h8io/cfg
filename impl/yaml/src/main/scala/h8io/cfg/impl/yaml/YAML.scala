@@ -5,7 +5,7 @@ import org.snakeyaml.engine.v2.api.YamlUnicodeReader
 import org.snakeyaml.engine.v2.exceptions.YamlEngineException
 import org.snakeyaml.engine.v2.nodes.{MappingNode, Node as YamlNode}
 
-import java.io.ByteArrayInputStream
+import java.io.{ByteArrayInputStream, IOException}
 import java.net.URL
 
 /** YAML backend for the `cfg` protocol.
@@ -88,13 +88,16 @@ object YAML {
         .reduceOption(mergeMappings)
         .getOrElse(emptyMapping))
 
-  /** `url` composed, read with the timeouts set: a URL connection has none of its own. */
+  /** `url` composed, read with the timeouts set: a URL connection has none of its own. What fails reading it throws its
+    * `IOException`, which snakeyaml-engine wraps when the stream fails as it is composed.
+    */
   private def read(url: URL, connectTimeout: Int, readTimeout: Int): YamlNode = {
     val connection = url.openConnection()
     connection.setConnectTimeout(connectTimeout)
     connection.setReadTimeout(readTimeout)
     val stream = connection.getInputStream
     try compose(settings(url.toString), new YamlUnicodeReader(stream))
+    catch { case e: YamlEngineException if e.getCause.isInstanceOf[IOException] => throw e.getCause }
     finally stream.close()
   }
 
