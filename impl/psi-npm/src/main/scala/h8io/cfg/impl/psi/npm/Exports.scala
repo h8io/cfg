@@ -15,7 +15,7 @@ final class LoaderJS private[npm] (loader: PsiLoader) extends js.Object {
   /** Loads a source held as text, as nodes; throws PsiErrors. */
   def parseNode(name: Any, text: Any): MapNodeJS = new MapNodeJS(load(name, text))
 
-  /** The errors of a source's syntax alone, nothing run. */
+  /** The errors of a source's syntax alone, no directive run: formatters only given their arguments. */
   def check(name: Any, text: Any): js.Array[PsiErrorJS] =
     loader.check(Checks.string(name, "a source's name"), Checks.string(text, "a source's text"))
       .map(new PsiErrorJS(_))

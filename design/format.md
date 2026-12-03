@@ -1092,6 +1092,8 @@ it is text.
     with their errors, an included source's depth counted from where it is included. `Psi.check`
     does not report it: a source on its own does not know where it will stand.
   - **Errors name it as written and where it led**, `.x (a.b.x)`, as `[-1]` is kept as written.
+    Where it led takes an index on the way as the position written, and so does the node a
+    formatter is given (session 55): the loaded index would wait for the injections before it.
 
   Many dots are legal and a sign that the config is built wrong; nothing is long enough to ban.
 - **Inside quotes the path runs from `{$` or `{$?` right up to the `}`**, or to the `;` of a
@@ -3410,3 +3412,17 @@ Fixed on a fifth review, put to the user with the fixes:
 - **A late call among fields counts from the block it stands in**, which a lookup through waits
   for: `$.x` among its arguments is the cycle `$a.x` would be. Kept: the rule is the one of every
   path through such a block, and `$..x` reaches what stands beside the block.
+
+### Session 55 — 2026-12-03
+
+- **A formatter sees the position written** (§9), after a review: below an element of a sequence,
+  a relative path takes the element's index as written, and the node a formatter is given has
+  that position, as errors name it, even where an injection before the element moves it on.
+  Giving the loaded index would make the reference wait for the injections before the element,
+  cycles where none are now, for a position that only a formatter reading it sees. Documented.
+- **`check` calls each formatter's first step**, which reports what it refuses with the errors of
+  the syntax; the promise that `check` runs nothing said too much and was corrected, and the first
+  step is to have no effect of its own.
+- **A key holding `\u0000` is a key**: the positions resolution keeps for a late call's arguments
+  and what a call in a string gave are told by having been registered, not by their keys, which
+  a source can write too.

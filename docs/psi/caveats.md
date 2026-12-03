@@ -147,6 +147,20 @@ The same holds in a source read by `#include`: a path in it starts at the root o
 at the block the `#include` stands in, where HOCON would look first. A source that refers to its own keys writes them
 with a dot, `$.x`, which starts where it is included.
 
+## A relative path counts the elements written
+
+Below an element of a sequence, `$.x` finds its own element wherever it ends up, and `$..[1]` the second element
+written, whatever an injection before them brings in. The path it is told by, in an error or as the position of the
+node a formatter is given, is the one written, `s[1].x` below, not where the element stands once loaded, `s[2]`:
+knowing that would wait for the injections before it.
+
+```scala mdoc:passthrough
+Example.psi("""
+prefix: [a, b]
+s: [$prefix*, { y: $.x }]
+""")
+```
+
 ## Substitutions see the end
 
 A substitution is resolved once every source is merged, so it refers to a value as the last source left it, not as it

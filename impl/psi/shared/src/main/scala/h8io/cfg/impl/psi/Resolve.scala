@@ -81,6 +81,9 @@ private[psi] final class Resolve(
   /** By the position of a late call's arguments, the container the call stands in, where they stand too. */
   private val calledFrom = mutable.Map.empty[Id, Option[Id]]
 
+  /** The positions of what calls in strings gave, below the strings. */
+  private val formattedAt = mutable.Set.empty[Id]
+
   /** By position, the walk of the last sequence looked into there by index ([[indexed]]). */
   private val walks = mutable.Map.empty[Id, Walk]
 
@@ -626,11 +629,14 @@ private[psi] final class Resolve(
     */
   @tailrec private def around(position: Id): Option[Id] =
     position match {
-      case Id.Key(_, arguments @ Id.Key(key, _)) if key.startsWith(Arguments) => calledFrom(arguments)
-      case Id.Key(key, string) if key.startsWith(Gave) => around(string)
+      case Id.Key(_, arguments) if calledFrom.contains(arguments) => calledFrom(arguments)
+      case Id.Key(_, string) if formattedAt.contains(position) => around(string)
       case branch: Id.Branch => Some(branch.parent)
       case _: Id.Root => None
     }
+
+  /** Whether `segment` is where the arguments of a call or what it gave stand, which no path from the root reaches. */
+  private def synthetic(segment: Id.Branch): Boolean = calledFrom.contains(segment) || formattedAt.contains(segment)
 
   private def failed[A](error: PsiError): Either[Failure, A] = {
     errors += error
@@ -844,6 +850,7 @@ private[psi] final class Resolve(
       val position = Id.Key(Gave + call.location.toString, id)
       val tree = merging.tree(value)
       standing(position) = tree
+      formattedAt += position
       resolve(position, tree).map(_.get).flatMap { found =>
         format(formatting, found, Id.Root).map(_ -> Some(DirectiveLocation(call.location, call.name, found.location)))
       }
@@ -939,19 +946,13 @@ private[psi] object Resolve {
       case Token.Formatted(Token.Reference(path, _, at), _) => new Following(at, path)
     }
 
-  /** Where the arguments of a late call stand, below the call: a key no source can write, so that no path finds them.
+  /** Where the arguments of a late call stand, below the call, where no path goes: a source can write such a key too,
+    * so a position is told by having been registered, never by its key.
     */
   private def Arguments: String = "\u0000#"
 
   /** Where what a call in a string with a formatter gave stands, below the string, as [[Arguments]] does. */
   private def Gave: String = "\u0000{#"
-
-  /** Whether `segment` is a key no source can write, below which stand the arguments of a call or what it gave. */
-  private def synthetic(segment: Id.Branch): Boolean =
-    segment match {
-      case Id.Key(key, _) => key.startsWith("\u0000")
-      case _: Id.Index => false
-    }
 
   /** `branch` below `from`. */
   private def rebased(from: Id, branch: Id.Branch): Id.Branch =

@@ -94,6 +94,12 @@ class RelativeTest extends AnyFlatSpec with Matchers {
     shown("a { b: $?.c, d: [$?..e, 1] }") shouldBe "a:\n  d:\n    - 1\n"
   }
 
+  it should "take a key as a key, whatever it holds, even what the loader names its own positions with" in {
+    shown("`\\u0000#x` { a: 1, b: $.a }") shouldBe "`\\u0000#x`:\n  a: 1\n  b: 1\n"
+    shown("`\\u0000{#x` { c { e: $...a } }\na: 1") shouldBe "`\\u0000{#x`:\n  c:\n    e: 1\na: 1\n"
+    errors("`\\u0000#x` { b: $.c }") shouldBe List(UnresolvedSubstitution(at(1, 17), ".c", Some("`\\u0000#x`.c")))
+  }
+
   "A late call's arguments" should "start where the call stands, among fields in the block" in {
     shown("y: 0\na {\n  x: 1\n  f: #echo($.x)\n  #echo(b: $..y)*\n  g: #echo($.x)*\n  s: [#echo($..x)]\n}") shouldBe
       "y: 0\na:\n  x: 1\n  f:\n    a: 1\n  b: 0\n  g:\n    a: 1\n  s:\n    - a: 1\n"

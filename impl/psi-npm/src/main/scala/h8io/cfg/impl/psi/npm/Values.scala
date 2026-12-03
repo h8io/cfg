@@ -3,7 +3,7 @@ package h8io.cfg.impl.psi.npm
 import h8io.cfg.{Id, Node}
 import h8io.cfg.impl.psi.*
 
-import scala.collection.immutable
+import scala.collection.{immutable, mutable}
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 
@@ -59,8 +59,24 @@ private[npm] object Values {
   /** A value given in JavaScript as Psi's tree, at most `limit` levels deep: written in no source. Strings, numbers and
     * booleans are scalars, written as JavaScript writes them; `null` is a null; arrays are sequences, and objects of
     * their own fields maps, a field `undefined` left out; a node is itself, and a tagged value takes its tag.
+    *
+    * An array or an object met again at the same depth and with the same tag is converted once, the trees sharing what
+    * it gave: a value that holds one many times is no bigger than it is in JavaScript, and the node limit, counted as
+    * the fragment is taken, stops what it would grow to.
     */
   def fromJS(value: Any, limit: Int): Tree.Value = {
+    val converted = mutable.HashMap.empty[(Identity, Int, Option[String]), Tree.Value]
+    // not getOrElseUpdate: what converts it adds to the map
+    def shared(value: Any, depth: Int, tag: Option[String])(convert: => Tree.Value): Tree.Value = {
+      val key = (new Identity(value.asInstanceOf[AnyRef]), depth, tag)
+      converted.get(key) match {
+        case Some(tree) => tree
+        case None =>
+          val tree = convert
+          converted(key) = tree
+          tree
+      }
+    }
     def convert(value: Any, depth: Int, tag: Option[String]): Tree.Value =
       if (depth > limit) throw new TooDeep(limit)
       else
@@ -76,16 +92,29 @@ private[npm] object Values {
           case t: TaggedJS => convert(t.value, depth, tag.orElse(Some(t.tag)))
           case _: ParsedJS => Checks.fail("a parsed source is given only alone, not inside a value")
           case a: js.Array[?] =>
-            Tree.Sequence(a.toVector.map(convert(_, depth + 1, None)), tag, NoSourceLocation)
+            shared(a, depth, tag)(Tree.Sequence(a.toVector.map(convert(_, depth + 1, None)), tag, NoSourceLocation))
           case _ if plain(value) =>
-            val entries = Checks.fields(value.asInstanceOf[js.Dictionary[Any]]).map { case (key, child) =>
-              key -> convert(child, depth + 1, None)
+            shared(value, depth, tag) {
+              val entries = Checks.fields(value.asInstanceOf[js.Dictionary[Any]]).map { case (key, child) =>
+                key -> convert(child, depth + 1, None)
+              }
+              Tree.Map(entries.map(_._1).toVector, immutable.Map(entries*), tag, NoSourceLocation)
             }
-            Tree.Map(entries.map(_._1).toVector, immutable.Map(entries*), tag, NoSourceLocation)
           case _ => Checks.fail(
               js.typeOf(value) + " " + js.Dynamic.global.String(value.asInstanceOf[js.Any]) + " is no value of Psi")
         }
     convert(value, 0, None)
+  }
+
+  /** A JavaScript object as a key by identity, not by its contents. */
+  private final class Identity(val ref: AnyRef) {
+    override def equals(other: Any): Boolean =
+      other match {
+        case that: Identity => that.ref eq ref
+        case _ => false
+      }
+
+    override def hashCode: Int = System.identityHashCode(ref)
   }
 
   /** Whether `value` is an object of its own fields: made by a literal, or with no prototype. */
