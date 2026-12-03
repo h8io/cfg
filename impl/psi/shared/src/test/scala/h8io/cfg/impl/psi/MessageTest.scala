@@ -106,8 +106,8 @@ class MessageTest extends AnyFlatSpec with Matchers {
     val at = SourceLocation("s", 1, 1)
     val parts = Vector(
       Text("x"),
-      Reference(Id.Key("a", Id.Root), optional = false, at),
-      Reference(Id.Index(0, Id.Key("b", Id.Root)), optional = true, at))
+      Reference(Path(Id.Key("a", Id.Root)), optional = false, at),
+      Reference(Path(Id.Index(0, Id.Key("b", Id.Root))), optional = true, at))
     written(parts, quoted = false) shouldBe "x$" + "a$" + "?b[0]"
     written(parts, quoted = true) shouldBe "x{$" + "a}{$" + "?b[0]}"
     val call = AST.Call("d", Vector.empty, at)

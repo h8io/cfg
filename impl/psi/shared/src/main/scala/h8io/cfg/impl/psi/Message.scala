@@ -49,6 +49,11 @@ private[psi] object Message extends MessagePlatform {
     }.mkString
   }
 
+  /** Where a relative path led, `led`, in parentheses after it, from the root: ` (a.b.x)`; nothing for one that is not
+    * relative, or that led where no path from the root reaches.
+    */
+  def led(led: Option[String]): String = led.fold("")(" (" + cut(_) + ")")
+
   /** A key as it is written: bare, or in backticks with its escapes. */
   def key(name: String): String = cut(h8io.cfg.Id.Key(name, h8io.cfg.Id.Root).path)
 

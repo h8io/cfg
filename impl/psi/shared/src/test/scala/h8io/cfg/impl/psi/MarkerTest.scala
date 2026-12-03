@@ -137,7 +137,7 @@ class MarkerTest extends AnyFlatSpec with Matchers {
   it should "be resolved before it is wrapped, grafted or shown, which would be a bug of the loader" in {
     val marked = Tree.Marked(Tree.Scalar("v", None, at(1, 4)), Vector.empty)
     the[IllegalStateException] thrownBy wrap(Id.Root, marked) should have message "An unresolved substitution at s:1:4"
-    the[IllegalStateException] thrownBy Resolve.graft(marked, at(2, 4), Id.Key("b", Id.Root), None) should
+    the[IllegalStateException] thrownBy Resolve.graft(marked, at(2, 4), Path(Id.Key("b", Id.Root)), None) should
       have message "An unresolved substitution at s:1:4 grafted"
     the[IllegalStateException] thrownBy Render.value(marked) should have message "Unresolved markers at s:1:4"
     val written = AST.Marked(AST.Scalar("v", Some("t"), at(1, 4)), Vector.empty)

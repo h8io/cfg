@@ -134,9 +134,9 @@ class MergeTest extends AnyFlatSpec with Matchers {
   "A substitution" should "be kept unresolved, alone or in a concatenation" in {
     root("a: @t $b.c\nd: x$?e") shouldBe
       top(
-        "a" -> Substitution(Id.Key("c", Id.Key("b", Id.Root)), optional = false, Some("t"), loc(1, 7)),
+        "a" -> Substitution(Path(Id.Key("c", Id.Key("b", Id.Root))), optional = false, Some("t"), loc(1, 7)),
         "d" -> Concatenation(
-          Vector(Text("x"), Reference(Id.Key("e", Id.Root), optional = true, loc(2, 5))),
+          Vector(Text("x"), Reference(Path(Id.Key("e", Id.Root)), optional = true, loc(2, 5))),
           None,
           loc(2, 4))
       )
@@ -146,12 +146,12 @@ class MergeTest extends AnyFlatSpec with Matchers {
     root("a: $x\na: 5\nb: 5\nb: $x\nc: \"{$x}\"\nc { }") shouldBe
       top(
         "a" -> str("5", 2, 4),
-        "b" -> Substitution(Id.Key("x", Id.Root), optional = false, None, loc(4, 4)),
+        "b" -> Substitution(Path(Id.Key("x", Id.Root)), optional = false, None, loc(4, 4)),
         "c" -> map(loc(6, 3))())
   }
 
   private def sub(path: String, line: Int, column: Int, optional: Boolean = false): Substitution =
-    Substitution(Id.Key(path, Id.Root), optional, None, loc(line, column))
+    Substitution(Path(Id.Key(path, Id.Root)), optional, None, loc(line, column))
 
   it should "keep a map and a substitution merged either way as layers, for resolution, `:=` replacing" in {
     root("a: $s\nb { p: 1 }\nc: $?s\nd: 1\na { p: 1 }\nb: $s\nc: $t\nd := $s") shouldBe
@@ -185,11 +185,11 @@ class MergeTest extends AnyFlatSpec with Matchers {
           None,
           loc(2, 3),
           Vector(
-            Step.Injection(Id.Key("y", Id.Root), optional = false, loc(2, 5)),
+            Step.Injection(Path(Id.Key("y", Id.Root)), optional = false, loc(2, 5)),
             Step.Statements(Vector(
               AST.Field(
                 ::(AST.Key("p", loc(2, 10)), Nil), AST.Operator.Replace, AST.Scalar("1", None, loc(2, 15)), None))),
-            Step.Injection(Id.Key("z", Id.Root), optional = false, loc(2, 18))
+            Step.Injection(Path(Id.Key("z", Id.Root)), optional = false, loc(2, 18))
           )
         )
       )))
@@ -201,7 +201,7 @@ class MergeTest extends AnyFlatSpec with Matchers {
         "a" -> Layers(Vector(
           sub("x", 1, 4),
           written(loc(2, 3))(
-            field("b", 3, 3, AST.Substitution(Id.Key("y", Id.Root), optional = false, None, loc(3, 6))),
+            field("b", 3, 3, AST.Substitution(Path(Id.Key("y", Id.Root)), optional = false, None, loc(3, 6))),
             field("b", 4, 3, AST.Block(Vector.empty, None, loc(4, 5)))),
           sub("z", 6, 4)
         )))

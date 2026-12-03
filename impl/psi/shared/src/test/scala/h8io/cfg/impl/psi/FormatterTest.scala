@@ -292,7 +292,7 @@ class FormatterTest extends AnyFlatSpec with Matchers {
 
   it should "be written back as it is written" in {
     val formatted = Token.Formatted(
-      Token.Reference(Id.Key("h", Id.Root), optional = true, at(1, 4)),
+      Token.Reference(Path(Id.Key("h", Id.Root)), optional = true, at(1, 4)),
       Token.Join(", ", "join(\", \")", at(1, 10)))
     Token.written(Vector(Token.Text("<"), formatted), quoted = true) shouldBe "<{$?h; join(\", \")}"
     errors("\"{$h; join(\",\")}\": 1") shouldBe List(QuotedKey(at(1, 1), "{$h; join(\",\")}"))

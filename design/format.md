@@ -1066,7 +1066,9 @@ it is text.
 
   - **The container** of a field is the block it stands in, a dotted key's included, being sugar
     for nested blocks: `a.b.c: $.x` is `a.b.x`. Of an element, it is the sequence, so `$.[0]` is a
-    sibling element. A call's arguments count from where the call stands. A source read by
+    sibling element. A call's arguments count from where the call stands: one among fields from the
+    block, whose fields a lookup through it waits for, so that `$.x` there is the cycle `$a.x` is,
+    and `$..x` reaches past it. A source read by
     `#include` counts from where it is included: `$.host` in a file included under `replica` is
     `replica.host`, what HOCON reaches by looking first below the include and then from the root,
     and what an absolute path cannot say.
@@ -1082,8 +1084,10 @@ it is text.
     templates would want, stays with meta-fields (§13 item 6).
   - **Below an element of a sequence it finds that element** wherever it ends up: an injection, an
     optional substitution or a late call before it decides its index only in phase 4, and
-    `a: [$b*, { x: 1, y: $.x }]` reads the `x` beside it, whatever `b` holds. Elsewhere the absolute
-    path is known once the directives are expanded, and the reference is rewritten to it then.
+    `a: [$b*, { x: 1, y: $.x }]` reads the `x` beside it, whatever `b` holds. It is resolved where
+    it stands, in phase 4, from the position of the container in the tree as merged (session 54),
+    not rewritten when expanded: a source a handler parses is a fragment it may give again
+    elsewhere, so where its references stand is known only where it is put.
   - **Going up past the root is an error**, found when the directives are expanded and reported
     with their errors, an included source's depth counted from where it is included. `Psi.check`
     does not report it: a source on its own does not know where it will stand.
@@ -3391,3 +3395,18 @@ Fixed on a fifth review, put to the user with the fixes:
   ends up, rather than counting the elements before it. Going up past the root is reported with
   the directives' errors, not by `Psi.check`, a source on its own not knowing where it will be
   included; errors name the path as written and where it led, as `[-1]` is kept.
+
+### Session 54 — 2026-12-03
+
+- **Relative paths coded** (§9), with one change to how session 53 wrote them down, found while
+  coding: a reference is not rewritten to its absolute path when the directives are expanded, a
+  parsed fragment being a value a handler may give again at another place, in this load or a
+  later one. It is resolved in phase 4 from the position of its container in the merged tree, an
+  index on the way a position there, which is also what makes one below an element find that
+  element. A late call's arguments and what a call in a string gave stand in no tree; resolution
+  keeps them by position, so that a path below them finds them, and their errors name the path as
+  written alone. Going up past the root is still checked once the directives are expanded, and in
+  what a late call gives once it is made.
+- **A late call among fields counts from the block it stands in**, which a lookup through waits
+  for: `$.x` among its arguments is the cycle `$a.x` would be. Kept: the rule is the one of every
+  path through such a block, and `$..x` reaches what stands beside the block.

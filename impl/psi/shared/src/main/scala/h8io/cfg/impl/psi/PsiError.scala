@@ -605,25 +605,37 @@ final case class ConcatenationTooLong(location: SourceLocation, limit: Int) exte
 
 /** `\$path`, alone or in a concatenation, at `location`, the `$` or the `{$`, with nothing at `path` in the tree.
   */
-final case class UnresolvedSubstitution(location: SourceLocation, path: String) extends PsiError {
-  def message: String = "nothing at " + Message.quote(path) + " to substitute"
+final case class UnresolvedSubstitution(location: SourceLocation, path: String, led: Option[String] = None)
+    extends PsiError {
+  def message: String = "nothing at " + Message.quote(path) + Message.led(led) + " to substitute"
 
   override def hint: Option[String] = Some("write '$?" + Message.cut(path) + "' if it may be missing")
+}
+
+/** A relative `\$path` at `location` whose dots go up past the root. */
+final case class PastRoot(location: SourceLocation, path: String) extends PsiError {
+  def message: String = "'$" + Message.cut(path) + "' goes up past the root"
+
+  override def hint: Option[String] =
+    Some("the first dot is the block or the sequence the reference stands in, and each further dot a level up; " +
+      "write fewer, or the path from the root")
 }
 
 /** `\$path` at `location` that leads back to itself, directly or through other substitutions. Reported once, at the
   * reference that closes the cycle.
   */
-final case class SubstitutionCycle(location: SourceLocation, path: String) extends PsiError {
-  def message: String = "'$" + Message.cut(path) + "' leads back to itself"
+final case class SubstitutionCycle(location: SourceLocation, path: String, led: Option[String] = None)
+    extends PsiError {
+  def message: String = "'$" + Message.cut(path) + "'" + Message.led(led) + " leads back to itself"
 }
 
 /** `\$path` at `location`, with an index from the end, that leads back to itself: counting from the end needs every
   * element of the sequence, and an element walked past to find the end is the reference itself or needs it.
   */
-final case class CycleFromEnd(location: SourceLocation, path: String) extends PsiError {
+final case class CycleFromEnd(location: SourceLocation, path: String, led: Option[String] = None) extends PsiError {
   def message: String =
-    "'$" + Message.cut(path) + "' counts from the end of a sequence that needs it to know where its end is"
+    "'$" + Message.cut(path) + "'" + Message.led(led) +
+      " counts from the end of a sequence that needs it to know where its end is"
 
   override def hint: Option[String] =
     Some("an index from 0 needs only the elements before it; or refer to the sequence from outside it")

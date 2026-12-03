@@ -32,7 +32,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   private def bare(value: String): Name = Name(value, quoted = false)
 
   private def ref(path: Id.Branch, line: Int, column: Int): Reference =
-    Reference(path, optional = false, loc(line, column))
+    Reference(Path(path), optional = false, loc(line, column))
 
   private def at(key: String): Id.Key = Id.Key(key, Id.Root)
 
@@ -626,7 +626,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
         List(
           scalar(Text("jdbc:"), ref(at("host"), 1, 6), Text("/db")),
           scalar(ref(at("a"), 1, 15)),
-          scalar(Reference(at("b"), optional = true, loc(1, 18))),
+          scalar(Reference(Path(at("b")), optional = true, loc(1, 18))),
           scalar(ref(at("x"), 1, 22)),
           plain("a\\b")
         ),
@@ -639,7 +639,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
       Lexed(
         List(
           scalar(ref(at("a"), 1, 1)),
-          scalar(Reference(at("b"), optional = true, loc(1, 4))),
+          scalar(Reference(Path(at("b")), optional = true, loc(1, 4))),
           scalar(Text("x"), ref(Id.Key("c-d", Id.Index(0, Id.Key("b", at("a")))), 1, 9), Text("/e")),
           scalar(ref(at("a"), 1, 23), Text(".")),
           // an index that is none is text, up to the `]` that ends the scalar, as it ends any unquoted one

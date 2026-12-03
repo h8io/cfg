@@ -150,7 +150,7 @@ class PsiTest extends AnyFlatSpec with Matchers {
   }
 
   "A node" should "not be made of a substitution left unresolved, which is a bug of the loader" in {
-    val substitution = Tree.Substitution(Id.Key("a", Id.Root), optional = false, None, SourceLocation("s", 1, 4))
+    val substitution = Tree.Substitution(Path(Id.Key("a", Id.Root)), optional = false, None, SourceLocation("s", 1, 4))
     the[IllegalStateException] thrownBy wrap(Id.Root, substitution) should have message
       "An unresolved substitution at s:1:4"
   }

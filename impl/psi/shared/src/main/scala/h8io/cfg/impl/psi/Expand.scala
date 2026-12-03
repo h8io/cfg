@@ -449,6 +449,53 @@ private[psi] object Expand {
       case _ => 0
     }
 
+  /** The relative paths among `statements`, standing in a block `level` levels below the root, the sources included in
+    * it among them, that go up past the root. What a late call gives is known only once it is made, and checked then.
+    */
+  private def pastRoot(statements: Vector[AST.Statement], level: Int): Vector[PsiError] =
+    statements.flatMap {
+      case field: AST.Field => pastRoot(field.value, level + field.keys.size)
+      // it stands in the block, as a field's value would stand below it
+      case injection: AST.InjectionStatement => pastRoot(injection.path, injection.location, level + 1)
+      case AST.DirectiveStatement(late, _) => arguments(late, level + 1)
+    }
+
+  /** The relative paths in `value`, `position` levels below the root, that go up past it. */
+  private def pastRoot(value: AST.Value, position: Int): Vector[PsiError] =
+    value match {
+      case AST.Substitution(path, _, _, at) => pastRoot(path, at, position)
+      case AST.Block(statements, _, _) => pastRoot(statements, position)
+      case AST.Sequence(elements, _, _) => elements.flatMap(element => pastRoot(element.value, position + 1))
+      case AST.Contents(AST.Injected.Referring(reference), _, _) =>
+        pastRoot(reference.path, reference.location, position)
+      case AST.Contents(AST.Injected.Calling(late), _, _) => arguments(late, position)
+      // what a call gave stands where the call does
+      case AST.Contents(AST.Injected.Given(_, gave), _, _) => pastRoot(gave, position)
+      case AST.Concatenation(parts, _, _) =>
+        parts.flatMap {
+          case Token.Reference(path, _, at) => pastRoot(path, at, position)
+          case Token.Formatted(Token.Reference(path, _, at), _) => pastRoot(path, at, position)
+          case Token.Calling(late, _) => arguments(late, position)
+          case Token.Gave(_, gave, _) => pastRoot(gave, position)
+          case _: Token.Text | _: Token.Called => Vector.empty
+        }
+      case AST.Marked(inner, _) => pastRoot(inner, position)
+      case AST.DirectiveValue(late, _) => arguments(late, position)
+      case _: AST.Scalar | _: AST.Null => Vector.empty
+    }
+
+  /** `path` at `at`, standing `position` levels below the root, if it goes up past it: its first dot is the level above
+    * the position, and each further dot one more.
+    */
+  private def pastRoot(path: Path, at: SourceLocation, position: Int): Vector[PsiError] =
+    if (position < path.up) Vector(PastRoot(at, path.written)) else Vector.empty
+
+  /** The relative paths among the arguments of a late call standing `position` levels below the root, where they stand
+    * too, that go up past it.
+    */
+  private def arguments(late: AST.Call, position: Int): Vector[PsiError] =
+    late.bound.toVector.flatMap(_.arguments.flatMap { case (_, argument) => pastRoot(argument.value, position) })
+
   /** `source` parsed and its directives expanded, with every error found in it and in the sources it parsed, and the
     * names of those sources, in the order parsed. The errors go by source, in that order, and then by line and column.
     */
@@ -461,6 +508,7 @@ private[psi] object Expand {
       limits: Limits): Result[(AST.Document, List[String])] = {
     val expand = new Expand(directives, disabled, markers, formatters, limits)
     val document = expand.document(source, Nil, 0)
+    expand.errors ++= pastRoot(document.statements, 0)
     val included = expand.included.toList
     // the lexer reports what is wrong inside a token as it reads it, and the parser what is wrong with the token once
     // read, so in the order found an error inside a value would come before one at its start
