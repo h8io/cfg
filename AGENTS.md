@@ -68,6 +68,13 @@ its section and in §14. The user's guide, `docs/psi/` (one page a topic, traps 
 programmer's, `docs/psi/api.md` and `docs/psi/extending.md`, follow every change they describe. `design/plan.md` is
 how the module was built, step by step; every step is done.
 
+Two editor plugins, each in a repository of its own, follow Psi: `h8io/psi-idea-plugin` (IntelliJ IDEA, depending on
+`cfg-psi`) and `h8io/psi-code-plugin` (VS Code, depending on `@h8io/psi`). Their syntax errors are `Psi.check`'s, and
+reach them with a bump of the dependency to the release; the rest they read on their own (highlighting, structure,
+folding, a substitution's keys, relative paths included): the IDEA plugin through a lexer and parser of its own, the
+VS Code one through a TextMate grammar. A change to the syntax, or to what a path finds, names what in them has to
+follow, in its PR.
+
 ## Architecture
 
 `cfg` is the protocol: a format-agnostic ADT for config trees, which the loaders in `impl/` produce.
