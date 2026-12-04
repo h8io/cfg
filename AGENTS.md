@@ -73,7 +73,7 @@ Two editor plugins, each in a repository of its own, follow Psi: `h8io/psi-idea-
 reach them with a bump of the dependency to the release; the rest they read on their own (highlighting, structure,
 folding, a substitution's keys, relative paths included): the IDEA plugin through a lexer and parser of its own, the
 VS Code one through a TextMate grammar. A change to the syntax, or to what a path finds, names what in them has to
-follow, in its PR.
+follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and follows what they do and do not see.
 
 ## Architecture
 
