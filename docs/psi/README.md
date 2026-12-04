@@ -39,6 +39,7 @@ value a string, written with [indentation](syntax.md#indentation).
 - [Errors and limits](errors.md) — what a load reports, and how far it goes.
 - [Caveats](caveats.md) — what is easy to get wrong.
 - [Psi, YAML and HOCON](differences.md) — what is written differently, for a reader who knows either.
+- [Editors](editors.md) — the plugins for IntelliJ IDEA and VS Code, and what they cannot see.
 
 ## From a program
 
