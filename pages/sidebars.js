@@ -17,6 +17,7 @@ module.exports = {
         'psi/errors',
         'psi/caveats',
         'psi/differences',
+        'psi/editors',
         'psi/api',
         'psi/extending',
       ],
