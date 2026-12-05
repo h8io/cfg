@@ -117,7 +117,7 @@ private[psi] final class Resolve(
       case called: Tree.Called => after(id, calling(id, called))
       case Tree.CalledElements(late) =>
         // its elements stand where it does, below the sequence it stands in
-        once(id, None)(call(id, around(id), late)(_.elements(late, _, segments(id).size - 1)).map(elements =>
+        once(id, None)(call(id, around(id), late)(_.elements(late, _, depth(id) - 1)).map(elements =>
           Some(Tree.Sequence(elements.map(merging.tree), None, late.location))))
       case layers: Tree.Layers => after(id, stacked(id, layers))
       // inside the layers it stands below, resolved once with them: what needs `once` of its own is resolved without
@@ -223,7 +223,7 @@ private[psi] final class Resolve(
           loop(next, more)
         case Tree.Step.Call(late) :: more =>
           // made after a failure too, for its own errors alone
-          val made = call(id, Some(id), late)(_.fields(late, _, segments(id).size))
+          val made = call(id, Some(id), late)(_.fields(late, _, depth(id)))
           made.left.foreach(failure => failures += Left(failure))
           made match {
             case Right(statements) if failures.isEmpty => loop(current, Merge.steps(statements).toList ++ more)
@@ -291,7 +291,7 @@ private[psi] final class Resolve(
   private def into(id: Id, current: Tree.Map, found: Tree.Map, at: SourceLocation, path: Path)
       : Either[Failure, Tree.Map] =
     // its fields stand where the map's do
-    if (segments(id).size - 1 + height(found) > limit) failed(DepthExceeded(at, limit, fatal = false))
+    if (depth(id) - 1 + height(found) > limit) failed(DepthExceeded(at, limit, fatal = false))
     else
       grow(size(found) - 1, 0, ResolutionTooLarge(at, path.written, limits.nodeLimit))
         // a map grafted is a map
@@ -339,7 +339,7 @@ private[psi] final class Resolve(
     item match {
       case AST.Injected.Given(call, gave) => container(call, gave, tag, location).map(Some(_))
       case AST.Injected.Calling(late) =>
-        call(id, around(id), late)(_.value(late, _, None, segments(id).size - 1)).flatMap {
+        call(id, around(id), late)(_.value(late, _, None, depth(id) - 1)).flatMap {
           case Some(gave) => container(late, gave, tag, location).map(Some(_))
           case None => Right(None)
         }
@@ -379,7 +379,7 @@ private[psi] final class Resolve(
   /** What a late call alone at `id` gives, as [[calling]] says, not marked as being resolved: its caller marks it. */
   private def gave(id: Id, called: Tree.Called): Resolution = {
     val Tree.Called(late, tag) = called
-    call(id, around(id), late)(_.value(late, _, tag, segments(id).size - 1)).flatMap {
+    call(id, around(id), late)(_.value(late, _, tag, depth(id) - 1)).flatMap {
       case Some(value) =>
         merging.tree(value) match {
           case map: Tree.Map => complete(id, map).map(Some(_))
@@ -440,7 +440,7 @@ private[psi] final class Resolve(
   private def placed(id: Id, value: Tree.Value, at: SourceLocation, path: Path, tag: Option[String])
       : Either[Failure, Tree.Value] =
     // the levels around the substitution, and those its value opens
-    if (segments(id).size - 1 + height(value) > limit) failed(DepthExceeded(at, limit, fatal = false))
+    if (depth(id) - 1 + height(value) > limit) failed(DepthExceeded(at, limit, fatal = false))
     else grow(size(value), 0, ResolutionTooLarge(at, path.written, limits.nodeLimit)).map(_ =>
       graft(value, at, path, tag))
 
@@ -452,7 +452,7 @@ private[psi] final class Resolve(
     reference(path, optional, at, around(id)).flatMap(_.fold[Resolution](Right(None)) {
       case found: Tree.Sequence =>
         // its elements stand where the injection does, below the sequence it stands in
-        elements(segments(id).size - 1, found, at, path).map(e => Some(found.copy(elements = e)))
+        elements(depth(id) - 1, found, at, path).map(e => Some(found.copy(elements = e)))
       case found => failed(InjectionNotSequence(at, path.written, found.location))
     })
   }
@@ -638,6 +638,11 @@ private[psi] final class Resolve(
   /** Whether `segment` is where the arguments of a call or what it gave stand, which no path from the root reaches. */
   private def synthetic(segment: Id.Branch): Boolean = calledFrom.contains(segment) || formattedAt.contains(segment)
 
+  /** How many levels deep `id` stands: a segment each, but where the arguments of a late call stand, which is no level
+    * of its own, its arguments being one level below the call as an early call's are.
+    */
+  private def depth(id: Id): Int = segments(id).count(segment => !calledFrom.contains(segment))
+
   private def failed[A](error: PsiError): Either[Failure, A] = {
     errors += error
     Left(Failed)
@@ -796,7 +801,7 @@ private[psi] final class Resolve(
       case Token.Called(text, location) => Right(Vector(text) -> Some(location))
       // a late call: nothing reads as the empty string
       case Token.Calling(late, None) =>
-        call(id, around(id), late)(_.text(late, _, segments(id).size)).map(_.fold(
+        call(id, around(id), late)(_.text(late, _, depth(id))).map(_.fold(
           Vector.empty[String] -> Option.empty[PsiLocation])(called => Vector(called.value) -> Some(called.location)))
       case part: Token.Reference =>
         val (path, optional, at) = (part.path, part.optional, part.location)
@@ -813,7 +818,7 @@ private[psi] final class Resolve(
           case None => Right(Vector.empty -> None)
         }
       case Token.Calling(late, Some(formatting)) =>
-        call(id, around(id), late)(_.value(late, _, None, segments(id).size)).flatMap(
+        call(id, around(id), late)(_.value(late, _, None, depth(id))).flatMap(
           formatted(id, late, _, formatting))
       case Token.Gave(call, value, formatting) => formatted(id, call, Some(value), formatting)
     }

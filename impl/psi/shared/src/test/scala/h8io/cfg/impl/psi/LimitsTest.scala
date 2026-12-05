@@ -115,6 +115,12 @@ class LimitsTest extends AnyFlatSpec with Matchers {
       least(Depth, source("", PsiLoader.DefaultDepthLimit + 10)) should be > PsiLoader.DefaultDepthLimit
     }
 
+  "Depth in nested late calls" should "count as in nested early calls, a level a call" in {
+    def chain(n: Int, innermost: String): String = "#same(n: " * n + innermost + ")" * n
+    for (n <- Seq(1, 2, 3, PsiLoader.DefaultDepthLimit / 2 + 1, PsiLoader.DefaultDepthLimit))
+      least(Depth, "y: 1\nx: " + chain(n, "$y")) shouldBe least(Depth, "x: " + chain(n, "1"))
+  }
+
   for {
     limit <- Seq(Nodes, Characters)
     (first, a) <- places(limit)
