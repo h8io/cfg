@@ -131,7 +131,8 @@ class DepthTest extends AnyFlatSpec with Matchers {
           .mkString("\n"),
       "a chain of late calls" ->
         ("a0: x" :: (1 to 128).map(i => "a" + i.toString + ": #env(name: $a" + (i - 1).toString + ")").toList).reverse
-          .mkString("\n")
+          .mkString("\n"),
+      "nested late calls" -> ("y: x\na: " + "#env(name: " * 128 + "$y" + ")" * 128)
     )
     val loader = Psi.builder
       .withSystemProperties(Map.empty)
