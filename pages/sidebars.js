@@ -20,6 +20,7 @@ module.exports = {
         'psi/editors',
         'psi/api',
         'psi/extending',
+        'psi/java',
       ],
     },
   ],
