@@ -7,6 +7,7 @@ import org.snakeyaml.engine.v2.nodes.{MappingNode, Node as YamlNode}
 
 import java.io.{ByteArrayInputStream, IOException}
 import java.net.URL
+import scala.annotation.varargs
 
 /** YAML backend for the `cfg` protocol.
   *
@@ -60,7 +61,7 @@ object YAML {
     *   `IOException` is thrown if a URL cannot be read, a `SocketTimeoutException` if it keeps the connection or its
     *   next bytes waiting past the timeouts.
     */
-  def apply(urls: URL*): Node.IMap[Id.Root] = load(urls, ConnectTimeout, ReadTimeout)
+  @varargs def apply(urls: URL*): Node.IMap[Id.Root] = load(urls, ConnectTimeout, ReadTimeout)
 
   /** Composes one YAML document held as `bytes`, in any encoding YAML allows, its root any node: a mapping, a sequence
     * or a scalar, an empty document an empty mapping. Its locations name it `name`. Nothing is overlaid and nothing is

@@ -35,6 +35,11 @@ A program in JavaScript itself takes the npm package `@h8io/psi`, of the same ve
 TypeScript: `parse` gives plain JavaScript, `parseNode` nodes with their tags and locations, a load throws `PsiErrors`,
 and `loader({ directives, markers, formatters, … })` takes handlers written in JavaScript. Its README is the guide.
 
+### In Java
+
+There is no Java edition: a Java program calls `cfg-psi` itself, `Psi(urls*)` taking Java's varargs. How Scala's
+types look from Java, and a directive, a marker and a formatter written in it, is [From Java](java.md).
+
 ### From the class path
 
 A program that names no source loads its configuration as Typesafe Config's `ConfigFactory.load()` does, from the

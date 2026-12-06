@@ -5,6 +5,9 @@ object Dependencies {
 
   val SnakeYaml = "org.snakeyaml" % "snakeyaml-engine" % "3.2"
 
+  // JUnit 4 for tests written in Java, which sbt finds itself, unlike JUnit 5's
+  val JUnitInterface = "com.github.sbt" % "junit-interface" % "0.13.3"
+
   val TestBundle: Seq[ModuleID] =
     Seq(
       "org.scalatest" %% "scalatest" % "3.2.20",

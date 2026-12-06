@@ -5,6 +5,7 @@ import h8io.cfg.{Id, Node}
 import io.h8.config.yaml.{ConfigLoader, YamlConfigFactory}
 
 import java.net.URL
+import scala.annotation.varargs
 
 /** HOCON/YAML backend for the `cfg` protocol.
   *
@@ -60,7 +61,7 @@ object HOCON {
     * @note
     *   a `ConfigException.IO` is thrown if one of the URLs cannot be read, whatever its syntax
     */
-  def apply(urls: URL*): Node.IMap[Id.Root] =
+  @varargs def apply(urls: URL*): Node.IMap[Id.Root] =
     wrap(
       Id.Root,
       urls.iterator

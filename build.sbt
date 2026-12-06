@@ -112,11 +112,11 @@ val cfg = crossProject(JVMPlatform, JSPlatform)
   .jsSettings(coverageEnabled := false)
 
 val hocon = (project in file("impl/hocon"))
-  .settings(name := "cfg-hocon", libraryDependencies += Config)
+  .settings(name := "cfg-hocon", libraryDependencies ++= Seq(Config, JUnitInterface % Test))
   .dependsOn(cfg.jvm)
 
 val yaml = (project in file("impl/yaml"))
-  .settings(name := "cfg-yaml", libraryDependencies += SnakeYaml)
+  .settings(name := "cfg-yaml", libraryDependencies ++= Seq(SnakeYaml, JUnitInterface % Test))
   .dependsOn(cfg.jvm)
 
 // Psi, the format of our own (design/format.md)
@@ -124,6 +124,9 @@ val psi = crossProject(JVMPlatform, JSPlatform)
   .crossType(CrossType.Full)
   .in(file("impl/psi"))
   .settings(name := "cfg-psi")
+  // Psi called from Java (docs/psi/java.md), tested in Java with JUnit, as the loaders of YAML and HOCON are, so that
+  // Scala never reads the class
+  .jvmSettings(libraryDependencies += JUnitInterface % Test)
   .jsSettings(coverageEnabled := false)
   .dependsOn(cfg)
 

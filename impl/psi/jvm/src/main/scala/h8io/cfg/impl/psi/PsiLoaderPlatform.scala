@@ -4,6 +4,7 @@ import h8io.cfg.{Id, Node}
 
 import java.io.IOException
 import java.net.URL
+import scala.annotation.varargs
 import scala.jdk.CollectionConverters.*
 
 /** The JVM's part of [[PsiLoader]]: sources read from URLs, the class path's among them, and `#include`. */
@@ -17,7 +18,7 @@ trait PsiLoaderPlatform {
   private[psi] def platformDirectives: Seq[(String, Directive)] = Seq(Include.name -> Include)
 
   /** Loads and merges the sources at `urls`, in order, each named in locations by its URL as given. */
-  def apply(urls: URL*): Either[PsiErrors, Node.IMap[Id.Root]] = read(urls.map(Right(_)))
+  @varargs def apply(urls: URL*): Either[PsiErrors, Node.IMap[Id.Root]] = read(urls.map(Right(_)))
 
   /** Loads the configuration of a program that names no source: every `reference` on the class path, a library's
     * defaults, then over them the first `application` found, the program's own, each looked for as `.Ψ`, `.ψ` and
@@ -31,7 +32,7 @@ trait PsiLoaderPlatform {
   /** Loads every `reference` on the class path, as [[standard]] does, then the sources at `urls` over them, in order:
     * the configuration of a program that names its own.
     */
-  def withReferences(urls: URL*): Either[PsiErrors, Node.IMap[Id.Root]] =
+  @varargs def withReferences(urls: URL*): Either[PsiErrors, Node.IMap[Id.Root]] =
     read(PsiLoaderPlatform.references ++ urls.map(Right(_)))
 
   /** Loads the sources at `urls`, in order, an error standing for one that could not even be looked for. */
