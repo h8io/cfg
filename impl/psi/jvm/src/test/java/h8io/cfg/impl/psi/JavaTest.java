@@ -231,7 +231,7 @@ public final class JavaTest {
   }
 
   @Test
-  public void markerAndFormatter() {
+  public void markerAndTransformer() {
     Either<PsiErrors, Node.IMap<Id.Root>> loaded =
         loader.apply(source("a: \"\"\"upper\n  hi\n  \"\"\""), source("b: \"{$a; brackets()}\""));
     assertEquals("HI", scalar(loaded, "a"));
