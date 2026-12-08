@@ -33,7 +33,7 @@ class DepthTest extends AnyFlatSpec with Matchers {
     loader(3, directives*).parse("s", text).isRight
 
   private def parsed(text: String): Result[AST.Document] =
-    Parser.parse(Source("s", text), Map.empty, 0, 3, Formatters.builtIn)
+    Parser.parse(Source("s", text), Map.empty, 0, 3, Transformers.builtIn)
 
   "A depth limit" should "be at least 1" in {
     Psi.builder.withDepthLimit(0).build shouldBe Left(PsiBuildErrors(::(InvalidDepthLimit(0), Nil)))

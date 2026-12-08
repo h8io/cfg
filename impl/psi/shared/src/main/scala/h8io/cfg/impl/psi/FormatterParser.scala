@@ -23,7 +23,7 @@ private[psi] final class FormatterParser(
     positions: IndexedSeq[Int],
     reporter: (SourceLocation => PsiError, Int) => Unit,
     locator: Int => SourceLocation,
-    formatters: Formatters)
+    transformers: Transformers)
     extends CallReader(text, positions, reporter, locator) {
 
   protected val invalidCall: SourceLocation => PsiError = InvalidFormatter.apply
@@ -93,7 +93,7 @@ private[psi] final class FormatterParser(
       separator.map(argument =>
         Typed(Token.Join(argument.value, written, location), Transformer.NodeType, Transformer.StringType, call.at))
     } else
-      formatters.named.get(call.name) match {
+      transformers.named.get(call.name) match {
         case Some(transformer) =>
           val arguments = handed(call, bind(call, transformer.parameters.toVector))
           if (failed) None
@@ -101,7 +101,7 @@ private[psi] final class FormatterParser(
             transformer(arguments) match {
               case Right(function) =>
                 Some(Typed(
-                  Token.Handled(call.name, written, location, function.asInstanceOf[Formatters.Function]),
+                  Token.Handled(call.name, written, location, function.asInstanceOf[Transformers.Function]),
                   transformer.in,
                   transformer.out,
                   call.at))
@@ -125,7 +125,7 @@ private[psi] final class FormatterParser(
     val decoder =
       if (Transformer.NodeType <:< first.in) None
       else {
-        val found = formatters.decoder(first.in)
+        val found = transformers.decoder(first.in)
         if (found.isEmpty) error(NoDecoder(_, first.link.name, first.in.toString), first.at)
         found
       }
@@ -133,7 +133,7 @@ private[psi] final class FormatterParser(
     val encoder =
       if (last.out <:< Transformer.StringType) None
       else {
-        val found = formatters.encoder(last.out)
+        val found = transformers.encoder(last.out)
         if (found.isEmpty) error(NoEncoder(_, last.link.name, last.out.toString), last.at)
         found
       }

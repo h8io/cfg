@@ -114,7 +114,7 @@ private[psi] object Render {
 
   /** Whether `text` alone reads as the start of a field, as `x:` or `x{` does: only text with a `:` or a `{` can. */
   private def field(text: String): Boolean = (text.indexOf(':') >= 0 || text.indexOf('{') >= 0) && {
-    val lexer = new Lexer(Source("", text), Map.empty, Formatters.builtIn, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("", text), Map.empty, Transformers.builtIn, PsiLoader.DefaultDepthLimit)
     lexer.next(KeyMode).kind.isInstanceOf[Token.Name] && lexer.fieldAhead()
   }
 
@@ -158,7 +158,7 @@ private[psi] object Render {
     */
   private def bare(text: String): Boolean =
     text != "null" && !text.indices.exists(unpaired(text, _)) && {
-      val lexer = new Lexer(Source("", text), Map.empty, Formatters.builtIn, PsiLoader.DefaultDepthLimit)
+      val lexer = new Lexer(Source("", text), Map.empty, Transformers.builtIn, PsiLoader.DefaultDepthLimit)
       lexer.next(ValueMode).kind == Token.Scalar(Vector(Text(text)), quoted = false) &&
       lexer.next(ValueMode).kind == Token.End && lexer.errorCount == 0
     }

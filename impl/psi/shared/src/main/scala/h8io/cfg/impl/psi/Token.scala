@@ -95,7 +95,7 @@ private[psi] object Token {
   }
 
   /** A default decoder or encoder put at an end of a chain: the type it decodes or encodes, and its function. */
-  final case class Coding(tpe: Type[?], function: Formatters.Function)
+  final case class Coding(tpe: Type[?], function: Transformers.Function)
 
   /** A link of a chain bound to its arguments: its `name`, the `call` as written, and the `location` of its name. */
   sealed trait Link {
@@ -110,7 +110,7 @@ private[psi] object Token {
   }
 
   /** A loader's transformer, `function` what its handler gave for its arguments. */
-  final case class Handled(name: String, call: String, location: SourceLocation, function: Formatters.Function)
+  final case class Handled(name: String, call: String, location: SourceLocation, function: Transformers.Function)
       extends Link
 
   /** Whether `part` is a substitution, formatted or not, or a call: what makes a scalar a concatenation. */

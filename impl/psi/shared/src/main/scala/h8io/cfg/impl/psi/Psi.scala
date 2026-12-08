@@ -51,13 +51,13 @@ object Psi extends PsiPlatform {
     */
   def check(name: String, text: String): List[PsiError] = loader.check(name, text)
 
-  private[psi] val loader: PsiLoader = new PsiLoader(Settings(), Formatters.builtIn)
+  private[psi] val loader: PsiLoader = new PsiLoader(Settings(), Transformers.builtIn)
 
   /** Loads `sources` with no directive of its own, `#prop` reading `properties`. */
   private[psi] def load(
       sources: Seq[Either[PsiError, Source]],
       properties: Map[String, String]): Either[PsiErrors, Node.IMap[Id.Root]] = {
-    val loader = new PsiLoader(Settings(properties = Some(properties)), Formatters.builtIn)
+    val loader = new PsiLoader(Settings(properties = Some(properties)), Transformers.builtIn)
     loader.load(sources, loader.limits())
   }
 }

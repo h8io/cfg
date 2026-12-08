@@ -21,7 +21,7 @@ private[psi] final class Expand private (
     directives: Map[String, Directive],
     disabled: Set[String],
     markers: Map[String, Marker],
-    formatters: Formatters,
+    transformers: Transformers,
     limits: Limits) {
   import Expand.*
 
@@ -42,7 +42,7 @@ private[psi] final class Expand private (
     * first.
     */
   private def document(source: Source, stack: List[Source], base: Int): AST.Document = {
-    val parsed = Parser.parse(source, markers, base, limit, formatters)
+    val parsed = Parser.parse(source, markers, base, limit, transformers)
     errors ++= parsed.errors
     AST.Document(statements(parsed.value.statements, source :: stack, base))
   }
@@ -299,7 +299,7 @@ private[psi] final class Expand private (
   private def handed(call: AST.Call, arguments: Vector[(Parameter, AST.Argument)]): Option[Node.IMap[Id.Root]] = {
     val merging = new Merge
     val entries = arguments.map { case (parameter, argument) => parameter.name -> merging.tree(argument.value) }
-    val calls = new Calls(directives, disabled, markers, formatters, limits)
+    val calls = new Calls(directives, disabled, markers, transformers, limits)
     val (resolved, _) =
       Resolve.within(Tree.Map(entries.map(_._1), immutable.Map(entries*), None, call.location), limits, calls)
     errors ++= resolved.errors
@@ -327,7 +327,7 @@ private[psi] final class Expand private (
       } else if (stack.length >= MaxDepth)
         Fragment.Parsed(AST.Document(Vector.empty), root, DirectiveTooDeep(call.location, MaxDepth) :: Nil, Nil)
       else {
-        val expand = new Expand(directives, disabled, markers, formatters, limits)
+        val expand = new Expand(directives, disabled, markers, transformers, limits)
         val document = expand.document(source, stack, base)
         limits.made(Fragment.Parsed(document, root, expand.errors.toList, source.name :: expand.included.toList))
       }
@@ -360,21 +360,21 @@ private[psi] object Expand {
       case _ => false
     }
 
-  /** Makes the late calls of a load once substitutions are resolved, with the handlers, markers, formatters and limits
-    * the load expanded its sources with: each call's handler given its arguments resolved, what it gives put in the
-    * position the call stands in, and the errors found on the way, and the sources it parsed, given back with it.
+  /** Makes the late calls of a load once substitutions are resolved, with the handlers, markers, transformers and
+    * limits the load expanded its sources with: each call's handler given its arguments resolved, what it gives put in
+    * the position the call stands in, and the errors found on the way, and the sources it parsed, given back with it.
     */
   final class Calls(
       directives: Map[String, Directive],
       disabled: Set[String],
       markers: Map[String, Marker],
-      formatters: Formatters,
+      transformers: Transformers,
       limits: Limits) {
 
     private def made[A](late: AST.Call, arguments: Node.IMap[Id.Root], base: Int)(
         put: (Expand, Fragment.Some) => A,
         none: A): Made[A] = {
-      val expand = new Expand(directives, disabled, markers, formatters, limits)
+      val expand = new Expand(directives, disabled, markers, transformers, limits)
       // a late call is bound
       val bound = late.bound.get
       val fragment = expand.invoke(late, bound.directive, arguments, bound.stack, base)
@@ -402,7 +402,7 @@ private[psi] object Expand {
   object Calls {
 
     /** Makes no late call: for a tree that holds none. */
-    def none(limits: Limits): Calls = new Calls(Map.empty, Set.empty, Map.empty, Formatters.builtIn, limits)
+    def none(limits: Limits): Calls = new Calls(Map.empty, Set.empty, Map.empty, Transformers.builtIn, limits)
   }
 
   /** What a late call gave, `value`, with the errors found making it and the names of the sources it parsed. */
@@ -504,9 +504,9 @@ private[psi] object Expand {
       directives: Map[String, Directive],
       disabled: Set[String],
       markers: Map[String, Marker],
-      formatters: Formatters,
+      transformers: Transformers,
       limits: Limits): Result[(AST.Document, List[String])] = {
-    val expand = new Expand(directives, disabled, markers, formatters, limits)
+    val expand = new Expand(directives, disabled, markers, transformers, limits)
     val document = expand.document(source, Nil, 0)
     expand.errors ++= pastRoot(document.statements, 0)
     val included = expand.included.toList

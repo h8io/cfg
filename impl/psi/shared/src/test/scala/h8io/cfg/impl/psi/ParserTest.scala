@@ -11,7 +11,7 @@ import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 
 class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks {
   private def parse(text: String): Result[Document] =
-    Parser.parse(Source("s", text), Map.empty, 0, PsiLoader.DefaultDepthLimit, Formatters.builtIn)
+    Parser.parse(Source("s", text), Map.empty, 0, PsiLoader.DefaultDepthLimit, Transformers.builtIn)
 
   /** The statements of a source that parses with no error. */
   private def statements(text: String): Vector[Statement] = {

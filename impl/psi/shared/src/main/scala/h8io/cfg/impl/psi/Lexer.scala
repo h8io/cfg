@@ -20,7 +20,7 @@ import scala.collection.mutable
 private[psi] final class Lexer(
     source: Source,
     markers: Map[String, Marker],
-    formatters: Formatters,
+    transformers: Transformers,
     limit: Int,
     start: Int = 0,
     end: Int = -1) {
@@ -730,7 +730,7 @@ private[psi] final class Lexer(
     */
   private def call(): Option[Part] = {
     val start = offset
-    val lexer = new Lexer(source, markers, formatters, limit, offset + 1, lineStop(offset + 2))
+    val lexer = new Lexer(source, markers, transformers, limit, offset + 1, lineStop(offset + 2))
     new Parser(lexer, depth, limit).quoted(source.location(start)) match {
       case Right(call) =>
         offset = lexer.position
@@ -810,7 +810,7 @@ private[psi] final class Lexer(
         from to stop,
         (error, at) => report(error, at),
         source.location,
-        formatters).formatter()
+        transformers).formatter()
     offset = from + end
     formatting match {
       case Some(formatting) =>

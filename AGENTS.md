@@ -162,7 +162,7 @@ given its arguments and each formatter's chain checked, as reading a source does
 the references and the URLs given (`format.md` §8); `Psi.builder` builds a `PsiLoader` (from a `Settings`) with
 directives, markers and transformers, links of a formatter (`{$path; t1 ~> t2(…)}`, in quotes), of its own, each
 registered under the name the files call it by (`withDirective(name, handler)`), default decoders and encoders closing
-the ends of a chain by their type (`withDefaultDecoder`, `withDefaultEncoder`; `Formatters`, `FormatterParser`), a built-in one disabled, the system properties and the environment `#prop` and
+the ends of a chain by their type (`withDefaultDecoder`, `withDefaultEncoder`; `Transformers`, `FormatterParser`), a built-in one disabled, the system properties and the environment `#prop` and
 `#env` read from maps rather than `sys.props` and `sys.env`, or other limits, and `build` reports every error of that configuration at once. A load runs in phases (`format.md` §8):
 each source is lexed and parsed (`Lexer`, `Parser` → `AST`; a call in quotes, `{#name(…)}`, read by a `Parser` of
 its own over the string) and its directives expanded (`Expand`), `#include`, `#prop` and `#env` among them

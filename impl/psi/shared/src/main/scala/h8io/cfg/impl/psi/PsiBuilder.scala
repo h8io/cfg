@@ -102,7 +102,7 @@ final class PsiBuilder private (settings: Settings) {
       parameters(transformer.parameters, DuplicateTransformerParameter(name, _))
     }
     val decoded = PsiBuilder.defaults(
-      Formatters.BuiltInDecoders,
+      Transformers.BuiltInDecoders,
       decoders.map(decoder => decoder.out -> decoder),
       DuplicateDecoder(_),
       DecoderWithParameters(_),
@@ -119,7 +119,7 @@ final class PsiBuilder private (settings: Settings) {
     if (nodeLimit < 0 || characterLimit < 0) report(InvalidSizeLimit(nodeLimit, characterLimit))
     if (readBytes < 0 || readTime.length < 0) report(InvalidReadLimit(readBytes, readTime))
     errors.result().toList match {
-      case Nil => Right(new PsiLoader(settings, new Formatters(transformers.toMap, decoded, encoded)))
+      case Nil => Right(new PsiLoader(settings, new Transformers(transformers.toMap, decoded, encoded)))
       case first :: rest => Left(PsiBuildErrors(::(first, rest)))
     }
   }
@@ -131,12 +131,12 @@ private[psi] object PsiBuilder {
     * second one of a type, one declaring a parameter, and one refusing to be called reported.
     */
   private def defaults(
-      builtIn: Map[Type[?], Formatters.Function],
+      builtIn: Map[Type[?], Transformers.Function],
       registered: Vector[(Type[?], Transformer[?, ?])],
       duplicate: String => PsiBuildError,
       withParameters: String => PsiBuildError,
       refused: (String, TransformerError) => PsiBuildError,
-      report: PsiBuildError => Unit): Map[Type[?], Formatters.Function] =
+      report: PsiBuildError => Unit): Map[Type[?], Transformers.Function] =
     registered.foldLeft(builtIn) { case (taken, (tpe, transformer)) =>
       if (taken.contains(tpe)) {
         report(duplicate(tpe.toString))
@@ -146,7 +146,7 @@ private[psi] object PsiBuilder {
         taken
       } else
         transformer(NoArguments) match {
-          case Right(function) => taken.updated(tpe, function.asInstanceOf[Formatters.Function])
+          case Right(function) => taken.updated(tpe, function.asInstanceOf[Transformers.Function])
           case Left(error) =>
             report(refused(tpe.toString, error))
             taken

@@ -1023,8 +1023,8 @@ private[psi] object Parser {
       markers: Map[String, Marker],
       base: Int,
       limit: Int,
-      formatters: Formatters): Result[AST.Document] =
-    new Parser(new Lexer(source, markers, formatters, limit), base, limit).document()
+      transformers: Transformers): Result[AST.Document] =
+    new Parser(new Lexer(source, markers, transformers, limit), base, limit).document()
 
   /** The lines of a block, which start at `width`, unknown in a `{…}` until a line starts in it; `indented` for a block
     * opened by indentation, which a line further left ends.
