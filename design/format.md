@@ -720,9 +720,10 @@ formatters in session 38 (§9). **The name a handler is called by is given where
 `withTransformer(name, handler)` (`withFormatter` until session 56), not held by the handler: the
 name is the syntax of the files, and the files are the loader's, so the author of a handler does
 not dictate it, and one handler may be registered under two names. A handler's own message
-therefore does not name it; the report puts the name it was called by in front (§11). The built-in names stay fixed. The default decoders and
-encoders of a formatter's chain (§9) are registered by the type they take or give, not by a name,
-`withDefaultDecoder(decoder)` and `withDefaultEncoder(encoder)`, a file never naming them. `build`
+therefore does not name it; the report puts the name it was called by in front (§11). The
+built-in names stay fixed. The default decoders and encoders of a formatter's chain (§9) are
+registered by the type they take or give, not by a name, `withDefaultDecoder(decoder)` and
+`withDefaultEncoder(encoder)`, a file never naming them. `build`
 gives every error of the configuration at once — a name registered twice, a disabled name
 registered, a handler declaring a parameter twice — or the loader, with `apply(urls*)` and
 `parse(name, text)` as `Psi` has; `Psi` itself is the loader with nothing added. The overrides of
