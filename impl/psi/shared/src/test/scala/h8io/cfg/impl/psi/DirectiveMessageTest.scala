@@ -16,7 +16,7 @@ class DirectiveMessageTest extends AnyFlatSpec with Matchers {
     text(DirectiveNotScalar(at, "x")) shouldBe
       ((
         "'#x' in a string gave something other than a scalar",
-        Some("format it, as in '{#name(…) ~> join(\",\")}', or make it the value of a field")))
+        Some("format it, as in '{#name(…); join(\",\")}', or make it the value of a field")))
   }
 
   "A handler's failure" should "be shown under its directive, with its hint" in {

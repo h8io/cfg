@@ -683,7 +683,7 @@ private[psi] final class Lexer(
   }
 
   /** `{\$path}` or `{\$?path}` in quotes from its `{`, its path written as `Id.path` renders one, and a formatter after
-    * it if any, its links each after a `~>`. A path that cannot be read is reported — at the space or tab, if that is
+    * a `;` if any, a chain linked by `~>`. A path that cannot be read is reported — at the space or tab, if that is
     * what broke it, at the `{$` otherwise — and skipped up to the next `}` on its line, or with none up to where the
     * string around it ends; so is a formatter that cannot be read, from where it stops fitting.
     */
@@ -702,15 +702,20 @@ private[psi] final class Lexer(
         report(MarkedInString.apply, start)
         Some(Reference(path, optional, source.location(start)))
       // a formatter gives a string, which injects nothing
-      case Some(path) if at(offset, '*') && arrowFrom(offset + 1) =>
+      case Some(path) if at(offset, '*') && at(offset + 1, ';') =>
         report(FormattedInjection.apply, start)
         offset += 1
         formatted(Formatted(Reference(path, optional, source.location(start)), _))
-      case Some(path) if arrowFrom(offset) => formatted(Formatted(Reference(path, optional, source.location(start)), _))
+      case Some(path) if at(offset, ';') => formatted(Formatted(Reference(path, optional, source.location(start)), _))
+      // a `~>` where the `;` belongs, whitespace before it if any, a `*` before that if any
+      case Some(_) if arrowFrom(if (at(offset, '*')) offset + 1 else offset) >= 0 =>
+        offset = arrowFrom(if (at(offset, '*')) offset + 1 else offset)
+        report(ArrowBeforeFormatter.apply, offset)
+        skipCall()
+        None
       case _ if !ended =>
         if (has(offset) && isSpace(text.charAt(offset)))
           report(WhitespaceInSubstitution.apply, offset)
-        else if (at(offset, ';')) report(SemicolonFormatter.apply, offset)
         else report(InvalidSubstitution.apply, start)
         skipCall()
         None
@@ -719,8 +724,8 @@ private[psi] final class Lexer(
   }
 
   /** `{#name}` or `{#name(…)}` in quotes from its `{`, read up to the `}` by a parser of its own over the rest of the
-    * line, its arguments values as anywhere: a `"` or a `}` inside an argument closes nothing; and a formatter after it
-    * if any, its links each after a `~>`. One that cannot be read is reported, and skipped up to the next `}` on its
+    * line, its arguments values as anywhere: a `"` or a `}` inside an argument closes nothing; and a formatter after a
+    * `;` if any, a chain linked by `~>`. One that cannot be read is reported, and skipped up to the next `}` on its
     * line.
     */
   private def call(): Option[Part] = {
@@ -777,22 +782,27 @@ private[psi] final class Lexer(
     else while (has(offset) && !endsAfterReference(offset)) offset += 1
   }
 
-  /** Whether a `~>` stands at `from`, whitespace before it if any, on the line: what starts a formatter. */
-  private def arrowFrom(from: Int): Boolean = {
+  /** Where the `~` of a `~>` from `from` on stands, whitespace before it if any, on the line; -1 with none: a `~>`
+    * where the `;` before a formatter belongs.
+    */
+  private def arrowFrom(from: Int): Int = {
     var i = from
     while (has(i) && isSpace(text.charAt(i))) i += 1
-    at(i, '~') && at(i + 1, '>')
+    if (at(i, '~') && at(i + 1, '>')) i else -1
   }
 
-  /** Whether a formatter starts where reading stands, its first `~>` ahead, whitespace before it if any. */
-  def arrowAhead: Boolean = arrowFrom(offset)
+  /** Where the `~` of a `~>` ahead of reading stands, whitespace before it if any; none with no `~>` there. */
+  def arrowAhead: Option[SourceLocation] = {
+    val arrow = arrowFrom(offset)
+    if (arrow >= 0) Some(source.location(arrow)) else None
+  }
 
-  /** The part `part` makes of the formatter whose first `~>` is ahead, read by its own rules up to the `}`: in quotes,
-    * a `"` or a `}` inside an argument closes nothing. One that cannot be read, or that its arguments do not bind, is
-    * reported, and the substitution or the call it follows is skipped.
+  /** The part `part` makes of the formatter after the `;` reading stands at, read by its own rules up to the `}`: in
+    * quotes, a `"` or a `}` inside an argument closes nothing. One that cannot be read, or that its arguments do not
+    * bind, is reported, and the substitution or the call it follows is skipped.
     */
   private def formatted(part: Formatting => Part): Option[Part] = {
-    val from = offset
+    val from = offset + 1
     val stop = lineStop(from)
     val (formatting, end) =
       new FormatterParser(

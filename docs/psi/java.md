@@ -197,7 +197,7 @@ user: #prop(user)
 shout: """upper
   hi
   """
-quoted: "{$shout ~> brackets()}"
+quoted: "{$shout; brackets()}"
 ```
 
 as `greeting: "hello, world"`, `user: java`, `shout: HI` and `quoted: "[HI]"`.

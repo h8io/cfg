@@ -8,13 +8,16 @@ class FormatterMessageTest extends AnyFlatSpec with Matchers {
 
   private def text(error: PsiError): (String, Option[String]) = (error.message, error.hint)
 
-  "A formatter" should "be read, its links after a '~>', and known" in {
+  "A formatter" should "be read, after a ';', its links linked by '~>', and known" in {
     text(InvalidFormatter(at)) shouldBe
       ((
         "the formatter of a substitution cannot be read from here",
-        Some("a formatter is a chain of names with their arguments in parentheses or none, each after a '~>'")))
-    text(SemicolonFormatter(at)) shouldBe
-      (("a ';' after a substitution or a call", Some("a formatter follows a '~>', as in {$path ~> name(…)}")))
+        Some(
+          "a formatter is a ';', then a chain of names with their arguments in parentheses or none, linked by '~>'")))
+    text(ArrowBeforeFormatter(at)) shouldBe
+      (("a '~>' right after a substitution or a call", Some("a formatter follows a ';', as in {$path; name(…)}")))
+    text(SemicolonInChain(at)) shouldBe
+      (("a ';' after a link of a formatter", Some("links follow a '~>', as in {$path; t1 ~> t2(…)}")))
     text(UnknownTransformer(at, "f")) shouldBe (("unknown transformer 'f'", None))
   }
 

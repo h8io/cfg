@@ -174,7 +174,7 @@ test("markers and transformers run over values and nodes", () => {
         apply: args => node => String(node.length + Number(args.plus ?? 0)) },
     },
   });
-  assert.deepEqual(load.parse("m", 'a: """up\n  hi\n  """\nz: [1, 2]\nc: "{$z ~> count(plus: 1)}"'),
+  assert.deepEqual(load.parse("m", 'a: """up\n  hi\n  """\nz: [1, 2]\nc: "{$z; count(plus: 1)}"'),
     { a: "HI", z: ["1", "2"], c: "3" });
 });
 
@@ -183,7 +183,7 @@ test("a formatter formats what a call in a string gives, early or late", () => {
     directives: { list: { parameters: [{ name: "n", required: false }], apply: args => args.n ?? ["a", "b"] } },
     transformers: { count: { apply: () => node => String(node.length) } },
   });
-  assert.deepEqual(load.parse("f", 'z: [1, 2, 3]\na: "{#list ~> join(\"+\")}"\nb: "{#list($z) ~> count}"'),
+  assert.deepEqual(load.parse("f", 'z: [1, 2, 3]\na: "{#list; join(\"+\")}"\nb: "{#list($z); count}"'),
     { z: ["1", "2", "3"], a: "a+b", b: "3" });
 });
 
@@ -195,9 +195,9 @@ test("a formatter chains transformers between nodes and strings", () => {
       wrapped: { from: "string", to: "node", apply: () => text => ["<" + text + ">"] },
     },
   });
-  assert.deepEqual(load.parse("c", 'a: x\nb: "{$a ~> pair ~> join(\"-\") ~> shout}"\nc: "{$a ~> wrapped ~> join(\"\")}"'),
+  assert.deepEqual(load.parse("c", 'a: x\nb: "{$a; pair ~> join(\"-\") ~> shout}"\nc: "{$a; wrapped ~> join(\"\")}"'),
     { a: "x", b: "X-X", c: "<x>" });
-  const e = errorsOf(() => load.parse("c", 'a: x\nb: "{$a ~> pair}"'));
+  const e = errorsOf(() => load.parse("c", 'a: x\nb: "{$a; pair}"'));
   assert.deepEqual(e.errors.map((e) => e.kind), ["NoEncoder"]);
   assert.ok(errorsOf(() => loader({ transformers: { t: { from: "number", apply: () => x => x } } })) instanceof TypeError);
 });

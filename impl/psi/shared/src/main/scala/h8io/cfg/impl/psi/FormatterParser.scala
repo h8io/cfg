@@ -8,11 +8,11 @@ import scala.annotation.tailrec
 
 import FormatterParser.Typed
 
-/** Reads the formatter of a substitution or a call in quotes from just after its path or its call: a chain of links,
-  * each a `~>`, whitespace if any on either side of it, and a call written as a marker's is, its name by the key rule;
-  * then the `}` that closes the substitution. `line` is the rest of the source's line, up to a forbidden character, and
-  * `offsets` the offset in the source of each of its characters and of the end after them; a `"` or a `}` inside an
-  * argument's literal closes nothing. Reading starts where a `~>` is ahead, whitespace before it if any.
+/** Reads the formatter of a substitution or a call in quotes from just after its `;`: a chain of links, each a call
+  * written as a marker's is, its name by the key rule, the first after whitespace if any, each next after a `~>`,
+  * whitespace if any on either side of it; then the `}` that closes the substitution. `line` is the rest of the
+  * source's line, up to a forbidden character, and `offsets` the offset in the source of each of its characters and of
+  * the end after them; a `"` or a `}` inside an argument's literal closes nothing.
   *
   * Each call is bound to its arguments as it is read, the built-in `join` or a loader's transformer, whose handler is
   * called with them; then the types of the chain are checked, where the links meet and at its ends, a default decoder
@@ -35,16 +35,17 @@ private[psi] final class FormatterParser(
     val read = Vector.newBuilder[(Call, String)]
     @tailrec def loop(): Boolean = {
       skipSpaces()
-      i += 2
-      skipSpaces()
       val start = i
       name().flatMap(name =>
         if (at(i, '(')) arguments().map(Call(name, start, _)) else Some(Call(name, start, Vector.empty))) match {
         case Some(call) =>
           read += call -> line.subSequence(start, i).toString
           if (at(i, '}')) true
-          else if (arrowAhead()) loop()
-          else {
+          else if (arrowAhead()) {
+            skipSpaces()
+            i += 2
+            loop()
+          } else {
             closed()
             false
           }
@@ -77,11 +78,11 @@ private[psi] final class FormatterParser(
     }
 
   /** What stands after a call where neither the `}` nor a `~>` does, reported: whitespace before the `}`, a `;`, which
-    * formatters followed until they were chains, or anything else.
+    * starts a formatter and links none, or anything else.
     */
   private def closed(): Unit =
     if (has(i) && isSpace(line.charAt(i))) error(WhitespaceInSubstitution.apply, i)
-    else if (at(i, ';')) error(SemicolonFormatter.apply, i)
+    else if (at(i, ';')) error(SemicolonInChain.apply, i)
     else syntaxError()
 
   /** `call`, written `written`, bound to its arguments, with its types; none once an error has been reported. */
