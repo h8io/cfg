@@ -429,7 +429,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
 
   "A tree with injections" should "be written back as it is written" in {
     def merged(text: String): String = {
-      val parsed = Parser.parse(Source("s", text), Map.empty, 0, PsiLoader.DefaultDepthLimit, Formatters.builtIn)
+      val parsed = Parser.parse(Source("s", text), Map.empty, 0, PsiLoader.DefaultDepthLimit, Transformers.builtIn)
       parsed.errors shouldBe Nil
       Render.document(Merge(::((parsed.value, at(1, 1)), Nil)).value)
     }

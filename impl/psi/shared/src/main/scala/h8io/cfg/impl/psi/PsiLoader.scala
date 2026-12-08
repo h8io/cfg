@@ -4,7 +4,7 @@ import h8io.cfg.{Id, Node}
 
 /** A Psi loader with the directives, markers and transformers it was built with; [[Psi]] is the one with nothing added.
   */
-final class PsiLoader private[psi] (settings: Settings, formatters: Formatters) extends PsiLoaderPlatform {
+final class PsiLoader private[psi] (settings: Settings, transformers: Transformers) extends PsiLoaderPlatform {
   import settings.{characterLimit, depthLimit, nodeLimit, readBytes, readTime}
 
   private val directives: Map[String, Directive] = settings.directives.toMap
@@ -37,7 +37,7 @@ final class PsiLoader private[psi] (settings: Settings, formatters: Formatters) 
     */
   def check(name: String, text: String): List[PsiError] =
     PsiLoader
-      .distinct(Parser.parse(Source(name, text), markers, 0, depthLimit, formatters).errors)
+      .distinct(Parser.parse(Source(name, text), markers, 0, depthLimit, transformers).errors)
       .sortBy(_.location.order(name :: Nil))
 
   private[psi] def load(
@@ -46,7 +46,7 @@ final class PsiLoader private[psi] (settings: Settings, formatters: Formatters) 
     val handlers = this.handlers
     val parsed = Result.sequence(sources.map {
       case Right(source) =>
-        Expand(source, handlers, disabled, markers, formatters, limits).map {
+        Expand(source, handlers, disabled, markers, transformers, limits).map {
           case (document, included) =>
             Some((document, source.name, included))
         }
@@ -59,7 +59,7 @@ final class PsiLoader private[psi] (settings: Settings, formatters: Formatters) 
         case (document, name, included) :: rest =>
           val located = rest.map { case (document, name, _) => (document, SourceLocation(name, 1, 1)) }
           val calls =
-            new Expand.Calls(handlers, disabled, markers, formatters, limits)
+            new Expand.Calls(handlers, disabled, markers, transformers, limits)
           val tree = Merge(::((document, SourceLocation(name, 1, 1)), located)).value
           val (merged, late) = Resolve.within(tree, limits, calls)
           // merging and resolving go by key, not by source: the errors are put back in the order of the sources,
