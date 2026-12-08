@@ -755,22 +755,31 @@ final case class BuiltInMarkerAfterLoaders(location: SourceLocation, name: Strin
   override def hint: Option[String] = Some("put the built-in markers first")
 }
 
-/** The formatter after a substitution or a call cannot be read: links, each a `~>` and a name by the key rule with
-  * arguments in parentheses or none, then the `}`. The error points at the first character that does not fit, and the
-  * substitution is skipped.
+/** The formatter after a substitution or a call cannot be read: after a `;`, links, each a name by the key rule with
+  * arguments in parentheses or none, each next after a `~>`, then the `}`. The error points at the first character that
+  * does not fit, and the substitution is skipped.
   */
 final case class InvalidFormatter(location: SourceLocation) extends PsiError {
   def message: String = "the formatter of a substitution cannot be read from here"
 
   override def hint: Option[String] =
-    Some("a formatter is a chain of names with their arguments in parentheses or none, each after a '~>'")
+    Some("a formatter is a ';', then a chain of names with their arguments in parentheses or none, linked by '~>'")
 }
 
-/** A `;` after a substitution or a call, or after a link of its formatter: a formatter's links each follow a `~>`. */
-final case class SemicolonFormatter(location: SourceLocation) extends PsiError {
-  def message: String = "a ';' after a substitution or a call"
+/** A `~>` right after a substitution or a call, at the `~`: a formatter follows a `;`, its links after the first each a
+  * `~>`.
+  */
+final case class ArrowBeforeFormatter(location: SourceLocation) extends PsiError {
+  def message: String = "a '~>' right after a substitution or a call"
 
-  override def hint: Option[String] = Some("a formatter follows a '~>', as in {$path ~> name(…)}")
+  override def hint: Option[String] = Some("a formatter follows a ';', as in {$path; name(…)}")
+}
+
+/** A `;` after a link of a formatter: the links of a chain each follow a `~>`. */
+final case class SemicolonInChain(location: SourceLocation) extends PsiError {
+  def message: String = "a ';' after a link of a formatter"
+
+  override def hint: Option[String] = Some("links follow a '~>', as in {$path; t1 ~> t2(…)}")
 }
 
 /** A transformer the loader has no handler for, and that is not the built-in `join`; `name` is its name. */
@@ -837,7 +846,7 @@ final case class EncoderFailed(location: SourceLocation, tpe: String, error: Tra
   override def hint: Option[String] = error.hint
 }
 
-/** A formatted substitution or call marked with a `*`, `{\$a* ~> f(…)}` or `{#d* ~> f(…)}`: what a formatter gives is a
+/** A formatted substitution or call marked with a `*`, `{\$a*; f(…)}` or `{#d*; f(…)}`: what a formatter gives is a
   * string, which is neither fields nor elements.
   */
 final case class FormattedInjection(location: SourceLocation) extends PsiError {
@@ -911,7 +920,7 @@ final case class DirectiveNotScalar(location: SourceLocation, name: String) exte
   def message: String = Message.directive(name) + " in a string gave something other than a scalar"
 
   override def hint: Option[String] =
-    Some("format it, as in '{#name(…) ~> join(\",\")}', or make it the value of a field")
+    Some("format it, as in '{#name(…); join(\",\")}', or make it the value of a field")
 }
 
 /** A call of a directive the loader has no handler for. */

@@ -1,19 +1,23 @@
-11 errors in 1 source
+13 errors in 1 source
 formatter-errors.psi
-  4:20: a ';' after a substitution or a call
-        hint: a formatter follows a '~>', as in {$path ~> name(…)}
-  5:30: whitespace inside '{$…}' or after a formatter
+  4:17: a '~>' right after a substitution or a call
+        hint: a formatter follows a ';', as in {$path; name(…)}
+  5:31: a ';' after a link of a formatter
+        hint: links follow a '~>', as in {$path; t1 ~> t2(…)}
+  6:28: whitespace inside '{$…}' or after a formatter
         hint: remove it
-  8:22: unknown transformer 'csv'
-  9:22: argument 'separator' is required and not given
-  12:33: transformer 'join' takes h8io.cfg.Node.ISome[h8io.cfg.Id], but 'join' before it gives java.lang.String
-  15:12: a formatted substitution or call cannot inject: a string is no fields or elements
+  9:20: unknown transformer 'csv'
+  10:20: argument 'separator' is required and not given
+  13:31: transformer 'join' takes h8io.cfg.Node.ISome[h8io.cfg.Id], but 'join' before it gives java.lang.String
+  16:12: a formatted substitution or call cannot inject: a string is no fields or elements
          hint: remove the '*', or the formatter
-  16:10: a formatted substitution or call cannot inject: a string is no fields or elements
+  17:10: a formatted substitution or call cannot inject: a string is no fields or elements
          hint: remove the '*', or the formatter
-  19:26: unknown transformer 'csv'
-  21:44: transformer 'join' takes h8io.cfg.Node.ISome[h8io.cfg.Id], but 'join' before it gives java.lang.String
-  22:41: whitespace inside '{$…}' or after a formatter
+  20:24: unknown transformer 'csv'
+  22:42: transformer 'join' takes h8io.cfg.Node.ISome[h8io.cfg.Id], but 'join' before it gives java.lang.String
+  23:39: whitespace inside '{$…}' or after a formatter
          hint: remove it
-  23:31: a ';' after a substitution or a call
-         hint: a formatter follows a '~>', as in {$path ~> name(…)}
+  24:28: a '~>' right after a substitution or a call
+         hint: a formatter follows a ';', as in {$path; name(…)}
+  25:42: a ';' after a link of a formatter
+         hint: links follow a '~>', as in {$path; t1 ~> t2(…)}

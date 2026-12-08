@@ -34,7 +34,7 @@ class HardeningTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChe
   "A line of many formatters" should "load in time linear in its length" in {
     // each formatter copied the rest of its line, which took minutes on this one
     val n = 200000
-    Psi.parse("s", "h: [a]\nx: \"" + "{$h ~> join(',')}" * n + "\"").map(_("x")) match {
+    Psi.parse("s", "h: [a]\nx: \"" + "{$h; join(',')}" * n + "\"").map(_("x")) match {
       case Right(h8io.cfg.Node.IScalar(_, _, value, _)) => value shouldBe "a" * n
       case other => fail(other.toString)
     }

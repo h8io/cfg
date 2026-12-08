@@ -5,23 +5,23 @@ cluster {
 
 // in quotes a formatter turns what a substitution finds into text: `join` puts the elements of a sequence with a
 // separator
-url: "jdbc:postgresql://{$cluster.hosts ~> join(",")}:{$cluster.port}/orders"
+url: "jdbc:postgresql://{$cluster.hosts; join(",")}:{$cluster.port}/orders"
 
 // alone in the quotes it is the whole string, with only the tag written before it
-list: @csv "{$cluster.hosts ~> join(", ")}"
+list: @csv "{$cluster.hosts; join(", ")}"
 
 // in quotes the call is read by its own rules: a quote or a brace in an argument closes nothing
-quoted: "\{{$cluster.hosts ~> join("}, {")}}"
+quoted: "\{{$cluster.hosts; join("}, {")}}"
 
 // in brackets and after a `- ` the string is one element
 pairs:
-  - "{$cluster.hosts ~> join("+")}"
-  - ["{$cluster.hosts ~> join("|")}", last]
+  - "{$cluster.hosts; join("+")}"
+  - ["{$cluster.hosts; join("|")}", last]
 
 // optional, with nothing found: no formatter is called, and it reads as the empty string
-replicas: "{$?cluster.replicas ~> join(",")}"
+replicas: "{$?cluster.replicas; join(",")}"
 
 banner:
   """
-  Serving {$cluster.hosts ~> join(" and ")}
+  Serving {$cluster.hosts; join(" and ")}
   """

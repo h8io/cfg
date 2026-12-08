@@ -68,12 +68,12 @@ private[psi] object Token {
   /** `\$path`, or `{\$path}` in quotes, `\$?path` or `{\$?path}` when `optional`, found at `location`. */
   final case class Reference(path: Path, optional: Boolean, location: SourceLocation) extends Part
 
-  /** `{\$path ~> name(…)}`, in quotes: a reference, and the formatter called on what it finds, bound to its arguments.
+  /** `{\$path; name(…)}`, in quotes: a reference, and the formatter called on what it finds, bound to its arguments.
     */
   final case class Formatted(reference: Reference, formatting: Formatting) extends Part
 
-  /** `{#name(…)}` in quotes, a call whose result is part of the string, or `{#name(…) ~> f(…)}`, what it gives
-    * formatted by `formatting`: not expanded yet, or late.
+  /** `{#name(…)}` in quotes, a call whose result is part of the string, or `{#name(…); f(…)}`, what it gives formatted
+    * by `formatting`: not expanded yet, or late.
     */
   final case class Calling(call: AST.Call, formatting: Option[Formatting] = None) extends Part
 
@@ -90,8 +90,8 @@ private[psi] object Token {
     */
   final case class Formatting(decoder: Option[Coding], links: ::[Link], encoder: Option[Coding]) {
 
-    /** As written after the path, each link after a ` ~> `. */
-    def written: String = links.iterator.map(" ~> " + _.call).mkString
+    /** As written after the path: `; `, then the links, each next after a ` ~> `. */
+    def written: String = links.iterator.map(_.call).mkString("; ", " ~> ", "")
   }
 
   /** A default decoder or encoder put at an end of a chain: the type it decodes or encodes, and its function. */

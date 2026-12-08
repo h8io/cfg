@@ -130,7 +130,7 @@ export interface Marker {
 }
 
 /**
- * A link of a formatter, `{$path ~> name(…) ~> …}` or `{#call(…) ~> name(…)}`, in quotes: called with its arguments
+ * A link of a formatter, `{$path; name(…) ~> …}` or `{#call(…); name(…)}`, in quotes: called with its arguments
  * when the source is read, the function it gives, when the substitution is resolved, with what the link before it gave,
  * or the node found, or the node the call gave. It takes a node unless `from` says a string, and gives a string unless
  * `to` says a node; a chain starts from a node and ends in a string, and a string between links is a scalar's text

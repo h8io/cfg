@@ -3,7 +3,7 @@ package h8io.cfg.impl.psi
 import h8io.cfg.{Id, Location, Node}
 import h8io.reflect.Type
 
-/** A transformer, a link of the formatter of a substitution or a call in quotes, `{\$path ~> t1 ~> t2(…)}`: it takes a
+/** A transformer, a link of the formatter of a substitution or a call in quotes, `{\$path; t1 ~> t2(…)}`: it takes a
   * value of type `I`, given by the link before it or the node found, and gives one of type `O`, to the next link or as
   * the text the formatter gives. One is registered with a loader under a name through [[PsiBuilder.withTransformer]],
   * and a [[Decoder]] or an [[Encoder]] by its type through [[PsiBuilder.withDefaultDecoder]] and

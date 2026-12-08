@@ -233,11 +233,11 @@ public final class JavaTest {
   @Test
   public void markerAndFormatter() {
     Either<PsiErrors, Node.IMap<Id.Root>> loaded =
-        loader.apply(source("a: \"\"\"upper\n  hi\n  \"\"\""), source("b: \"{$a ~> brackets()}\""));
+        loader.apply(source("a: \"\"\"upper\n  hi\n  \"\"\""), source("b: \"{$a; brackets()}\""));
     assertEquals("HI", scalar(loaded, "a"));
     assertEquals("[HI]", scalar(loaded, "b"));
     assertTrue(
-        scalar(loader.apply(source("a { b: 1 }\nc: \"{$a ~> brackets()}\"")), "c")
+        scalar(loader.apply(source("a { b: 1 }\nc: \"{$a; brackets()}\"")), "c")
             .contains("only a scalar is bracketed"));
   }
 
@@ -252,7 +252,7 @@ public final class JavaTest {
                         + "shout: \"\"\"upper\n"
                         + "  hi\n"
                         + "  \"\"\"\n"
-                        + "quoted: \"{$shout ~> brackets()}\"\n")));
+                        + "quoted: \"{$shout; brackets()}\"\n")));
     assertEquals("greeting,user,shout,quoted", keys(root));
     assertEquals("hello, world", text(root.apply("greeting")));
     assertEquals("java", text(root.apply("user")));

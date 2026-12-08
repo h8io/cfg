@@ -159,9 +159,9 @@ copy: $hosts*
 
 ## Formatters
 
-`{$path ~> name(arguments)}`, in quotes, turns the node at `path` into text with a formatter:
-`"{$hosts ~> join(",")}"` puts the hosts one after another, a `,` between them. A formatter is a chain of
-transformers, each after a `~>` and given what the one before gave: `"{$at ~> instant ~> plus(1h) ~> iso}"`. A loader
+`{$path; name(arguments)}`, in quotes, turns the node at `path` into text with a formatter:
+`"{$hosts; join(",")}"` puts the hosts one after another, a `,` between them. A formatter is a chain of
+transformers linked by `~>`, each given what the one before gave: `"{$at; instant ~> plus(1h) ~> iso}"`. A loader
 may be [built](api.md#building-a-loader) with transformers of its own ([Extending](extending.md#transformers)); `join`
 is the one every loader has.
 
@@ -173,25 +173,26 @@ is the one every loader has.
   where its last gives something else, its default encoder last. A loader decodes text by itself, and anything else
   only with a default of its own; a chain that needs one the loader has not is an error.
 - What a formatter gives is part of the string it stands in, which takes only the tag written before it. It is never
-  an injection: `{$hosts* ~> join(",")}` is an error.
-- A [call in a string](directives.md#in-a-string) takes a formatter as a path does, `{#name(…) ~> join(",")}`, and has
+  an injection: `{$hosts*; join(",")}` is an error.
+- A [call in a string](directives.md#in-a-string) takes a formatter as a path does, `{#name(…); join(",")}`, and has
   whatever it gives formatted.
-- `{$?path ~> …}` with nothing at `path` calls no transformer, and reads as the empty string. A field left out when the
-  substitution finds nothing has no spelling with a formatter: `"{$?hosts ~> join(",")}"` is `""`.
-- A formatter is written in quotes only, on one line. Whitespace on either side of a `~>` is optional,
-  `"{$hosts~>join(",")}"` being the same, and none stands before the `}`. A `;` where a `~>` belongs is an error,
-  with a hint: a formatter followed a `;` before it was a chain.
+- `{$?path; …}` with nothing at `path` calls no transformer, and reads as the empty string. A field left out when the
+  substitution finds nothing has no spelling with a formatter: `"{$?hosts; join(",")}"` is `""`.
+- A formatter is written in quotes only, on one line. It follows a `;` with no whitespace before it, as there is none
+  in a path, and whitespace after it is optional; so is whitespace on either side of a `~>`,
+  `"{$at;instant~>iso}"` and `"{$at; instant ~> iso}"` being the same. None stands before the `}`. A `~>` right
+  after the path, where the `;` belongs, is an error, with a hint, and so is a `;` between two links.
 - The arguments are literals, strings, integers and bare names, read by their own rules, so a `"` or a `}` inside one
-  closes nothing: `"hosts: {$hosts ~> join(", ")}"` is one string. A substitution or a call in one is an error, unlike
+  closes nothing: `"hosts: {$hosts; join(", ")}"` is one string. A substitution or a call in one is an error, unlike
   in a [directive's](directives.md#arguments).
 
 ```scala mdoc:passthrough
 Example.psi("""
 hosts: [db1, db2, db3]
-url: "jdbc:postgresql://{$hosts ~> join(",")}/orders"
-list: @csv "{$hosts ~> join(", ")}"
+url: "jdbc:postgresql://{$hosts; join(",")}/orders"
+list: @csv "{$hosts; join(", ")}"
 banner: QQQ
-  Serving {$hosts ~> join(" and ")}
+  Serving {$hosts; join(" and ")}
   QQQ
 """)
 ```

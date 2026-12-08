@@ -94,7 +94,7 @@ home: #env($hosts)
 
 `$?path` with nothing at `path` is left out: a field disappears, and an element is dropped. Inside a string it is
 empty, so that `"jdbc:{$?db.host}/orders"` silently loses its host, and a value in quotes is never left out:
-`a: "{$?b}"` is `""` when `b` is missing, where `a: $?b` leaves `a` out. `{$?path ~> join(",")}` is no different: with
+`a: "{$?b}"` is `""` when `b` is missing, where `a: $?b` leaves `a` out. `{$?path; join(",")}` is no different: with
 nothing at `path` no formatter is called, and the string is empty.
 
 ## A replacing value brings its own tag only
@@ -269,14 +269,14 @@ pattern: "{$prefix}*"
 
 ## A formatter needs quotes
 
-`{$path ~> name(…)}` formats only in quotes ([formatters](substitutions.md#formatters)). Outside them, `$hosts` is a
-substitution and `~>join(-)` text after it, a concatenation, and the error says that a sequence is no part of a
+`{$path; name(…)}` formats only in quotes ([formatters](substitutions.md#formatters)). Outside them, `$hosts` is a
+substitution and `;join(-)` text after it, a concatenation, and the error says that a sequence is no part of a
 string, with no word of a formatter:
 
 ```scala mdoc:passthrough
 Example.psi("""
 hosts: [a, b]
-bare: $hosts~>join(-)
+bare: $hosts;join(-)
 """)
 ```
 
@@ -285,22 +285,22 @@ In quotes, `$hosts` with no braces is text, and the value is taken as written:
 ```scala mdoc:passthrough
 Example.psi("""
 hosts: [a, b]
-quoted: "$hosts ~> join(-)"
+quoted: "$hosts; join(-)"
 """)
 ```
 
 ## A formatter gives a string, and no tag
 
 A formatted substitution is part of a string, never the fields or elements of what it finds: marked with a `*`,
-`{$hosts* ~> join(",")}`, it is an error. Nor does the string keep the node's tag, as `$path` does: it has only the one
+`{$hosts*; join(",")}`, it is an error. Nor does the string keep the node's tag, as `$path` does: it has only the one
 written before it:
 
 ```scala mdoc:passthrough
 Example.psi("""
 hosts: @hosts [a, b]
 copy: $hosts
-joined: "{$hosts ~> join(",")}"
-tagged: @csv "{$hosts ~> join(",")}"
+joined: "{$hosts; join(",")}"
+tagged: @csv "{$hosts; join(",")}"
 """)
 ```
 

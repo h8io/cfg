@@ -115,7 +115,7 @@ Psi.check("app.psi", "a: 1\nb:c\nd: $nowhere")
 | `withSizeLimit(nodes, characters)` | limits what a load adds to its sources, the nodes grafts copy and directives' fragments bring and the characters concatenations build, rather than to 1 000 000 and 10 000 000: about 350 000 nodes fill a 64 MB heap |
 | `withDirective(name, directive)` | adds a directive of its own, called `#name` ([Extending](extending.md#directives)) |
 | `withMarker(name, marker)` | adds a marker of its own, written `name` ([Extending](extending.md#markers)) |
-| `withTransformer(name, transformer)` | adds a transformer of its own, a link of a formatter, called `{$path ~> name(…)}` or `{#call(…) ~> name(…)}` in quotes ([Extending](extending.md#transformers)) |
+| `withTransformer(name, transformer)` | adds a transformer of its own, a link of a formatter, called `{$path; name(…)}` or `{#call(…); name(…)}` in quotes ([Extending](extending.md#transformers)) |
 | `withDefaultDecoder(decoder)` | adds the default decoder of the type it gives, put before a formatter whose first link takes that type ([Extending](extending.md#transformers)) |
 | `withDefaultEncoder(encoder)` | adds the default encoder of the type it takes, put after a formatter whose last link gives that type ([Extending](extending.md#transformers)) |
 

@@ -46,10 +46,10 @@ tag and location, `node.value` the text of a scalar and `node.toJS()` any of the
 substitution among its arguments is made once substitutions are resolved, and given what they found. A marker and a
 transformer are given theirs as strings, literals being all they take.
 
-A formatter, `"{$hosts ~> count}"`, is a chain of transformers linked by `~>`, each given what the one before gave: a
+A formatter, `"{$hosts; count}"`, is a chain of transformers linked by `~>`, each given what the one before gave: a
 transformer takes a node, or a string with `from: "string"`, a scalar's text where it starts the chain
-(`"{$name ~> upper}"`), and gives a string, or with `to: "node"` a value as a directive gives one; the chain ends in a
-string, `"{$hosts ~> count ~> upper}"`.
+(`"{$name; upper}"`), and gives a string, or with `to: "node"` a value as a directive gives one; the chain ends in a
+string, `"{$hosts; count ~> upper}"`.
 
 A handler fails by throwing `HandlerError(message, hint)`, reported where it was called; anything else it throws goes on
 out of the load. A directive gives a value — strings, numbers, booleans, `null`, arrays, objects, nodes, or

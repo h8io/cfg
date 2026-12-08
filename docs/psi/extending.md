@@ -87,8 +87,8 @@ object Base64Marker extends Marker {
 
 ## Transformers
 
-A formatter turns what a substitution finds into text, `{$path ~> name(arguments)}` in quotes
-([Substitutions](substitutions.md#formatters)), or what a call gives, `{#call(…) ~> name(arguments)}`: a chain of
+A formatter turns what a substitution finds into text, `{$path; name(arguments)}` in quotes
+([Substitutions](substitutions.md#formatters)), or what a call gives, `{#call(…); name(arguments)}`: a chain of
 transformers, each given what the one before gave. A `Transformer[I, O]` takes an `I` and gives an `O`, and says
 which, `in` and `out`, as an `h8io.reflect.Type`, which knows `List[Int]` from `List[String]` and is summoned by a macro,
 `Type[Int]`; on Scala 2.13 the macro needs the compiler's reflection API, `"org.scala-lang" % "scala-reflect" %
@@ -97,7 +97,8 @@ that gives a string.
 
 The types are checked when a source is read: what a link gives conforms to what the next takes, and where a chain does
 not start from a node or end in a string, the loader puts its default decoder of the first link's type before it, or
-its default encoder of the last one's after it, the type matched exactly. `withDefaultDecoder` and
+its default encoder of the last one's after it, the type matched exactly: in `{$at; instant ~> iso}` a default decoder
+may stand at the `;` and a default encoder at the `}`, never at a `~>`. `withDefaultDecoder` and
 `withDefaultEncoder` register one, a type having one at most; a default takes no arguments, a file having no place for
 them, and is called with none once, when the loader is built. Every loader decodes `String`, a scalar's text, so that a
 transformer of text needs nothing more. A decoder named in the file starts its chain itself, the default then not
@@ -193,8 +194,8 @@ val app = {
   write("motd.txt", "Hello")
   write(
     "app.psi",
-    "motd: #text(file: motd)\nport: 5432\npadded: \"{$port ~> pad(8, with: 0)}\"\n" +
-      "address: \"0x{$port ~> hex ~> pad(8, with: 0)}\"\n" +
+    "motd: #text(file: motd)\nport: 5432\npadded: \"{$port; pad(8, with: 0)}\"\n" +
+      "address: \"0x{$port; hex ~> pad(8, with: 0)}\"\n" +
       "greeting: \"\"\"base64\n  aGVsbG8sIHdvcmxk\n  \"\"\"\n")
   dir.resolve("app.psi").toUri.toURL
 }
@@ -205,8 +206,8 @@ With `motd.txt` holding `Hello`, and `app.psi` next to it:
 ```
 motd: #text(file: motd)
 port: 5432
-padded: "{$port ~> pad(8, with: 0)}"
-address: "0x{$port ~> hex ~> pad(8, with: 0)}"
+padded: "{$port; pad(8, with: 0)}"
+address: "0x{$port; hex ~> pad(8, with: 0)}"
 greeting: """base64
   aGVsbG8sIHdvcmxk
   """
@@ -228,10 +229,10 @@ are reported with the errors of the syntax, before any substitution is resolved,
 first to be fixed; a default decoder fails at the substitution, saying where what it decodes is:
 
 ```scala mdoc
-println(loader.parse("app.psi", "a: \"{$b ~> pad(-1)}\"\nb: x\nc: \"{$d ~> pad(3)}\"\nd: [x]").fold(_.message, _.toString))
-println(loader.parse("app.psi", "b: x\nc: \"{$d ~> pad(3)}\"\nd: [x]").fold(_.message, _.toString))
-println(loader.parse("app.psi", "a: \"{$b ~> pad(3) ~> hex}\"\nb: x").fold(_.message, _.toString))
-println(loader.parse("app.psi", "c: \"{$d ~> hex}\"\nd: x").fold(_.message, _.toString))
+println(loader.parse("app.psi", "a: \"{$b; pad(-1)}\"\nb: x\nc: \"{$d; pad(3)}\"\nd: [x]").fold(_.message, _.toString))
+println(loader.parse("app.psi", "b: x\nc: \"{$d; pad(3)}\"\nd: [x]").fold(_.message, _.toString))
+println(loader.parse("app.psi", "a: \"{$b; pad(3) ~> hex}\"\nb: x").fold(_.message, _.toString))
+println(loader.parse("app.psi", "c: \"{$d; hex}\"\nd: x").fold(_.message, _.toString))
 ```
 
 A builder reports every error of its configuration at once:

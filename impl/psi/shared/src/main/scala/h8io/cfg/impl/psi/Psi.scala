@@ -24,8 +24,9 @@ import h8io.cfg.{Id, Node}
   * ==Substitutions==
   * `\$path` grafts the node at `path` whole, looked up in the merged tree; `\$?path` with nothing there drops its field
   * or element. In quotes `{\$path}` is part of the string, and `{\$?path}` with nothing there reads as empty;
-  * `{\$path ~> name(…)}` turns the node into text with the transformer registered as `name`, the built-in `join` or one
-  * of the loader's own, a chain of them linked by `~>`, and `{#name(…)}` puts there the scalar a directive gives.
+  * `{\$path; name(…)}` turns the node into text with the transformer registered as `name`, the built-in `join` or one
+  * of the loader's own, or a chain of them linked by `~>`, `{\$path; t1 ~> t2(…)}`, and `{#name(…)}` puts there the
+  * scalar a directive gives.
   *
   * ==Directives==
   * `#name(…)` is expanded by the handler registered for it, while its source is read; [[builder]] builds a loader with

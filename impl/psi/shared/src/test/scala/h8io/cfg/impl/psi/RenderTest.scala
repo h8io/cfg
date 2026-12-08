@@ -137,7 +137,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     roundTrip("a: 1\nb { c: x, d { } }\ne: null\nm: @z { k: @t v }\nc: [1, [2], {d: 3}, {}, @t {e: 4}]")
     roundTrip("a: [\"x:\", @t \"z:\", \"-\", [[{b: 1, c: [@t {d: 2}]}]], @u [], $x]")
     roundTrip("`a b`: @`t:x` \"q\\\"b\\\\d$x${y}\\{#z}\"\nf: x$g/y\nh: \"{$i}\"\ns: \"\"")
-    roundTrip("a: @t \"{$?h ~> join(\", \")}\"\nb: \"<{$h ~> join(\"}\\\"\")}>\"\nc: [\"{$h ~> join(x)}\"]")
+    roundTrip("a: @t \"{$?h; join(\", \")}\"\nb: \"<{$h; join(\"}\\\"\")}>\"\nc: [\"{$h; join(x)}\"]")
     roundTrip("a: [$b*, @t $c, $?d*]\ne: @t $f*\ng: $?h*\ni:\n  - $j*\n  - $k")
     // a value below an optional substitution, which it stands for when that finds nothing
     roundTrip("a: 1\na: $?x\nb: [c]\nb: $?y*\nb: $?z")
@@ -148,8 +148,8 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   }
 
   it should "write a formatted substitution with its call as written" in {
-    Render.document(tree("a: @t \"{$?h ~> join(\", \")}\"\nb: \"x{$h ~> join(';')}\"")) shouldBe
-      "a: @t \"{$?h ~> join(\", \")}\"\nb: \"x{$h ~> join(';')}\"\n"
+    Render.document(tree("a: @t \"{$?h; join(\", \")}\"\nb: \"x{$h; join(';')}\"")) shouldBe
+      "a: @t \"{$?h; join(\", \")}\"\nb: \"x{$h; join(';')}\"\n"
   }
 
   private val strings: Gen[String] =

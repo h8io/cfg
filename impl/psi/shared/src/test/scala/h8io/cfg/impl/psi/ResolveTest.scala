@@ -105,7 +105,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     }
     val lookups = "\nk3: $s[3]\nk0: $s[0]\nk5: $?s[5]\nk2: $s[2]\nk4: $s[4]\nk1: $s[1]"
     values(
-      "t: [a, b]\ns: [x, $t*, $?n, \"{$t ~> join(\"-\")}\", y]" + lookups, "k0", "k1", "k2", "k3", "k4", "k5") shouldBe
+      "t: [a, b]\ns: [x, $t*, $?n, \"{$t; join(\"-\")}\", y]" + lookups, "k0", "k1", "k2", "k3", "k4", "k5") shouldBe
       Seq("x", "a", "b", "a-b", "y", "INone(Key(k5,Root))")
     // an injection after a key gives its sequence anew to each lookup
     values("t: [a, b]\ns: $t*\nk2: $?s[2]\nk1: $s[1]\nk0: $s[0]", "k0", "k1", "k2") shouldBe
@@ -129,8 +129,8 @@ class ResolveTest extends AnyFlatSpec with Matchers {
 
   it should "count a formatted substitution as one element, resolved only when optional" in {
     // required, it is one element, a string: resolving it to count was a cycle when it referred into its own sequence
-    loaded("a: [\"{$a[1] ~> join(\",\")}\", [z]]").toString shouldBe "a:\n  - z\n  - - z\n"
-    loaded("a: [\"{$a[-1] ~> join(\",\")}\", [z]]").toString shouldBe "a:\n  - z\n  - - z\n"
+    loaded("a: [\"{$a[1]; join(\",\")}\", [z]]").toString shouldBe "a:\n  - z\n  - - z\n"
+    loaded("a: [\"{$a[-1]; join(\",\")}\", [z]]").toString shouldBe "a:\n  - z\n  - - z\n"
   }
 
   it should "take the last of a list gathered from several, located where it was written" in {
@@ -235,7 +235,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     shown("a: 1\na: $?missing") shouldBe "1"
     shown("a: [1]\na: $?missing*") shouldBe "- 1"
     // a value in quotes is a string, which an optional substitution finding nothing leaves empty
-    shown("a: null\nh: [x]\na: \"{$?missing ~> join(\",\")}\"") shouldBe ""
+    shown("a: null\nh: [x]\na: \"{$?missing; join(\",\")}\"") shouldBe ""
     shown("x: 2\na: \"v{$x}\"\na: $?missing\na: $?none") shouldBe "v2"
     // a value found replaces it, a map merging over none of it
     shown("a: 1\nb { c: 2 }\na: $?b") shouldBe "c: 2"

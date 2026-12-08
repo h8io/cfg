@@ -85,8 +85,8 @@ class RelativeTest extends AnyFlatSpec with Matchers {
   }
 
   it should "build a string, quoted or not, formatted too, its node at the path it led to" in {
-    shown("a {\n  h: db\n  s: [x, y]\n  u: jdbc:$.h/x\n  v: \"{$.h}:{$?.p}\"\n  w: \"{$.s ~> join(\",\")}\"\n" +
-      "  f: \"{$..a.s ~> shows}\"\n  g: \"\"\"keeps\n    {$.h}\n    \"\"\"\n}") shouldBe
+    shown("a {\n  h: db\n  s: [x, y]\n  u: jdbc:$.h/x\n  v: \"{$.h}:{$?.p}\"\n  w: \"{$.s; join(\",\")}\"\n" +
+      "  f: \"{$..a.s; shows}\"\n  g: \"\"\"keeps\n    {$.h}\n    \"\"\"\n}") shouldBe
       "a:\n  h: db\n  s:\n    - x\n    - y\n  u: jdbc:db/x\n  v: db:\n  w: \"x,y\"\n  f: \"a.s=- x;- y\"\n  g: db\n"
   }
 
@@ -113,7 +113,7 @@ class RelativeTest extends AnyFlatSpec with Matchers {
   }
 
   they should "start in a string where the string stands" in {
-    shown("a {\n  x: 1\n  f: \"{#echo($.x) ~> shows}\"\n}") shouldBe "a:\n  x: 1\n  f: \"=a: 1\"\n"
+    shown("a {\n  x: 1\n  f: \"{#echo($.x); shows}\"\n}") shouldBe "a:\n  x: 1\n  f: \"=a: 1\"\n"
   }
 
   "What a call gives" should "start where it is put" in {
@@ -122,11 +122,11 @@ class RelativeTest extends AnyFlatSpec with Matchers {
   }
 
   it should "go up from what it gave in a string to where the string stands" in {
-    shown("a {\n  x: 1\n  f: \"{#source(text: 'p: $..x') ~> shows}\"\n}") shouldBe "a:\n  x: 1\n  f: \"=p: 1\"\n"
+    shown("a {\n  x: 1\n  f: \"{#source(text: 'p: $..x'); shows}\"\n}") shouldBe "a:\n  x: 1\n  f: \"=p: 1\"\n"
   }
 
   it should "start in a string, formatted, at what it gave" in {
-    shown("a {\n  x: 1\n  f: \"{#source(text: 'p: 2, q: $.p') ~> shows}\"\n}") shouldBe
+    shown("a {\n  x: 1\n  f: \"{#source(text: 'p: 2, q: $.p'); shows}\"\n}") shouldBe
       "a:\n  x: 1\n  f: \"=p: 2;q: 2\"\n"
   }
 
@@ -152,7 +152,7 @@ class RelativeTest extends AnyFlatSpec with Matchers {
   }
 
   "A path going up past the root" should "be an error with those of the directives, wherever it stands" in {
-    errors("a: $..x\nb: [$...x]\nc { $...x* }\nd: $..x*\ne: \"{$..x}\"\nf: \"{$..x ~> join(\",\")}\"") shouldBe
+    errors("a: $..x\nb: [$...x]\nc { $...x* }\nd: $..x*\ne: \"{$..x}\"\nf: \"{$..x; join(\",\")}\"") shouldBe
       List(
         PastRoot(at(1, 4), "..x"),
         PastRoot(at(2, 5), "...x"),
@@ -175,7 +175,7 @@ class RelativeTest extends AnyFlatSpec with Matchers {
     val inside = SourceLocation("t", 1, 4)
     errors("t: 'y: $...x'\nk: #source($t)") shouldBe List(PastRoot(inside, "...x"))
     errors("k: #source(text: 'y: $...x')") shouldBe List(PastRoot(inside, "...x"))
-    errors("k: \"{#source(text: 'y: $...x') ~> shows}\"") shouldBe List(PastRoot(inside, "...x"))
+    errors("k: \"{#source(text: 'y: $...x'); shows}\"") shouldBe List(PastRoot(inside, "...x"))
     errors("k { #source(text: 'y: $...x')* }") shouldBe List(PastRoot(inside, "...x"))
   }
 
