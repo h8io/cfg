@@ -26,7 +26,7 @@ class RelativeTest extends AnyFlatSpec with Matchers {
   }
 
   /** Writes what it formats as Psi on one line, `id` the path of its node. */
-  private object Shows extends NodeFormatter {
+  private object Shows extends NodeToString {
     val parameters: Seq[Parameter] = Nil
 
     def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, String]] =

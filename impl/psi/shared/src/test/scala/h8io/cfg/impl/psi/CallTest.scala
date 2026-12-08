@@ -41,7 +41,7 @@ class CallTest extends AnyFlatSpec with Matchers {
     }
 
   /** Formats a node as Psi writes it, counting its calls. */
-  private object Shown extends NodeFormatter {
+  private object Shown extends NodeToString {
     var calls = 0
     val parameters: Seq[Parameter] = Nil
     def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, String]] =
@@ -156,7 +156,7 @@ class CallTest extends AnyFlatSpec with Matchers {
     scalar(loaded("h: y\na: \"{#subst; shown}\"")("a")).value shouldBe "x: y"
   }
 
-  it should "call no formatter on nothing, which reads as the empty string" in {
+  it should "call no transformer on nothing, which reads as the empty string" in {
     Shown.calls = 0
     scalar(loaded("a: \"<{#none; shown}>\"")("a")).value shouldBe "<>"
     scalar(loaded("h: x\na: \"<{#none(n: $h); shown}>\"")("a")).value shouldBe "<>"
@@ -173,7 +173,7 @@ class CallTest extends AnyFlatSpec with Matchers {
     scalar(loaded("h: y\na: #same(\"{#subst; shown}\")")("a")).value shouldBe "x: y"
   }
 
-  it should "report the formatter's error once resolved, after the errors of the syntax" in {
+  it should "report a transformer's error once resolved, after the errors of the syntax" in {
     loader.parse("s", "a: \"{#map; join(\",\")}\"").left.map(_.errors.map(_.message)) shouldBe
       Left(List("transformer 'join': what it joins is not a sequence; it is defined at s:1:5 (#map from d:1:3)"))
   }
