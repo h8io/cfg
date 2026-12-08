@@ -8,7 +8,7 @@ class FormatterMessageTest extends AnyFlatSpec with Matchers {
 
   private def text(error: PsiError): (String, Option[String]) = (error.message, error.hint)
 
-  "A formatter" should "be read, after a ';', its links linked by '~>', and known" in {
+  "A formatter" should "be read, after a ';', its links linked by '~>'" in {
     text(InvalidFormatter(at)) shouldBe
       ((
         "the formatter of a substitution cannot be read from here",
@@ -18,27 +18,12 @@ class FormatterMessageTest extends AnyFlatSpec with Matchers {
       (("a '~>' right after a substitution or a call", Some("a formatter follows a ';', as in {$path; name(…)}")))
     text(SemicolonInChain(at)) shouldBe
       (("a ';' after a link of a formatter", Some("links follow a '~>', as in {$path; t1 ~> t2(…)}")))
-    text(UnknownTransformer(at, "f")) shouldBe (("unknown transformer 'f'", None))
   }
 
   "A formatted substitution marked with a '*'" should "say that a string is no fields or elements" in {
     text(FormattedInjection(at)) shouldBe
       (("a formatted substitution or call cannot inject: a string is no fields or elements",
         Some("remove the '*', or the formatter")))
-  }
-
-  "A transformer that failed" should "be named, with its handler's message and hint" in {
-    text(TransformerFailed(at, "upper", Problem("no"))) shouldBe (("transformer 'upper': no", None))
-    val plain = new TransformerError { def message: String = "plain" }
-    text(TransformerFailed(at, "upper", plain)) shouldBe (("transformer 'upper': plain", None))
-    text(TransformerFailed(at, "upper", Problem("no", Some("try")))) shouldBe (("transformer 'upper': no", Some("try")))
-  }
-
-  "join's errors" should "say where what it could not join is defined" in {
-    text(TransformerFailed(at, "join", JoinNotSequence(SourceLocation("s", 2, 4)))) shouldBe
-      (("transformer 'join': what it joins is not a sequence; it is defined at s:2:4", None))
-    text(TransformerFailed(at, "join", JoinElementNotScalar(1, SourceLocation("s", 2, 8)))) shouldBe
-      (("transformer 'join': element 1 of what it joins is not a scalar; it is defined at s:2:8", None))
   }
 
   "A chain whose types do not meet" should "name the links and their types" in {

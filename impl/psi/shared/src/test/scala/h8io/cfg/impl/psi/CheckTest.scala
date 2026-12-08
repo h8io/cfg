@@ -25,7 +25,7 @@ class CheckTest extends AnyFlatSpec with Matchers {
     Psi.check("s", "#include(file: \"missing\")*\na: $nowhere\nb: #env(name: NO_SUCH_VARIABLE_HERE)\n") shouldBe Nil
   }
 
-  it should "report a marker and a formatter the loader does not know" in {
+  it should "report a marker and a transformer the loader does not know" in {
     val errors = Psi.check("s", "a: x\nb: \"\"\"bang\n  {$a; upper}\n  \"\"\"\n")
     errors.collect {
       case UnknownMarker(location, name) => (location.line, name)
@@ -33,19 +33,19 @@ class CheckTest extends AnyFlatSpec with Matchers {
     } shouldBe List(2 -> "bang", 3 -> "upper")
   }
 
-  it should "know the markers and formatters of its loader" in {
+  it should "know the markers and transformers of its loader" in {
     val marker = new Marker {
       def parameters: Seq[Parameter] = Nil
       def apply(arguments: Node.IMap[Id.Root], value: String): Either[MarkerError, String] = Right(value)
     }
-    val formatter = new NodeFormatter {
+    val transformer = new NodeToString {
       def parameters: Seq[Parameter] = Nil
       def apply(
           arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, String]] =
         Right(_ => Right(""))
     }
     val loader =
-      Psi.builder.withMarker("bang", marker).withTransformer("upper", formatter).build.fold(
+      Psi.builder.withMarker("bang", marker).withTransformer("upper", transformer).build.fold(
         e => fail(e.toString), x => x)
     loader.check("s", "a: x\nb: \"\"\"bang\n  {$a; upper}\n  \"\"\"\n") shouldBe Nil
   }
