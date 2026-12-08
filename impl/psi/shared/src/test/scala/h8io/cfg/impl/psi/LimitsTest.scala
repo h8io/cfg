@@ -2,6 +2,7 @@ package h8io.cfg.impl.psi
 
 import h8io.cfg.impl.psi.Registering.*
 import h8io.cfg.{Id, Node}
+import h8io.reflect.Type
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -29,6 +30,16 @@ class LimitsTest extends AnyFlatSpec with Matchers {
         Right(context.parse("p", Directive.text(arguments, "t").toOption.flatten.get))
     }
 
+  /** Gives nothing for any text, so that only what a link before it builds counts. */
+  private val shrink: (String, Transformer[?, ?]) =
+    "shrink" -> new Transformer[String, String] {
+      def in: Type[String] = Transformer.StringType
+      def out: Type[String] = Transformer.StringType
+      def parameters: Seq[Parameter] = Nil
+      def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, String => Either[TransformerError, String]] =
+        Right(_ => Right(""))
+    }
+
   private sealed abstract class Limit(name: String, val errors: Set[Class[?]], val least: Int) {
     override def toString: String = name
 
@@ -49,7 +60,10 @@ class LimitsTest extends AnyFlatSpec with Matchers {
 
   private def load(limit: Limit, bound: Int, text: String): Either[PsiErrors, Node.IMap[Id.Root]] =
     limit
-      .set(Psi.builder.withSystemProperties(Map.empty).withEnvironment(Map.empty).withDirectives(same, source), bound)
+      .set(
+        Psi.builder.withSystemProperties(Map.empty).withEnvironment(Map.empty).withDirectives(same, source)
+          .withTransformers(shrink),
+        bound)
       .build
       .fold(e => fail(e.toString), identity)
       .parse("s", text)
@@ -98,6 +112,8 @@ class LimitsTest extends AnyFlatSpec with Matchers {
       "a call in quotes" -> ((p, n) => s"""${p}x: "{#same(n: ${text(n)})}""""),
       "a late call in quotes" -> ((p, n) => s"""${p}h: ${text(n)}\n${p}x: "{#same(n: $$${p}h)}""""),
       "a formatter" -> ((p, n) => s"""${p}h: [${text(n)}]\n${p}x: "{$$${p}h; join(",")}""""),
+      "a join before the end of a chain" ->
+        ((p, n) => s"""${p}h: [${text(n)}]\n${p}x: "{$$${p}h; join(",") ~> shrink}""""),
       "a parsed source" -> ((p, n) => s"""${p}h: ${text(n)}\n${p}x: #source(t: 'y: "{$$${p}h}"')""")
     )
   )

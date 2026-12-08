@@ -890,10 +890,16 @@ private[psi] final class Resolve(
     }
   }
 
-  /** What `link` gives for `value`, its failure reported at its name. */
+  /** What `link` gives for `value`, its failure reported at its name; a `join` before the end of a chain counts the
+    * text it builds against the limit before it builds it, and past the limit fails at its name.
+    */
   private def transformed(link: Token.Link)(value: Any): Either[Failure, Any] =
     link match {
-      case join: Token.Join => joined(join, value).map(_.mkString)
+      case join: Token.Join =>
+        joined(join, value).flatMap { pieces =>
+          grow(0, pieces.foldLeft(0L)(_ + _.length), ConcatenationTooLong(join.location, limits.characterLimit))
+            .map(_ => pieces.mkString)
+        }
       case Token.Handled(name, _, location, function) =>
         function(value).fold(error => failed(TransformerFailed(location, name, error)), Right(_))
     }
