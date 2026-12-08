@@ -155,25 +155,26 @@ Unlike the HOCON loader this one sets `tag` — but only when the tag was *writt
 
 ### Psi loader (`h8io.cfg.impl.psi`)
 
-`Psi.apply(urls: URL*)` and `Psi.parse(name, text)` load Psi sources into `Either[PsiErrors, Node.IMap[Id.Root]]`,
-and `Psi.check(name, text)` gives a source's syntax errors alone, nothing read and no directive run (each transformer
-given its arguments and each formatter's chain checked, as reading a source does), for an editor;
-`Psi.standard()` loads every `reference` on the class path and the first `application`, and `withReferences(urls*)`
-the references and the URLs given (`format.md` §8); `Psi.builder` builds a `PsiLoader` (from a `Settings`) with
-directives, markers and transformers, links of a formatter (`{$path; t1 ~> t2(…)}`, in quotes), of its own, each
-registered under the name the files call it by (`withDirective(name, handler)`), default decoders and encoders closing
-the ends of a chain by their type (`withDefaultDecoder`, `withDefaultEncoder`; `Transformers`, `FormatterParser`), a built-in one disabled, the system properties and the environment `#prop` and
-`#env` read from maps rather than `sys.props` and `sys.env`, or other limits, and `build` reports every error of that configuration at once. A load runs in phases (`format.md` §8):
-each source is lexed and parsed (`Lexer`, `Parser` → `AST`; a call in quotes, `{#name(…)}`, read by a `Parser` of
-its own over the string) and its directives expanded (`Expand`), `#include`, `#prop` and `#env` among them
-(`Include`, `Launch`), then the sources are merged (`Merge` → `Tree`; a map keeps what follows its first injection as
-`steps`) and their substitutions resolved (`Resolve`, which merges each injection's map by `Merge`'s rules). A call
-with a substitution among its arguments is late: `Expand` binds it (`AST.Bound`) and leaves it standing, and
-`Resolve` makes it as it resolves a substitution there, through `Expand.Calls`. A reference holds a `Path`, its dots
-and segments: one with dots, `$.x`, is resolved where it stands, from its container's position in the merged tree,
-never rewritten to a path from the root, a parsed fragment being a value a handler may put in another place; the
-arguments of late calls and what a call in a string gave, which stand in no tree, `Resolve` keeps by position, and
-`Expand` checks that no path goes up past the root. Nothing set at launch overrides a value; `MapImpl` and `SeqImpl` are the `Node` views over the result, and
+`Psi.apply(urls: URL*)` and `Psi.parse(name, text)` load Psi sources into `Either[PsiErrors, Node.IMap[Id.Root]]`, and
+`Psi.check(name, text)` gives a source's syntax errors alone, nothing read and no directive run (each transformer given
+its arguments and each formatter's chain checked, as reading a source does), for an editor; `Psi.standard()` loads every
+`reference` on the class path and the first `application`, and `withReferences(urls*)` the references and the URLs given
+(`format.md` §8); `Psi.builder` builds a `PsiLoader` (from a `Settings`) with directives, markers and transformers,
+links of a formatter (`{$path; t1 ~> t2(…)}`, in quotes), of its own, each registered under the name the files call it
+by (`withDirective(name, handler)`), default decoders and encoders closing the ends of a chain by their type
+(`withDefaultDecoder`, `withDefaultEncoder`; `Transformers`, `FormatterParser`), a built-in one disabled, the system
+properties and the environment `#prop` and `#env` read from maps rather than `sys.props` and `sys.env`, or other limits,
+and `build` reports every error of that configuration at once. A load runs in phases (`format.md` §8): each source is
+lexed and parsed (`Lexer`, `Parser` → `AST`; a call in quotes, `{#name(…)}`, read by a `Parser` of its own over the
+string) and its directives expanded (`Expand`), `#include`, `#prop` and `#env` among them (`Include`, `Launch`), then
+the sources are merged (`Merge` → `Tree`; a map keeps what follows its first injection as `steps`) and their
+substitutions resolved (`Resolve`, which merges each injection's map by `Merge`'s rules). A call with a substitution
+among its arguments is late: `Expand` binds it (`AST.Bound`) and leaves it standing, and `Resolve` makes it as it
+resolves a substitution there, through `Expand.Calls`. A reference holds a `Path`, its dots and segments: one with dots,
+`$.x`, is resolved where it stands, from its container's position in the merged tree, never rewritten to a path from the
+root, a parsed fragment being a value a handler may put in another place; the arguments of late calls and what a call in
+a string gave, which stand in no tree, `Resolve` keeps by position, and `Expand` checks that no path goes up past the
+root. Nothing set at launch overrides a value; `MapImpl` and `SeqImpl` are the `Node` views over the result, and
 `Render` writes a tree back as Psi, which is their `toString`.
 
 Errors are collected, never thrown: every `PsiError` carries a `PsiLocation`, a `message` and a `hint`, computed from
