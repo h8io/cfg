@@ -45,8 +45,10 @@ final case class PropertyConflict(name: String) extends LaunchError {
   * node it is.
   */
 private[psi] abstract class Launch(val name: String) extends Directive {
-  val parameters: Seq[Parameter] =
-    Seq(Parameter("name", required = true), Parameter("optional", required = false), Parameter("default", false))
+  val parameters: Seq[Parameter] = Seq(
+    Parameter("name", required = true),
+    Parameter("optional", required = false),
+    Parameter("default", required = false))
 
   def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] = {
     val default = arguments("default") match {
@@ -102,7 +104,7 @@ private[psi] object Launch {
       */
     private def tree(key: String, names: Vector[(String, List[String])]): Either[LaunchError, Tree.Map] = {
       final class Branch(val name: String) {
-        val children = mutable.LinkedHashMap.empty[String, Either[String, Branch]]
+        val children: mutable.LinkedHashMap[String, Either[String, Branch]] = mutable.LinkedHashMap.empty
       }
       val root = new Branch(key)
       // the property in the way of `name`: one whose name is a prefix of it, or the other way round

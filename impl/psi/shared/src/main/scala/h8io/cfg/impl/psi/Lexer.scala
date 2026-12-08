@@ -1071,11 +1071,11 @@ private[psi] object Lexer {
     * produced — never whitespace to the layout, which comes first — or a substitution or a call.
     */
   sealed trait Piece
-  final case class Written(c: Char) extends Piece
-  final case class Escaped(value: String) extends Piece
-  final case class Substituted(reference: Part) extends Piece
+  private final case class Written(c: Char) extends Piece
+  private final case class Escaped(value: String) extends Piece
+  private final case class Substituted(reference: Part) extends Piece
 
-  def isBlank(piece: Piece): Boolean =
+  private def isBlank(piece: Piece): Boolean =
     piece match {
       case Written(c) => isSpace(c)
       case _ => false
