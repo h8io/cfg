@@ -4,7 +4,7 @@ object Dependencies {
   val Config = "io.h8" % "typesafe-config-yaml" % "1.2.2"
 
   // Types known at run time, for the transformers of Psi's formatters; built for the JVM and Scala.js
-  val Reflect = "io.h8" %% "reflect" % "0.2.1"
+  val Reflect = "io.h8" %% "reflect" % "0.2.2"
 
   val SnakeYaml = "org.snakeyaml" % "snakeyaml-engine" % "3.2"
 

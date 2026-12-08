@@ -112,6 +112,20 @@ class ChainTest extends AnyFlatSpec with Matchers {
     value("a: abc\nx: \"{$a; length}\"", defaults) shouldBe "3"
   }
 
+  it should "be found by a type equal to the link's, as an alias or summoned elsewhere" in {
+    type Count = Int
+    val counted = built(
+      Psi.builder
+        .withTransformer("twice", twice)
+        .withDefaultDecoder(transformer[Node.Some, Count]() {
+          case scalar: Node.IScalar[?] => Right(scalar.value.length)
+          case _ => Left(Problem("no text"))
+        })
+        .withDefaultEncoder(transformer[Count, String]()(n => Right("#" + n.toString)))
+        .withSystemProperties(Map.empty))
+    value("a: abc\nx: \"{$a; twice}\"", counted) shouldBe "#6"
+  }
+
   it should "start from a decoder named in the file, rather than the default" in {
     value("a: ff\nx: \"{$a; fromHex ~> twice}\"", defaults) shouldBe "510"
   }

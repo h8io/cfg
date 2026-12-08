@@ -3557,3 +3557,6 @@ Fixed on a fifth review, put to the user with the fixes:
   after the path is an error with a hint, a habit from stages, and so is a `;` between links.
 - **The editor plugins follow less**: each already reads one name after a `;`, and is to read on,
   each next link after a `~>`, whitespace around it, highlighting every link.
+- **Defaults found by key**: reflect 0.2.2 gives a `Type` an `equals` that is `=:=`, aliases
+  dealiased, and a `hashCode` to match, so that the defaults are a map from their types, no longer
+  found by `=:=` over the ones registered (session 56). Nothing a source sees changes.
