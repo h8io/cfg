@@ -199,7 +199,7 @@ private[psi] abstract class CallReader(
     }
 
   /** An optional `-` and decimal digits, with no leading zeros. */
-  protected def integer(): Option[String] = {
+  private def integer(): Option[String] = {
     val start = i
     if (at(i, '-')) i += 1
     val digits = i

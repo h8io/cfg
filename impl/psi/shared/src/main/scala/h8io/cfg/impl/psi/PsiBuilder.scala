@@ -107,14 +107,14 @@ final class PsiBuilder private (settings: Settings) {
       DuplicateDecoder(_),
       DecoderWithParameters(_),
       DecoderRefused(_, _),
-      report(_))
+      report)
     val encoded = PsiBuilder.defaults(
       Map.empty,
       encoders.map(encoder => encoder.in -> encoder),
       DuplicateEncoder(_),
       EncoderWithParameters(_),
       EncoderRefused(_, _),
-      report(_))
+      report)
     if (depthLimit < 1) report(InvalidDepthLimit(depthLimit))
     if (nodeLimit < 0 || characterLimit < 0) report(InvalidSizeLimit(nodeLimit, characterLimit))
     if (readBytes < 0 || readTime.length < 0) report(InvalidReadLimit(readBytes, readTime))

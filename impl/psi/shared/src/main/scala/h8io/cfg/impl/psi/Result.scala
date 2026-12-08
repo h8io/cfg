@@ -18,7 +18,7 @@ private[psi] final case class Result[+A](value: A, errors: List[PsiError]) {
   /** The phase gate: the value if nothing went wrong, every error otherwise. */
   def toEither: Either[PsiErrors, A] =
     errors match {
-      case nonEmpty @ (_ :: _) => Left(PsiErrors(nonEmpty))
+      case nonEmpty @ _ :: _ => Left(PsiErrors(nonEmpty))
       case Nil => Right(value)
     }
 }
