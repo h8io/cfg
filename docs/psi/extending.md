@@ -1,7 +1,7 @@
 # Psi: extending
 
-A loader [built](api.md#building-a-loader) with `withDirective`, `withMarker` and `withFormatter` reads directives,
-markers and formatters of a program's own. Each is registered under the name the files call it by, which is the
+A loader [built](api.md#building-a-loader) with `withDirective`, `withMarker` and `withTransformer` reads directives,
+markers and the transformers of formatters of a program's own. Each is registered under the name the files call it by, which is the
 loader's to give, not the handler's: a handler's messages do not name it, the report putting the name it was called by
 in front.
 
@@ -85,12 +85,28 @@ object Base64Marker extends Marker {
 }
 ```
 
-## Formatters
+## Transformers
 
-A formatter turns what a substitution finds into text, `{$path; name(arguments)}` in quotes
-([Substitutions](substitutions.md#formatters)), or what a call gives, `{#call(…); name(arguments)}`. It is called in
-two steps: with its arguments when the source is read, so that what it refuses is reported with the errors of the
-syntax, and then with the node, resolved, at the position it is defined at, or at the root for what a call gave. Each step gives an error of its own or what comes next: a function, then the string.
+A formatter turns what a substitution finds into text, `{$path ~> name(arguments)}` in quotes
+([Substitutions](substitutions.md#formatters)), or what a call gives, `{#call(…) ~> name(arguments)}`: a chain of
+transformers, each given what the one before gave. A `Transformer[I, O]` takes an `I` and gives an `O`, and says
+which, `in` and `out`, as an `h8io.reflect.Type`, which knows `List[Int]` from `List[String]` and is summoned by a macro,
+`Type[Int]`; on Scala 2.13 the macro needs the compiler's reflection API, `"org.scala-lang" % "scala-reflect" %
+scalaVersion.value % Provided` among a build's dependencies. `Decoder[O]` is one that takes a node, and `Encoder[I]` one
+that gives a string.
+
+The types are checked when a source is read: what a link gives conforms to what the next takes, and where a chain does
+not start from a node or end in a string, the loader puts its default decoder of the first link's type before it, or
+its default encoder of the last one's after it, the type matched exactly. `withDefaultDecoder` and
+`withDefaultEncoder` register one, a type having one at most; a default takes no arguments, a file having no place for
+them, and is called with none once, when the loader is built. Every loader decodes `String`, a scalar's text, so that a
+transformer of text needs nothing more. A decoder named in the file starts its chain itself, the default then not
+called: two ways to read one type, the default and one named.
+
+A transformer is called in two steps: with its arguments when the source is read, so that what it refuses is reported
+with the errors of the syntax, and then with its value, the node resolved at the position it is defined at, or at the
+root for what a call gave, or what the link before it gave. Each step gives an error of its own or what comes next: a
+function, then the value.
 
 The first step runs whenever a source is read, a `check` included, which runs nothing else: it looks at its arguments
 and nothing more, and has no effect of its own. The second runs only as a source is loaded.
@@ -99,19 +115,26 @@ The position a node is at is where the path leads in the tree as written: a rela
 into an element takes the element's index as it stands among the others written, before what an injection among them
 brings in, and a node so found may stand further on in the sequence loaded.
 
+`pad` pads text, which the default decoder of `String` gives it from a scalar; `Number` reads a scalar as an `Int`, a
+default decoder, and `hex` writes one in hexadecimal:
+
 ```scala mdoc:silent
-final case class InvalidWidth(width: String) extends FormatterError {
+import h8io.reflect.Type
+
+final case class InvalidWidth(width: String) extends TransformerError {
   def message: String = "the width " + width + " is not a positive integer"
 }
 
-case object NotAValue extends FormatterError {
-  def message: String = "only a value is padded"
+final case class NotANumber(text: String) extends TransformerError {
+  def message: String = text + " is not a number"
 }
 
-object Pad extends Formatter {
+object Pad extends Transformer[String, String] {
+  def in: Type[String] = Type[String]
+  def out: Type[String] = Type[String]
   def parameters: Seq[Parameter] = Seq(Parameter("width", required = true), Parameter("with", required = false))
 
-  def apply(arguments: Node.IMap[Id.Root]): Either[FormatterError, Node.Some => Either[FormatterError, String]] =
+  def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, String => Either[TransformerError, String]] =
     (arguments("width"), arguments("with")) match {
       case (Node.IScalar(_, _, width, _), padding) =>
         val pad = padding match {
@@ -119,14 +142,32 @@ object Pad extends Formatter {
           case _ => " "
         }
         width.toIntOption.filter(_ > 0).toRight(InvalidWidth(width)).map { n =>
-          {
-            case Node.IScalar(_, _, value, _) => Right(pad * (n - value.length) + value)
-            case _ => Left(NotAValue)
-          }
+          value => Right(pad * (n - value.length) + value)
         }
       // a required argument is always given, and as a scalar
       case _ => Left(InvalidWidth(""))
     }
+}
+
+object Number extends Decoder[Int] {
+  def in: Type[Node.Some] = Type[Node.Some]
+  def out: Type[Int] = Type[Int]
+  def parameters: Seq[Parameter] = Nil
+
+  def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, Int]] =
+    Right {
+      case Node.IScalar(_, _, value, _) => value.toIntOption.toRight(NotANumber(value))
+      case other => Left(NotANumber(other.toString))
+    }
+}
+
+object Hex extends Transformer[Int, String] {
+  def in: Type[Int] = Type[Int]
+  def out: Type[String] = Type[String]
+  def parameters: Seq[Parameter] = Nil
+
+  def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, Int => Either[TransformerError, String]] =
+    Right(n => Right(Integer.toHexString(n)))
 }
 ```
 
@@ -137,7 +178,9 @@ val loader =
   Psi.builder
     .withDirective("text", Text)
     .withMarker("base64", Base64Marker)
-    .withFormatter("pad", Pad)
+    .withTransformer("pad", Pad)
+    .withTransformer("hex", Hex)
+    .withDefaultDecoder(Number)
     .build
     .fold(e => sys.error(e.toString), identity)
 ```
@@ -150,7 +193,8 @@ val app = {
   write("motd.txt", "Hello")
   write(
     "app.psi",
-    "motd: #text(file: motd)\nport: 5432\npadded: \"{$port; pad(8, with: 0)}\"\n" +
+    "motd: #text(file: motd)\nport: 5432\npadded: \"{$port ~> pad(8, with: 0)}\"\n" +
+      "address: \"0x{$port ~> hex ~> pad(8, with: 0)}\"\n" +
       "greeting: \"\"\"base64\n  aGVsbG8sIHdvcmxk\n  \"\"\"\n")
   dir.resolve("app.psi").toUri.toURL
 }
@@ -161,7 +205,8 @@ With `motd.txt` holding `Hello`, and `app.psi` next to it:
 ```
 motd: #text(file: motd)
 port: 5432
-padded: "{$port; pad(8, with: 0)}"
+padded: "{$port ~> pad(8, with: 0)}"
+address: "0x{$port ~> hex ~> pad(8, with: 0)}"
 greeting: """base64
   aGVsbG8sIHdvcmxk
   """
@@ -178,12 +223,15 @@ A marker that fails is reported at its block, with its handler's message and hin
 println(loader.parse("app.psi", "key: QQQbase64\n  not base64!\n  QQQ".replace("QQQ", "\"\"\"")).fold(_.message, _.toString))
 ```
 
-So is a formatter, at its name, whichever step it fails at. Arguments it refuses are reported with the errors of the
-syntax, before any substitution is resolved, so the second error waits for the first to be fixed:
+So is a transformer, at its name, whichever step it fails at, and a chain whose types do not meet. Arguments it refuses
+are reported with the errors of the syntax, before any substitution is resolved, so the second error waits for the
+first to be fixed; a default decoder fails at the substitution, saying where what it decodes is:
 
 ```scala mdoc
-println(loader.parse("app.psi", "a: \"{$b; pad(-1)}\"\nb: x\nc: \"{$d; pad(3)}\"\nd: [x]").fold(_.message, _.toString))
-println(loader.parse("app.psi", "b: x\nc: \"{$d; pad(3)}\"\nd: [x]").fold(_.message, _.toString))
+println(loader.parse("app.psi", "a: \"{$b ~> pad(-1)}\"\nb: x\nc: \"{$d ~> pad(3)}\"\nd: [x]").fold(_.message, _.toString))
+println(loader.parse("app.psi", "b: x\nc: \"{$d ~> pad(3)}\"\nd: [x]").fold(_.message, _.toString))
+println(loader.parse("app.psi", "a: \"{$b ~> pad(3) ~> hex}\"\nb: x").fold(_.message, _.toString))
+println(loader.parse("app.psi", "c: \"{$d ~> hex}\"\nd: x").fold(_.message, _.toString))
 ```
 
 A builder reports every error of its configuration at once:
@@ -193,6 +241,8 @@ Psi.builder
   .withDirective("text", Text)
   .withDirective("text", Text)
   .withMarker("base64", Base64Marker)
-  .withFormatter("join", Pad)
+  .withTransformer("join", Pad)
+  .withDefaultDecoder(Number)
+  .withDefaultDecoder(Number)
   .build
 ```

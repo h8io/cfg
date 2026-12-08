@@ -26,10 +26,10 @@ class CheckTest extends AnyFlatSpec with Matchers {
   }
 
   it should "report a marker and a formatter the loader does not know" in {
-    val errors = Psi.check("s", "a: x\nb: \"\"\"bang\n  {$a; upper}\n  \"\"\"\n")
+    val errors = Psi.check("s", "a: x\nb: \"\"\"bang\n  {$a ~> upper}\n  \"\"\"\n")
     errors.collect {
       case UnknownMarker(location, name) => (location.line, name)
-      case UnknownFormatter(location, name) => (location.line, name)
+      case UnknownTransformer(location, name) => (location.line, name)
     } shouldBe List(2 -> "bang", 3 -> "upper")
   }
 
@@ -38,14 +38,16 @@ class CheckTest extends AnyFlatSpec with Matchers {
       def parameters: Seq[Parameter] = Nil
       def apply(arguments: Node.IMap[Id.Root], value: String): Either[MarkerError, String] = Right(value)
     }
-    val formatter = new Formatter {
+    val formatter = new NodeFormatter {
       def parameters: Seq[Parameter] = Nil
-      def apply(arguments: Node.IMap[Id.Root]): Either[FormatterError, Node.Some => Either[FormatterError, String]] =
+      def apply(
+          arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, String]] =
         Right(_ => Right(""))
     }
     val loader =
-      Psi.builder.withMarker("bang", marker).withFormatter("upper", formatter).build.fold(e => fail(e.toString), x => x)
-    loader.check("s", "a: x\nb: \"\"\"bang\n  {$a; upper}\n  \"\"\"\n") shouldBe Nil
+      Psi.builder.withMarker("bang", marker).withTransformer("upper", formatter).build.fold(
+        e => fail(e.toString), x => x)
+    loader.check("s", "a: x\nb: \"\"\"bang\n  {$a ~> upper}\n  \"\"\"\n") shouldBe Nil
   }
 
   it should "hold the tree to the loader's depth limit" in {

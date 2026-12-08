@@ -166,25 +166,40 @@ test("a value that holds one object many times is converted once, the node limit
   assert.deepEqual(load.parse("g", "x: #shared()"), { x: { p: { x: "1" }, q: [{ x: "1" }] } });
 });
 
-test("markers and formatters run over values and nodes", () => {
+test("markers and transformers run over values and nodes", () => {
   const load = loader({
     markers: { up: { apply: (args, value) => value.toUpperCase() } },
-    formatters: {
+    transformers: {
       count: { parameters: [{ name: "plus", required: false }],
         apply: args => node => String(node.length + Number(args.plus ?? 0)) },
     },
   });
-  assert.deepEqual(load.parse("m", 'a: """up\n  hi\n  """\nz: [1, 2]\nc: "{$z; count(plus: 1)}"'),
+  assert.deepEqual(load.parse("m", 'a: """up\n  hi\n  """\nz: [1, 2]\nc: "{$z ~> count(plus: 1)}"'),
     { a: "HI", z: ["1", "2"], c: "3" });
 });
 
 test("a formatter formats what a call in a string gives, early or late", () => {
   const load = loader({
     directives: { list: { parameters: [{ name: "n", required: false }], apply: args => args.n ?? ["a", "b"] } },
-    formatters: { count: { apply: () => node => String(node.length) } },
+    transformers: { count: { apply: () => node => String(node.length) } },
   });
-  assert.deepEqual(load.parse("f", 'z: [1, 2, 3]\na: "{#list; join(\"+\")}"\nb: "{#list($z); count}"'),
+  assert.deepEqual(load.parse("f", 'z: [1, 2, 3]\na: "{#list ~> join(\"+\")}"\nb: "{#list($z) ~> count}"'),
     { z: ["1", "2", "3"], a: "a+b", b: "3" });
+});
+
+test("a formatter chains transformers between nodes and strings", () => {
+  const load = loader({
+    transformers: {
+      shout: { from: "string", apply: () => text => text.toUpperCase() },
+      pair: { to: "node", apply: () => node => [node.value, node.value] },
+      wrapped: { from: "string", to: "node", apply: () => text => ["<" + text + ">"] },
+    },
+  });
+  assert.deepEqual(load.parse("c", 'a: x\nb: "{$a ~> pair ~> join(\"-\") ~> shout}"\nc: "{$a ~> wrapped ~> join(\"\")}"'),
+    { a: "x", b: "X-X", c: "<x>" });
+  const e = errorsOf(() => load.parse("c", 'a: x\nb: "{$a ~> pair}"'));
+  assert.deepEqual(e.errors.map((e) => e.kind), ["NoEncoder"]);
+  assert.ok(errorsOf(() => loader({ transformers: { t: { from: "number", apply: () => x => x } } })) instanceof TypeError);
 });
 
 test("a value of the wrong type is a TypeError", () => {

@@ -41,10 +41,10 @@ class CallTest extends AnyFlatSpec with Matchers {
     }
 
   /** Formats a node as Psi writes it, counting its calls. */
-  private object Shown extends Formatter {
+  private object Shown extends NodeFormatter {
     var calls = 0
     val parameters: Seq[Parameter] = Nil
-    def apply(arguments: Node.IMap[Id.Root]): Either[FormatterError, Node.Some => Either[FormatterError, String]] =
+    def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, String]] =
       Right { node =>
         calls += 1
         Right(node match {
@@ -57,7 +57,7 @@ class CallTest extends AnyFlatSpec with Matchers {
 
   private val loader: PsiLoader =
     Psi.builder
-      .withFormatters("shown" -> Shown)
+      .withTransformers("shown" -> Shown)
       .withSystemProperties(Map.empty)
       .withEnvironment(Map("HOME" -> "/home/app"))
       .withDirectives(
@@ -98,7 +98,7 @@ class CallTest extends AnyFlatSpec with Matchers {
   }
 
   it should "concatenate with substitutions, and read as the empty string when it gives nothing" in {
-    val root = loaded("h: [a, b]\nx: y\na: \"<{#none}{$x}{#none(n: 1)}{$h; join(\",\")}>\"")
+    val root = loaded("h: [a, b]\nx: y\na: \"<{#none}{$x}{#none(n: 1)}{$h ~> join(\",\")}>\"")
     scalar(root("a")).value shouldBe "<ya,b>"
     scalar(root("a")).location match {
       case ConcatenationLocation(_, parts) => parts.map(_.getClass) shouldBe
@@ -143,7 +143,7 @@ class CallTest extends AnyFlatSpec with Matchers {
 
   "A call in quotes with a formatter" should "format what it gives, whatever node, the text in the string" in {
     val root = loaded(
-      "a: \"<{#hosts; join(\",\")}>\"\nb: \"{#null; shown}|{#map; shown}|{#parsed; shown}|{#one; shown}\"")
+      "a: \"<{#hosts ~> join(\",\")}>\"\nb: \"{#null ~> shown}|{#map ~> shown}|{#parsed ~> shown}|{#one ~> shown}\"")
     scalar(root("a")).value shouldBe "<a,b>"
     scalar(root("b")).value shouldBe "null|m: 1|x: 1|x"
     scalar(root("a")).location match {
@@ -153,33 +153,33 @@ class CallTest extends AnyFlatSpec with Matchers {
   }
 
   it should "resolve the substitutions of a source it parsed before formatting it" in {
-    scalar(loaded("h: y\na: \"{#subst; shown}\"")("a")).value shouldBe "x: y"
+    scalar(loaded("h: y\na: \"{#subst ~> shown}\"")("a")).value shouldBe "x: y"
   }
 
   it should "call no formatter on nothing, which reads as the empty string" in {
     Shown.calls = 0
-    scalar(loaded("a: \"<{#none; shown}>\"")("a")).value shouldBe "<>"
-    scalar(loaded("h: x\na: \"<{#none(n: $h); shown}>\"")("a")).value shouldBe "<>"
+    scalar(loaded("a: \"<{#none ~> shown}>\"")("a")).value shouldBe "<>"
+    scalar(loaded("h: x\na: \"<{#none(n: $h) ~> shown}>\"")("a")).value shouldBe "<>"
     Shown.calls shouldBe 0
   }
 
   it should "format what a late call gives, once it is made" in {
-    scalar(loaded("h: [a, b]\na: \"{#same($h); join(\"+\")}\"")("a")).value shouldBe "a+b"
-    scalar(loaded("h: [a, b]\na: \"{#same(n: [$h*, c]); join(\"+\")}\"")("a")).value shouldBe "a+b+c"
+    scalar(loaded("h: [a, b]\na: \"{#same($h) ~> join(\"+\")}\"")("a")).value shouldBe "a+b"
+    scalar(loaded("h: [a, b]\na: \"{#same(n: [$h*, c]) ~> join(\"+\")}\"")("a")).value shouldBe "a+b+c"
   }
 
   it should "make a call around it late only when what it gave holds a substitution" in {
-    scalar(loaded("a: #same(\"{#seq; join(\",\")}\")")("a")).value shouldBe "1"
-    scalar(loaded("h: y\na: #same(\"{#subst; shown}\")")("a")).value shouldBe "x: y"
+    scalar(loaded("a: #same(\"{#seq ~> join(\",\")}\")")("a")).value shouldBe "1"
+    scalar(loaded("h: y\na: #same(\"{#subst ~> shown}\")")("a")).value shouldBe "x: y"
   }
 
   it should "report the formatter's error once resolved, after the errors of the syntax" in {
-    loader.parse("s", "a: \"{#map; join(\",\")}\"").left.map(_.errors.map(_.message)) shouldBe
-      Left(List("formatter 'join': what it joins is not a sequence; it is defined at s:1:5 (#map from d:1:3)"))
+    loader.parse("s", "a: \"{#map ~> join(\",\")}\"").left.map(_.errors.map(_.message)) shouldBe
+      Left(List("transformer 'join': what it joins is not a sequence; it is defined at s:1:5 (#map from d:1:3)"))
   }
 
   it should "report its formatter with the errors of the syntax, and a '*' before it" in {
-    errors("a: \"{#seq; nope}\"\nb: \"{#seq*; join(\",\")}\"") shouldBe
-      List(UnknownFormatter(at(1, 12), "nope"), FormattedInjection(at(2, 5)))
+    errors("a: \"{#seq ~> nope}\"\nb: \"{#seq* ~> join(\",\")}\"") shouldBe
+      List(UnknownTransformer(at(1, 14), "nope"), FormattedInjection(at(2, 5)))
   }
 }

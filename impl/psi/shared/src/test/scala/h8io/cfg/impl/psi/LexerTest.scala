@@ -12,7 +12,7 @@ private final case class Lexed[+A](read: List[A], errors: List[PsiError])
 class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks {
 
   private def tokens(text: String, mode: Mode): Lexed[Token] = {
-    val lexer = new Lexer(Source("s", text), Map.empty, Map.empty, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", text), Map.empty, Formatters.builtIn, PsiLoader.DefaultDepthLimit)
     val read = Iterator.continually(lexer.next(mode)).takeWhile(_.kind != End).toList
     Lexed(read, lexer.errors)
   }
@@ -66,7 +66,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   it should "give the end of the source again once it is reached" in {
-    val lexer = new Lexer(Source("s", "a"), Map.empty, Map.empty, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", "a"), Map.empty, Formatters.builtIn, PsiLoader.DefaultDepthLimit)
     lexer.next(ValueMode).kind shouldBe plain("a")
     lexer.next(ValueMode) shouldBe Token(End, loc(1, 2), startsLine = false, spaced = false)
     lexer.next(KeyMode) shouldBe Token(End, loc(1, 2), startsLine = false, spaced = false)
@@ -764,13 +764,15 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   "A call in quotes with a formatter" should "be read with it, its arguments by their own rules" in {
-    val read = tokens("\"{#d(1); join(\"}\")}x\"", ValueMode).read.map(_.kind)
+    val read = tokens("\"{#d(1) ~> join(\"}\")}x\"", ValueMode).read.map(_.kind)
     read match {
-      case List(Scalar(Vector(Calling(call, Some(join: Join)), Text("x")), true, _)) =>
+      case List(Scalar(Vector(Calling(call, Some(formatting @ Formatting(None, (join: Join) :: Nil, None))), Text("x")),
+            true,
+            _)) =>
         (call.name, call.location, join.separator, join.call) shouldBe (("d", loc(1, 2), "}", "join(\"}\")"))
-        Token.written(Vector(Calling(call, Some(join))), quoted = true) shouldBe "{#d(…); join(\"}\")}"
-        Token.written(Vector(Gave(call, AST.Null(None, loc(1, 1)), join)), quoted = true) shouldBe
-          "{#d(…); join(\"}\")}"
+        Token.written(Vector(Calling(call, Some(formatting))), quoted = true) shouldBe "{#d(…) ~> join(\"}\")}"
+        Token.written(Vector(Gave(call, AST.Null(None, loc(1, 1)), formatting)), quoted = true) shouldBe
+          "{#d(…) ~> join(\"}\")}"
       case other => fail(other.toString)
     }
   }
@@ -797,12 +799,13 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   it should "be reported where it cannot be read, and skipped up to its `}`" in {
     lex("\"{#}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(MissingDirectiveName(loc(1, 3))))
     lex("\"{#d*}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(MarkedInString(loc(1, 2))))
-    lex("\"{#d*;}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(FormattedInjection(loc(1, 2))))
-    lex("\"{#d; f('}\\'', \"\\\"}\")}x\"") shouldBe
-      Lexed(List(quoted(Text("x"))), List(UnknownFormatter(loc(1, 7), "f")))
-    lex("\"{#d; 1f('}\\'')}y\"") shouldBe Lexed(List(quoted(Text("y"))), List(InvalidFormatter(loc(1, 7))))
-    lex("\"{#d; join('}") shouldBe
-      Lexed(Nil, List(InvalidFormatter(loc(1, 12)), UnterminatedString(loc(1, 1), "\"")))
+    lex("\"{#d* ~>}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(FormattedInjection(loc(1, 2))))
+    lex("\"{#d;}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(SemicolonFormatter(loc(1, 5))))
+    lex("\"{#d ~> f('}\\'', \"\\\"}\")}x\"") shouldBe
+      Lexed(List(quoted(Text("x"))), List(UnknownTransformer(loc(1, 9), "f")))
+    lex("\"{#d ~> 1f('}\\'')}y\"") shouldBe Lexed(List(quoted(Text("y"))), List(InvalidFormatter(loc(1, 9))))
+    lex("\"{#d ~> join('}") shouldBe
+      Lexed(Nil, List(InvalidFormatter(loc(1, 14)), UnterminatedString(loc(1, 1), "\"")))
     lex("\"{#d x}y\"") shouldBe Lexed(List(quoted(Text("y"))), List(InvalidCall(loc(1, 5))))
     lex("\"{#d (1)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(DetachedArguments(loc(1, 6))))
     lex("\"{#d(a: 1, a: 2)}x\"") shouldBe Lexed(List(quoted(Text("x"))), List(DuplicateArgument(loc(1, 12), "a")))
@@ -818,7 +821,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   "A directive's arguments" should "end an unquoted scalar at a `)`, which is text elsewhere" in {
-    val lexer = new Lexer(Source("s", "f(x) a)"), Map.empty, Map.empty, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", "f(x) a)"), Map.empty, Formatters.builtIn, PsiLoader.DefaultDepthLimit)
     lexer.next(ValueMode).kind shouldBe plain("f(x)")
     lexer.inArguments = true
     lexer.next(ValueMode).kind shouldBe plain("a")
@@ -827,7 +830,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   "reset" should "come back to a mark, forgetting the tokens read and the errors found since" in {
-    val lexer = new Lexer(Source("s", "a 1b\n\"x"), Map.empty, Map.empty, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", "a 1b\n\"x"), Map.empty, Formatters.builtIn, PsiLoader.DefaultDepthLimit)
     val mark = lexer.mark()
     lexer.next(KeyMode).kind shouldBe bare("a")
     lexer.next(KeyMode).kind shouldBe bare("1b")
@@ -842,7 +845,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   "settle" should "keep the first errors and add one after them, going on from where the lexer stands" in {
-    val lexer = new Lexer(Source("s", "1a 2b 3c d"), Map.empty, Map.empty, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", "1a 2b 3c d"), Map.empty, Formatters.builtIn, PsiLoader.DefaultDepthLimit)
     (1 to 3).foreach(_ => lexer.next(KeyMode))
     lexer.settle(1, Some(ExpectedColon(loc(1, 1), "'x'")))
     lexer.errors shouldBe List(InvalidKey(loc(1, 1), "1a"), ExpectedColon(loc(1, 1), "'x'"))
@@ -852,7 +855,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   it should "keep a fatal error, and keep it last" in {
-    val lexer = new Lexer(Source("s", "1a 2b \"x"), Map.empty, Map.empty, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", "1a 2b \"x"), Map.empty, Formatters.builtIn, PsiLoader.DefaultDepthLimit)
     (1 to 3).foreach(_ => lexer.next(KeyMode))
     lexer.halted shouldBe true
     lexer.settle(1, Some(ExpectedColon(loc(1, 4), "'x'")))

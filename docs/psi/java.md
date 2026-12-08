@@ -95,7 +95,7 @@ static <K, V> scala.collection.immutable.Map<K, V> scalaMap(java.util.Map<K, V> 
 PsiLoader loader = Psi.builder()
     .withDirective("hello", new Hello())
     .withMarker("upper", new Upper())
-    .withFormatter("brackets", new Brackets())
+    .withTransformer("brackets", new Brackets())
     .withSystemProperties(scalaMap(java.util.Map.of("user", "java")))
     .withReadLimit(1_000_000, new FiniteDuration(10, TimeUnit.SECONDS))
     .build()
@@ -104,10 +104,10 @@ PsiLoader loader = Psi.builder()
 Either<PsiErrors, Node.IMap<Id.Root>> config = loader.apply(defaults, overrides);
 ```
 
-## Directives, markers and formatters
+## Directives, markers and transformers
 
-`Directive`, `Marker` and `Formatter` are interfaces in Java, each with two methods, `parameters()` and `apply`; their
-errors, `DirectiveError`, `MarkerError` and `FormatterError`, have `hint()` given, `message()` to write. A handler
+`Directive`, `Marker` and `Transformer` are interfaces in Java, each with `parameters()` and `apply`; their errors,
+`DirectiveError`, `MarkerError` and `TransformerError`, have `hint()` given, `message()` to write. A handler
 gives its parameters as a Scala `Seq`, and its result as an `Either`, `new Right<>(…)` or `new Left<>(…)`:
 
 ```java
@@ -151,17 +151,29 @@ final class Upper implements Marker {
 }
 ```
 
-A formatter gives a Scala function, which a Java lambda is:
+A transformer, a link of a formatter, gives a Scala function, which a Java lambda is. It says what it takes and gives,
+`in()` and `out()`, as an `h8io.reflect.Type`, which only a Scala macro summons: Java has the two that
+`Transformer.NodeType()` and `Transformer.StringType()` give, and so transformers between nodes and strings, and no
+default decoder or encoder of a type of its own.
 
 ```java
+import h8io.reflect.Type;
 import scala.Function1;
 
-final class Brackets implements Formatter {
+final class Brackets implements Transformer<Node.ISome<Id>, String> {
+  public Type<Node.ISome<Id>> in() {
+    return Transformer.NodeType();
+  }
+
+  public Type<String> out() {
+    return Transformer.StringType();
+  }
+
   public Seq<Parameter> parameters() {
     return scalaSeq();
   }
 
-  public Either<FormatterError, Function1<Node.ISome<Id>, Either<FormatterError, String>>> apply(
+  public Either<TransformerError, Function1<Node.ISome<Id>, Either<TransformerError, String>>> apply(
       Node.IMap<Id.Root> arguments) {
     return new Right<>(node -> {
       if (node instanceof Node.IScalar) return new Right<>("[" + ((Node.IScalar<?>) node).value() + "]");
@@ -170,7 +182,7 @@ final class Brackets implements Formatter {
   }
 }
 
-final class NotScalar implements FormatterError {
+final class NotScalar implements TransformerError {
   public String message() {
     return "only a scalar is bracketed";
   }
@@ -185,7 +197,7 @@ user: #prop(user)
 shout: """upper
   hi
   """
-quoted: "{$shout; brackets()}"
+quoted: "{$shout ~> brackets()}"
 ```
 
 as `greeting: "hello, world"`, `user: java`, `shout: HI` and `quoted: "[HI]"`.

@@ -24,8 +24,8 @@ import h8io.cfg.{Id, Node}
   * ==Substitutions==
   * `\$path` grafts the node at `path` whole, looked up in the merged tree; `\$?path` with nothing there drops its field
   * or element. In quotes `{\$path}` is part of the string, and `{\$?path}` with nothing there reads as empty;
-  * `{\$path; name(…)}` turns the node into text with the formatter registered as `name`, the built-in `join` or one of
-  * the loader's own, and `{#name(…)}` puts there the scalar a directive gives.
+  * `{\$path ~> name(…)}` turns the node into text with the transformer registered as `name`, the built-in `join` or one
+  * of the loader's own, a chain of them linked by `~>`, and `{#name(…)}` puts there the scalar a directive gives.
   *
   * ==Directives==
   * `#name(…)` is expanded by the handler registered for it, while its source is read; [[builder]] builds a loader with
@@ -39,7 +39,7 @@ import h8io.cfg.{Id, Node}
   */
 object Psi extends PsiPlatform {
 
-  /** A builder of a loader with directives, markers, formatters or limits of its own. */
+  /** A builder of a loader with directives, markers, transformers or limits of its own. */
   def builder: PsiBuilder = PsiBuilder.empty
 
   /** Loads a source held as `text`, named `name` in locations. */
@@ -50,13 +50,13 @@ object Psi extends PsiPlatform {
     */
   def check(name: String, text: String): List[PsiError] = loader.check(name, text)
 
-  private[psi] val loader: PsiLoader = new PsiLoader(Settings())
+  private[psi] val loader: PsiLoader = new PsiLoader(Settings(), Formatters.builtIn)
 
   /** Loads `sources` with no directive of its own, `#prop` reading `properties`. */
   private[psi] def load(
       sources: Seq[Either[PsiError, Source]],
       properties: Map[String, String]): Either[PsiErrors, Node.IMap[Id.Root]] = {
-    val loader = new PsiLoader(Settings(properties = Some(properties)))
+    val loader = new PsiLoader(Settings(properties = Some(properties)), Formatters.builtIn)
     loader.load(sources, loader.limits())
   }
 }

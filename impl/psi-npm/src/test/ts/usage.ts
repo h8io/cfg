@@ -3,7 +3,7 @@
 import {
   check,
   type Directive,
-  type Formatter,
+  type Transformer,
   HandlerError,
   loader,
   type Loader,
@@ -72,14 +72,24 @@ const version: Directive = {
 
 const upper: Marker = { apply: (_, value) => value.toUpperCase() };
 
-const count: Formatter = {
+const count: Transformer = {
   apply: () => node => (node.kind === "seq" ? node.length : 1).toString(),
 };
+
+const shout: Transformer = { from: "string", apply: () => text => text.toUpperCase() };
+
+const listed: Transformer = { to: "node", apply: () => node => [node.kind] };
+
+// @ts-expect-error a transformer takes a node or a string, nothing else
+const numeric: Transformer = { from: "number", apply: () => (n: number) => String(n) };
+
+// @ts-expect-error a transformer that gives a string gives no array
+const unlisted: Transformer = { apply: () => node => [node.kind] };
 
 const options: Options = {
   directives: { version },
   markers: { upper },
-  formatters: { count },
+  transformers: { count, shout, listed },
   disabledDirectives: ["env"],
   properties: { "app.port": "80" },
   environment: {},

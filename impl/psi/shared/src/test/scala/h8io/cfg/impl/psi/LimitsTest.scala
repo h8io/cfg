@@ -97,7 +97,7 @@ class LimitsTest extends AnyFlatSpec with Matchers {
       "a late call's argument" -> ((p, n) => s"""${p}h: ${text(n)}\n${p}x: #same(n: "{$$${p}h}")"""),
       "a call in quotes" -> ((p, n) => s"""${p}x: "{#same(n: ${text(n)})}""""),
       "a late call in quotes" -> ((p, n) => s"""${p}h: ${text(n)}\n${p}x: "{#same(n: $$${p}h)}""""),
-      "a formatter" -> ((p, n) => s"""${p}h: [${text(n)}]\n${p}x: "{$$${p}h; join(",")}""""),
+      "a formatter" -> ((p, n) => s"""${p}h: [${text(n)}]\n${p}x: "{$$${p}h ~> join(",")}""""),
       "a parsed source" -> ((p, n) => s"""${p}h: ${text(n)}\n${p}x: #source(t: 'y: "{$$${p}h}"')""")
     )
   )

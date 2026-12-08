@@ -26,7 +26,7 @@ An editor checks a source alone, as it is written: it reads no other file and ru
 
 - Errors that only directives and substitutions find are not shown: an unknown directive, a missing `#include`, a
   substitution that finds nothing, what a late call's handler reports. A load finds them ([Errors](errors.md)).
-- A marker or a formatter that plain `Psi` does not know is a warning, not an error: it may be one a program registers
+- A marker or a transformer that plain `Psi` does not know is a warning, not an error: it may be one a program registers
   on its own loader ([Extending](extending.md)).
 - A substitution is looked up in the file it is written in. What another source, an include, `#prop` or `#env` would
   bring is not found, and a path that finds nothing is not marked. A relative path in a file that is included counts

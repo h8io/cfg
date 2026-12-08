@@ -1,5 +1,7 @@
 package h8io.cfg.impl.psi
 
+import h8io.cfg.Location
+
 import java.io.IOException
 import scala.concurrent.duration.FiniteDuration
 
@@ -753,37 +755,89 @@ final case class BuiltInMarkerAfterLoaders(location: SourceLocation, name: Strin
   override def hint: Option[String] = Some("put the built-in markers first")
 }
 
-/** The formatter after a substitution's `;` cannot be read: a name by the key rule with arguments in parentheses or
-  * none, then the `}`. The error points at the first character that does not fit, and the substitution is skipped.
+/** The formatter after a substitution or a call cannot be read: links, each a `~>` and a name by the key rule with
+  * arguments in parentheses or none, then the `}`. The error points at the first character that does not fit, and the
+  * substitution is skipped.
   */
 final case class InvalidFormatter(location: SourceLocation) extends PsiError {
   def message: String = "the formatter of a substitution cannot be read from here"
 
   override def hint: Option[String] =
-    Some("a formatter is a name with its arguments in parentheses or none, right before the '}'")
+    Some("a formatter is a chain of names with their arguments in parentheses or none, each after a '~>'")
 }
 
-/** A second `;` after the formatter of a substitution or a call: each takes one. */
-final case class SecondFormatter(location: SourceLocation) extends PsiError {
-  def message: String = "a second formatter after a substitution or a call"
+/** A `;` after a substitution or a call, or after a link of its formatter: a formatter's links each follow a `~>`. */
+final case class SemicolonFormatter(location: SourceLocation) extends PsiError {
+  def message: String = "a ';' after a substitution or a call"
 
-  override def hint: Option[String] = Some("give it one formatter")
+  override def hint: Option[String] = Some("a formatter follows a '~>', as in {$path ~> name(…)}")
 }
 
-/** A formatter the loader has no handler for, and that is not the built-in `join`; `name` is its name. */
-final case class UnknownFormatter(location: SourceLocation, name: String) extends PsiError {
-  def message: String = "unknown formatter " + Message.quote(name)
+/** A transformer the loader has no handler for, and that is not the built-in `join`; `name` is its name. */
+final case class UnknownTransformer(location: SourceLocation, name: String) extends PsiError {
+  def message: String = "unknown transformer " + Message.quote(name)
 }
 
-/** A formatter that refused its arguments or failed on what its substitution found, with its error, at its name.
-  */
-final case class FormatterFailed(location: SourceLocation, name: String, error: FormatterError) extends PsiError {
-  def message: String = "formatter " + Message.quote(name) + ": " + error.message
+/** A transformer that refused its arguments or failed on what it was given, with its error, at its name. */
+final case class TransformerFailed(location: SourceLocation, name: String, error: TransformerError) extends PsiError {
+  def message: String = "transformer " + Message.quote(name) + ": " + error.message
 
   override def hint: Option[String] = error.hint
 }
 
-/** A formatted substitution or call marked with a `*`, `{\$a*; f(…)}` or `{#d*; f(…)}`: what a formatter gives is a
+/** A link of a formatter, `next`, at its name, that takes a type, `takes`, which what the link before it, `before`,
+  * gives, `gives`, does not conform to.
+  */
+final case class ChainMismatch(location: SourceLocation, before: String, gives: String, next: String, takes: String)
+    extends PsiError {
+  def message: String =
+    "transformer " + Message.quote(next) + " takes " + takes + ", but " + Message.quote(before) + " before it gives " +
+      gives
+}
+
+/** The first link of a formatter, `name`, at its name, takes a type, `takes`, that is not a node's, and the loader has
+  * no default decoder of it.
+  */
+final case class NoDecoder(location: SourceLocation, name: String, takes: String) extends PsiError {
+  def message: String =
+    "transformer " + Message.quote(name) + " takes " + takes + ", and the loader has no default decoder of it"
+
+  override def hint: Option[String] =
+    Some("start the formatter with a transformer that takes a node, or register a default decoder of the type")
+}
+
+/** The last link of a formatter, `name`, at its name, gives a type, `gives`, that is not a string, and the loader has
+  * no default encoder of it.
+  */
+final case class NoEncoder(location: SourceLocation, name: String, gives: String) extends PsiError {
+  def message: String =
+    "transformer " + Message.quote(name) + " gives " + gives + ", and the loader has no default encoder of it"
+
+  override def hint: Option[String] =
+    Some("end the formatter with a transformer that gives a string, or register a default encoder of the type")
+}
+
+/** The default decoder of a type, `tpe`, failed on what a substitution or a call at `location` found, defined at
+  * `found`, with its error.
+  */
+final case class DecoderFailed(location: SourceLocation, tpe: String, found: Location, error: TransformerError)
+    extends PsiError {
+  def message: String =
+    "the default decoder of " + tpe + ": " + error.message + "; what it decodes is defined at " + found.description
+
+  override def hint: Option[String] = error.hint
+}
+
+/** The default encoder of a type, `tpe`, failed on what the last link of a formatter, at its name, gave, with its
+  * error.
+  */
+final case class EncoderFailed(location: SourceLocation, tpe: String, error: TransformerError) extends PsiError {
+  def message: String = "the default encoder of " + tpe + ": " + error.message
+
+  override def hint: Option[String] = error.hint
+}
+
+/** A formatted substitution or call marked with a `*`, `{\$a* ~> f(…)}` or `{#d* ~> f(…)}`: what a formatter gives is a
   * string, which is neither fields nor elements.
   */
 final case class FormattedInjection(location: SourceLocation) extends PsiError {
@@ -857,7 +911,7 @@ final case class DirectiveNotScalar(location: SourceLocation, name: String) exte
   def message: String = Message.directive(name) + " in a string gave something other than a scalar"
 
   override def hint: Option[String] =
-    Some("format it, as in '{#name(…); join(\",\")}', or make it the value of a field")
+    Some("format it, as in '{#name(…) ~> join(\",\")}', or make it the value of a field")
 }
 
 /** A call of a directive the loader has no handler for. */

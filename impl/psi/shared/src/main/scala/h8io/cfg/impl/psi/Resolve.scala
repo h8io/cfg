@@ -814,7 +814,7 @@ private[psi] final class Resolve(
       case Token.Formatted(Token.Reference(path, optional, at), formatting) =>
         aimed(path, optional, at, around(id)).flatMap {
           case Some((target, found)) =>
-            format(formatting, found, target).map(_ -> Some(ReferenceLocation(at, path.written, found.location)))
+            format(formatting, found, target, at).map(_ -> Some(ReferenceLocation(at, path.written, found.location)))
           case None => Right(Vector.empty -> None)
         }
       case Token.Calling(late, Some(formatting)) =>
@@ -857,30 +857,52 @@ private[psi] final class Resolve(
       standing(position) = tree
       formattedAt += position
       resolve(position, tree).map(_.get).flatMap { found =>
-        format(formatting, found, Id.Root).map(_ -> Some(DirectiveLocation(call.location, call.name, found.location)))
+        format(formatting, found, Id.Root, call.location)
+          .map(_ -> Some(DirectiveLocation(call.location, call.name, found.location)))
       }
     }
 
-  /** The text `formatting` gives for `found`, the node at `id`, in pieces not joined yet, so that what they add is
-    * counted before it is built; an error of the formatter is reported at its name.
+  /** The text `formatting` gives for `found`, the node at `id`, which the substitution or the call at `at` found, in
+    * pieces not joined yet, so that what they add is counted before it is built: each link given what the one before
+    * gave, the default decoder put before them and the default encoder after them if any, a `join` at the end giving
+    * its pieces. A failure of a link is reported at its name, of the decoder at `at`, and of the encoder at the last
+    * link's name; the types were checked along the chain when it was read.
     */
-  private def format(formatting: Token.Formatting, found: Tree.Value, id: Id)
-      : Either[Failure, Vector[String]] =
-    formatting match {
-      case Token.Join(separator, _, at) =>
-        found match {
-          case Tree.Sequence(elements, _, _) =>
-            elements.zipWithIndex.collectFirst { case (element, i) if !element.isInstanceOf[Tree.Scalar] => i } match {
-              case Some(i) =>
-                failed(FormatterFailed(at, formatting.name, JoinElementNotScalar(i, elements(i).location)))
-              case None =>
-                Right(elements.collect { case Tree.Scalar(text, _, _) => Vector(separator, text) }.flatten.drop(1))
-            }
-          case other => failed(FormatterFailed(at, formatting.name, JoinNotSequence(other.location)))
-        }
-      case Token.Handled(name, _, at, format) =>
-        format(wrap(id, found)).fold(error => failed(FormatterFailed(at, name, error)), text => Right(Vector(text)))
+  private def format(formatting: Token.Formatting, found: Tree.Value, id: Id, at: SourceLocation)
+      : Either[Failure, Vector[String]] = {
+    val node = wrap(id, found)
+    val decoded = formatting.decoder.fold[Either[Failure, Any]](Right(node)) { case Token.Coding(tpe, decode) =>
+      decode(node).fold(error => failed(DecoderFailed(at, tpe.toString, found.location, error)), Right(_))
     }
+    val links = formatting.links
+    links.last match {
+      case join: Token.Join => links.init.foldLeft(decoded)(_ flatMap transformed(_)).flatMap(joined(join, _))
+      case last =>
+        links.foldLeft(decoded)(_ flatMap transformed(_)).flatMap { value =>
+          formatting.encoder match {
+            case Some(Token.Coding(tpe, encode)) =>
+              encode(value).fold(
+                error => failed(EncoderFailed(last.location, tpe.toString, error)),
+                text => Right(Vector(text.asInstanceOf[String])))
+            case None => Right(Vector(value.asInstanceOf[String]))
+          }
+        }
+    }
+  }
+
+  /** What `link` gives for `value`, its failure reported at its name. */
+  private def transformed(link: Token.Link)(value: Any): Either[Failure, Any] =
+    link match {
+      case join: Token.Join => joined(join, value).map(_.mkString)
+      case Token.Handled(name, _, location, function) =>
+        function(value).fold(error => failed(TransformerFailed(location, name, error)), Right(_))
+    }
+
+  /** What `join` gives for `value`, a node, in pieces not joined yet; its failure reported at its name. */
+  private def joined(join: Token.Join, value: Any): Either[Failure, Vector[String]] =
+    BuiltIn
+      .joined(join.separator, value.asInstanceOf[Node.Some])
+      .fold(error => failed(TransformerFailed(join.location, join.name, error)), Right(_))
 
   /** Counts `nodes` and `characters` more added to the tree, before they are built; past either limit the load fails,
     * with `error` the first time and silently after, nothing more being built.

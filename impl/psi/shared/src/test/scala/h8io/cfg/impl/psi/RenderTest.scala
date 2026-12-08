@@ -17,7 +17,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
 
   /** The merged tree of `text`, with no error. */
   private def tree(text: String): Tree.Map = {
-    val parsed = Parser.parse(Source("s", text), Map.empty, 0, PsiLoader.DefaultDepthLimit, Map.empty)
+    val parsed = Parser.parse(Source("s", text), Map.empty, 0, PsiLoader.DefaultDepthLimit, Formatters.builtIn)
     parsed.errors shouldBe Nil
     val merged = Merge(::((parsed.value, nowhere), Nil))
     merged.errors shouldBe Nil
@@ -62,12 +62,18 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
 
   private def reference(reference: Reference): Reference = reference.copy(location = nowhere)
 
-  // read with no loader's formatter, these trees hold the built-in one alone
+  // read with no loader's transformer, these trees hold chains of the built-in one alone
   private def formatted(formatted: Formatted): Formatted =
-    formatted.formatting match {
-      case join: Join => Formatted(reference(formatted.reference), join.copy(location = nowhere))
-      case other => fail(other.toString)
-    }
+    Formatted(
+      reference(formatted.reference),
+      formatted.formatting.copy(links = formatted.formatting.links.map {
+        case join: Join => join.copy(location = nowhere)
+        case other => fail(other.toString)
+      } match {
+        case first :: rest => ::(first, rest)
+        case Nil => fail("no link")
+      })
+    )
 
   private def roundTrip(text: String): Unit = {
     val read = tree(text)
@@ -131,7 +137,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     roundTrip("a: 1\nb { c: x, d { } }\ne: null\nm: @z { k: @t v }\nc: [1, [2], {d: 3}, {}, @t {e: 4}]")
     roundTrip("a: [\"x:\", @t \"z:\", \"-\", [[{b: 1, c: [@t {d: 2}]}]], @u [], $x]")
     roundTrip("`a b`: @`t:x` \"q\\\"b\\\\d$x${y}\\{#z}\"\nf: x$g/y\nh: \"{$i}\"\ns: \"\"")
-    roundTrip("a: @t \"{$?h; join(\", \")}\"\nb: \"<{$h; join(\"}\\\"\")}>\"\nc: [\"{$h; join(x)}\"]")
+    roundTrip("a: @t \"{$?h ~> join(\", \")}\"\nb: \"<{$h ~> join(\"}\\\"\")}>\"\nc: [\"{$h ~> join(x)}\"]")
     roundTrip("a: [$b*, @t $c, $?d*]\ne: @t $f*\ng: $?h*\ni:\n  - $j*\n  - $k")
     // a value below an optional substitution, which it stands for when that finds nothing
     roundTrip("a: 1\na: $?x\nb: [c]\nb: $?y*\nb: $?z")
@@ -142,8 +148,8 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   }
 
   it should "write a formatted substitution with its call as written" in {
-    Render.document(tree("a: @t \"{$?h; join(\", \")}\"\nb: \"x{$h; join(';')}\"")) shouldBe
-      "a: @t \"{$?h; join(\", \")}\"\nb: \"x{$h; join(';')}\"\n"
+    Render.document(tree("a: @t \"{$?h ~> join(\", \")}\"\nb: \"x{$h ~> join(';')}\"")) shouldBe
+      "a: @t \"{$?h ~> join(\", \")}\"\nb: \"x{$h ~> join(';')}\"\n"
   }
 
   private val strings: Gen[String] =
@@ -277,7 +283,8 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
         .encode(CharBuffer.wrap(written))
       val source = Source.decode("s", java.util.Arrays.copyOfRange(bytes.array, 0, bytes.limit))
       val parsed =
-        Parser.parse(source.fold(e => fail(e.toString), identity), Map.empty, 0, PsiLoader.DefaultDepthLimit, Map.empty)
+        Parser.parse(
+          source.fold(e => fail(e.toString), identity), Map.empty, 0, PsiLoader.DefaultDepthLimit, Formatters.builtIn)
       withClue(written) {
         parsed.errors shouldBe Nil
         val merged = Merge(::((parsed.value, nowhere), Nil))
@@ -302,7 +309,8 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     val calling = Calling(AST.Call("d", Vector.empty, nowhere))
     the[IllegalStateException] thrownBy Render.value(Tree.Concatenation(Vector(calling), None, nowhere)) should
       have message "'#d' at s:1:1 was never expanded"
-    val gave = Gave(AST.Call("d", Vector.empty, nowhere), AST.Null(None, nowhere), Join(",", "join(\",\")", nowhere))
+    val gave = Gave(AST.Call("d", Vector.empty, nowhere), AST.Null(None, nowhere),
+      Token.Formatting(None, ::(Join(",", "join(\",\")", nowhere), Nil), None))
     the[IllegalStateException] thrownBy Render.value(Tree.Concatenation(Vector(gave), None, nowhere)) should
       have message "'#d' at s:1:1 was never formatted"
   }

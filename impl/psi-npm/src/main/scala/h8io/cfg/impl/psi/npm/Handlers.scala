@@ -2,6 +2,7 @@ package h8io.cfg.impl.psi.npm
 
 import h8io.cfg.{Id, Node}
 import h8io.cfg.impl.psi.*
+import h8io.reflect.Type
 
 import scala.scalajs.js
 
@@ -64,16 +65,44 @@ private[npm] object Handlers {
       HandlerFailure.caught(Checks.string(call(handler, Values.arguments(arguments), value), what + "'s value"))
   }
 
-  final class FormatterJS(handler: js.Dictionary[Any], what: String) extends Formatter {
+  /** A link of a formatter, taking a node or a string, `from`, a node unless said, and giving a node or a string, `to`,
+    * a string unless said: the two types JavaScript can name.
+    */
+  final class TransformerJS(handler: js.Dictionary[Any], what: String, limit: Int) extends Transformer[Any, Any] {
+    private val takesNode = kind(handler, "from", what, node = true)
+    private val givesNode = kind(handler, "to", what, node = false)
+
+    val in: Type[Any] = (if (takesNode) Transformer.NodeType else Transformer.StringType).asInstanceOf[Type[Any]]
+    val out: Type[Any] = (if (givesNode) Transformer.NodeType else Transformer.StringType).asInstanceOf[Type[Any]]
     val parameters: Seq[Parameter] = Handlers.parameters(handler, what)
 
-    def apply(arguments: Node.IMap[Id.Root]): Either[FormatterError, Node.Some => Either[FormatterError, String]] =
+    def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, Any => Either[TransformerError, Any]] =
       HandlerFailure.caught(Checks.function(call(handler, Values.arguments(arguments)), what + "'s function")).map {
-        function => node =>
-          HandlerFailure.caught(
-            Checks.string(function.asInstanceOf[js.Function1[NodeJS, Any]](NodeJS(node)), what + "'s text"))
+        function => value =>
+          val passed = value match {
+            case node: Node.ISome[?] => NodeJS(node.asInstanceOf[Node.Some])
+            case text => text
+          }
+          HandlerFailure.caught(function.asInstanceOf[js.Function1[Any, Any]](passed)).flatMap[TransformerError, Any] {
+            gave =>
+              if (givesNode)
+                try Right(wrap(Id.Root, Values.fromJS(gave, limit)))
+                catch {
+                  case e: Values.TooDeep =>
+                    Left(HandlerFailure("what it gives is deeper than the depth limit, " + e.limit.toString, None))
+                }
+              else HandlerFailure.caught(Checks.string(gave, what + "'s text"))
+          }
       }
   }
+
+  /** Whether the field `key` of `handler` says `"node"`, rather than `"string"`; `node` when it is not there. */
+  private def kind(handler: js.Dictionary[Any], key: String, what: String, node: Boolean): Boolean =
+    Checks.field(handler, key).fold(node) {
+      case "node" => true
+      case "string" => false
+      case _ => Checks.fail(what + "'s " + key + " is neither \"node\" nor \"string\"")
+    }
 
   def directive(name: String, handler: Any, limit: Int): Directive = {
     val what = "directive '" + name + "'"
@@ -85,8 +114,8 @@ private[npm] object Handlers {
     new MarkerJS(checked(handler, what), what)
   }
 
-  def formatter(name: String, handler: Any): Formatter = {
-    val what = "formatter '" + name + "'"
-    new FormatterJS(checked(handler, what), what)
+  def transformer(name: String, handler: Any, limit: Int): Transformer[Any, Any] = {
+    val what = "transformer '" + name + "'"
+    new TransformerJS(checked(handler, what), what, limit)
   }
 }

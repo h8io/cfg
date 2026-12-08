@@ -59,10 +59,17 @@ private[npm] object PsiBuildErrorsJS {
           " is taken already, by a built-in one or another registered"
       case DuplicateMarkerParameter(marker, parameter) =>
         "marker " + quoted(marker) + " declares parameter " + quoted(parameter) + " twice"
-      case DuplicateFormatter(name) =>
-        "formatter " + quoted(name) + " is taken already, by a built-in one or another registered"
-      case DuplicateFormatterParameter(formatter, parameter) =>
-        "formatter " + quoted(formatter) + " declares parameter " + quoted(parameter) + " twice"
+      case DuplicateTransformer(name) =>
+        "transformer " + quoted(name) + " is taken already, by a built-in one or another registered"
+      case DuplicateTransformerParameter(transformer, parameter) =>
+        "transformer " + quoted(transformer) + " declares parameter " + quoted(parameter) + " twice"
+      // the defaults are registered by type, which JavaScript cannot name
+      case DuplicateDecoder(tpe) => "a default decoder of " + tpe + " is registered already"
+      case DecoderWithParameters(tpe) => "the default decoder of " + tpe + " declares parameters"
+      case DecoderRefused(tpe, error) => "the default decoder of " + tpe + " refused to be called: " + error.message
+      case DuplicateEncoder(tpe) => "a default encoder of " + tpe + " is registered already"
+      case EncoderWithParameters(tpe) => "the default encoder of " + tpe + " declares parameters"
+      case EncoderRefused(tpe, error) => "the default encoder of " + tpe + " refused to be called: " + error.message
       case InvalidDepthLimit(limit) => "depthLimit is " + limit.toString + ", below 1"
       case InvalidSizeLimit(nodes, characters) =>
         "nodeLimit is " + nodes.toString + " and characterLimit " + characters.toString + ", either below 0"
@@ -79,7 +86,7 @@ final class HandlerErrorJS(text: String, val hint: js.UndefOr[String] = js.undef
 
 /** A handler's failure, as the loader reports it. */
 private[npm] final case class HandlerFailure(message: String, hinted: Option[String])
-    extends DirectiveError with MarkerError with FormatterError {
+    extends DirectiveError with MarkerError with TransformerError {
   override def hint: Option[String] = hinted
 }
 

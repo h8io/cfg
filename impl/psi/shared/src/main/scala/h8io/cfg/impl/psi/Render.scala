@@ -114,7 +114,7 @@ private[psi] object Render {
 
   /** Whether `text` alone reads as the start of a field, as `x:` or `x{` does: only text with a `:` or a `{` can. */
   private def field(text: String): Boolean = (text.indexOf(':') >= 0 || text.indexOf('{') >= 0) && {
-    val lexer = new Lexer(Source("", text), Map.empty, Map.empty, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("", text), Map.empty, Formatters.builtIn, PsiLoader.DefaultDepthLimit)
     lexer.next(KeyMode).kind.isInstanceOf[Token.Name] && lexer.fieldAhead()
   }
 
@@ -158,7 +158,7 @@ private[psi] object Render {
     */
   private def bare(text: String): Boolean =
     text != "null" && !text.indices.exists(unpaired(text, _)) && {
-      val lexer = new Lexer(Source("", text), Map.empty, Map.empty, PsiLoader.DefaultDepthLimit)
+      val lexer = new Lexer(Source("", text), Map.empty, Formatters.builtIn, PsiLoader.DefaultDepthLimit)
       lexer.next(ValueMode).kind == Token.Scalar(Vector(Text(text)), quoted = false) &&
       lexer.next(ValueMode).kind == Token.End && lexer.errorCount == 0
     }
@@ -174,7 +174,7 @@ private[psi] object Render {
       case Reference(path, optional, _) =>
         val _ = out ++= (if (optional) "{$?" else "{$") ++= path.written += '}'
       case Formatted(Reference(path, optional, _), formatting) =>
-        val _ = out ++= (if (optional) "{$?" else "{$") ++= path.written ++= "; " ++= formatting.call += '}'
+        val _ = out ++= (if (optional) "{$?" else "{$") ++= path.written ++= formatting.written += '}'
       case Calling(call, _) =>
         throw new IllegalStateException(
           Message.directive(call.name) + " at " + call.location.description + " was never expanded")

@@ -974,10 +974,10 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case _ => value
     }
 
-  /** A call in quotes, `{#name}` or `{#name(…)}`, read from its `#` up to the `}` that closes it or the `;` of a
-    * formatter, at `location`, its `{`, reading stopping before either; or the errors that it cannot be read with,
-    * reading stopping where they were found, and `false` when it ran on past the end of the string, so that nothing it
-    * read can be trusted.
+  /** A call in quotes, `{#name}` or `{#name(…)}`, read from its `#` up to the `}` that closes it or the `~>` of a
+    * formatter, whitespace before it if any, at `location`, its `{`, reading stopping before either; or the errors that
+    * it cannot be read with, reading stopping where they were found, and `false` when it ran on past the end of the
+    * string, so that nothing it read can be trusted.
     */
   def quoted(location: SourceLocation): Either[(List[PsiError], Boolean), AST.Call] =
     try {
@@ -985,8 +985,9 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       token.kind match {
         case Directive(name) if lexer.errorCount == 0 =>
           val (call, marked) = this.call(token, name)
-          if (marked) record(if (lexer.ahead(';')) FormattedInjection(location) else MarkedInString(location))
-          else if (!lexer.ahead('}') && !lexer.ahead(';')) record(InvalidCall(lexer.here))
+          if (marked) record(if (lexer.arrowAhead) FormattedInjection(location) else MarkedInString(location))
+          else if (lexer.ahead(';')) record(SemicolonFormatter(lexer.here))
+          else if (!lexer.ahead('}') && !lexer.arrowAhead) record(InvalidCall(lexer.here))
           if (lexer.errorCount == 0) Right(call.copy(location = location)) else Left((lexer.errors, true))
         // a name missing or never closed, which the lexer has reported
         case _ => Left((lexer.errors, true))
@@ -1019,7 +1020,7 @@ private[psi] object Parser {
       markers: Map[String, Marker],
       base: Int,
       limit: Int,
-      formatters: Map[String, Formatter]): Result[AST.Document] =
+      formatters: Formatters): Result[AST.Document] =
     new Parser(new Lexer(source, markers, formatters, limit), base, limit).document()
 
   /** The lines of a block, which start at `width`, unknown in a `{…}` until a line starts in it; `indented` for a block

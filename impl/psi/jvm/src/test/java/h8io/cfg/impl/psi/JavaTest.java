@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 import h8io.cfg.Id;
 import h8io.cfg.INode;
 import h8io.cfg.Node;
+import h8io.reflect.Type;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URL;
@@ -129,15 +130,25 @@ public final class JavaTest {
     }
   }
 
-  /** {@code brackets}: a scalar in brackets. */
-  private static final class Brackets implements Formatter {
+  /** {@code brackets}: a scalar in brackets, a transformer from a node to a string, the types given as values. */
+  private static final class Brackets implements Transformer<Node.ISome<Id>, String> {
+    @Override
+    public Type<Node.ISome<Id>> in() {
+      return Transformer.NodeType();
+    }
+
+    @Override
+    public Type<String> out() {
+      return Transformer.StringType();
+    }
+
     @Override
     public Seq<Parameter> parameters() {
       return scalaSeq();
     }
 
     @Override
-    public Either<FormatterError, Function1<Node.ISome<Id>, Either<FormatterError, String>>> apply(
+    public Either<TransformerError, Function1<Node.ISome<Id>, Either<TransformerError, String>>> apply(
         Node.IMap<Id.Root> arguments) {
       return new Right<>(
           node -> {
@@ -148,7 +159,7 @@ public final class JavaTest {
   }
 
   /** What {@code brackets} cannot format. */
-  private static final class NotScalar implements FormatterError {
+  private static final class NotScalar implements TransformerError {
     @Override
     public String message() {
       return "only a scalar is bracketed";
@@ -159,7 +170,7 @@ public final class JavaTest {
       Psi.builder()
           .withDirective("hello", new Hello())
           .withMarker("upper", new Upper())
-          .withFormatter("brackets", new Brackets())
+          .withTransformer("brackets", new Brackets())
           .withSystemProperties(scalaMap(Map.of("user", "java")))
           .withReadLimit(1_000_000, new FiniteDuration(10, TimeUnit.SECONDS))
           .build()
@@ -222,11 +233,11 @@ public final class JavaTest {
   @Test
   public void markerAndFormatter() {
     Either<PsiErrors, Node.IMap<Id.Root>> loaded =
-        loader.apply(source("a: \"\"\"upper\n  hi\n  \"\"\""), source("b: \"{$a; brackets()}\""));
+        loader.apply(source("a: \"\"\"upper\n  hi\n  \"\"\""), source("b: \"{$a ~> brackets()}\""));
     assertEquals("HI", scalar(loaded, "a"));
     assertEquals("[HI]", scalar(loaded, "b"));
     assertTrue(
-        scalar(loader.apply(source("a { b: 1 }\nc: \"{$a; brackets()}\"")), "c")
+        scalar(loader.apply(source("a { b: 1 }\nc: \"{$a ~> brackets()}\"")), "c")
             .contains("only a scalar is bracketed"));
   }
 
@@ -241,7 +252,7 @@ public final class JavaTest {
                         + "shout: \"\"\"upper\n"
                         + "  hi\n"
                         + "  \"\"\"\n"
-                        + "quoted: \"{$shout; brackets()}\"\n")));
+                        + "quoted: \"{$shout ~> brackets()}\"\n")));
     assertEquals("greeting,user,shout,quoted", keys(root));
     assertEquals("hello, world", text(root.apply("greeting")));
     assertEquals("java", text(root.apply("user")));

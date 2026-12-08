@@ -89,7 +89,9 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
 - **`impl/hocon`** (artifact `cfg-hocon`) — loads HOCON and YAML into the `cfg` AST using `typesafe-config` + `typesafe-config-yaml`.
 - **`impl/yaml`** (artifact `cfg-yaml`) — loads YAML into the `cfg` AST using `snakeyaml-engine` directly, propagating tags.
 - **`impl/psi`** (sbt projects `psiJVM`, `psiJS`, artifact `cfg-psi`, package `h8io.cfg.impl.psi`) — Ψ (Psi), the
-  project's own format, with a hand-written parser and no dependencies beyond `cfg`; files `.Ψ`, `.ψ` or `.psi`.
+  project's own format, with a hand-written parser and no dependencies beyond `cfg` and `io.h8 %% reflect`, whose
+  `Type` gives the types of the transformers of a formatter (`scala-reflect` `Provided` on 2.13, for its macros, as
+  in `pages`); files `.Ψ`, `.ψ` or `.psi`.
   Published from v0.1.0; its design notes are `design/format.md`.
 - **`impl/psi-yaml`**, **`impl/psi-hocon`** (sbt projects `psiYaml`, `psiHocon`, artifacts `cfg-psi-yaml`,
   `cfg-psi-hocon`, packages `h8io.cfg.impl.psi.yaml`, `h8io.cfg.impl.psi.hocon`) — Psi's `#yaml` and `#hocon`, which
@@ -154,12 +156,13 @@ Unlike the HOCON loader this one sets `tag` — but only when the tag was *writt
 ### Psi loader (`h8io.cfg.impl.psi`)
 
 `Psi.apply(urls: URL*)` and `Psi.parse(name, text)` load Psi sources into `Either[PsiErrors, Node.IMap[Id.Root]]`,
-and `Psi.check(name, text)` gives a source's syntax errors alone, nothing read and no directive run (a formatter given its arguments, as reading a
-source does), for an editor;
+and `Psi.check(name, text)` gives a source's syntax errors alone, nothing read and no directive run (each transformer
+given its arguments and each formatter's chain checked, as reading a source does), for an editor;
 `Psi.standard()` loads every `reference` on the class path and the first `application`, and `withReferences(urls*)`
 the references and the URLs given (`format.md` §8); `Psi.builder` builds a `PsiLoader` (from a `Settings`) with
-directives, markers and formatters (`{$path; name(…)}`, in quotes) of its own, each registered under the name the files call it
-by (`withDirective(name, handler)`), a built-in one disabled, the system properties and the environment `#prop` and
+directives, markers and transformers, links of a formatter (`{$path ~> t1 ~> t2(…)}`, in quotes), of its own, each
+registered under the name the files call it by (`withDirective(name, handler)`), default decoders and encoders closing
+the ends of a chain by their type (`withDefaultDecoder`, `withDefaultEncoder`; `Formatters`, `FormatterParser`), a built-in one disabled, the system properties and the environment `#prop` and
 `#env` read from maps rather than `sys.props` and `sys.env`, or other limits, and `build` reports every error of that configuration at once. A load runs in phases (`format.md` §8):
 each source is lexed and parsed (`Lexer`, `Parser` → `AST`; a call in quotes, `{#name(…)}`, read by a `Parser` of
 its own over the string) and its directives expanded (`Expand`), `#include`, `#prop` and `#env` among them

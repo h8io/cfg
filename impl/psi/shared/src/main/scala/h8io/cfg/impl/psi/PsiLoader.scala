@@ -2,9 +2,9 @@ package h8io.cfg.impl.psi
 
 import h8io.cfg.{Id, Node}
 
-/** A Psi loader with the directives, markers and formatters it was built with; [[Psi]] is the one with nothing added.
+/** A Psi loader with the directives, markers and transformers it was built with; [[Psi]] is the one with nothing added.
   */
-final class PsiLoader private[psi] (settings: Settings) extends PsiLoaderPlatform {
+final class PsiLoader private[psi] (settings: Settings, formatters: Formatters) extends PsiLoaderPlatform {
   import settings.{characterLimit, depthLimit, nodeLimit, readBytes, readTime}
 
   private val directives: Map[String, Directive] = settings.directives.toMap
@@ -12,8 +12,6 @@ final class PsiLoader private[psi] (settings: Settings) extends PsiLoaderPlatfor
   private val disabled: Set[String] = settings.disabled.toSet
 
   private val markers: Map[String, Marker] = settings.markers.toMap
-
-  private val formatters: Map[String, Formatter] = settings.formatters.toMap
 
   /** The directives with the built-in ones among them, `#prop` reading the system properties as they are now. */
   private def handlers: Map[String, Directive] = {
@@ -31,10 +29,11 @@ final class PsiLoader private[psi] (settings: Settings) extends PsiLoaderPlatfor
     new Limits(depthLimit, nodeLimit, characterLimit, new ReadBudget(readBytes, readTime))
 
   /** The errors in the syntax of a source held as `text`, named `name` in locations: what lexing and parsing find in
-    * it, with this loader's markers, formatters and depth limit, in the order of their lines and columns. Nothing is
+    * it, with this loader's markers, transformers and depth limit, in the order of their lines and columns. Nothing is
     * read, no directive runs and no substitution is resolved, so the errors those would find are not among them: a
-    * check of a source as it is being written, for an editor, which [[parse]] completes. Each formatter is called with
-    * its arguments, as reading a source calls it, so that what it refuses is among them.
+    * check of a source as it is being written, for an editor, which [[parse]] completes. Each transformer is called
+    * with its arguments, as reading a source calls it, so that what it refuses is among them, and the types of each
+    * formatter's chain are checked.
     */
   def check(name: String, text: String): List[PsiError] =
     PsiLoader
@@ -84,8 +83,8 @@ private[psi] object PsiLoader {
   /** The names of the built-in directives, which no handler may take. */
   val BuiltInDirectives: Seq[String] = Seq("include", "prop", "env")
 
-  /** The names of the built-in formatters, which no handler may take. */
-  val BuiltInFormatters: Seq[String] = Seq("join")
+  /** The names of the built-in transformers, which no handler may take. */
+  val BuiltInTransformers: Seq[String] = Seq("join")
 
   /** How many nodes resolving the substitutions may copy into the tree by grafts unless the builder says otherwise.
     */
