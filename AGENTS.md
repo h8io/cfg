@@ -86,8 +86,10 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
 ### Module layout
 
 - **`cfg`** (sbt projects `cfgJVM`, `cfgJS`) — low-level protocol: core AST and error types. No external dependencies.
-- **`impl/hocon`** (artifact `cfg-hocon`) — loads HOCON and YAML into the `cfg` AST using `typesafe-config` + `typesafe-config-yaml`.
-- **`impl/yaml`** (artifact `cfg-yaml`) — loads YAML into the `cfg` AST using `snakeyaml-engine` directly, propagating tags.
+- **`impl/hocon`** (artifact `cfg-hocon`) — loads HOCON and YAML into the `cfg` AST using `typesafe-config` +
+  `typesafe-config-yaml`.
+- **`impl/yaml`** (artifact `cfg-yaml`) — loads YAML into the `cfg` AST using `snakeyaml-engine` directly, propagating
+  tags.
 - **`impl/psi`** (sbt projects `psiJVM`, `psiJS`, artifact `cfg-psi`, package `h8io.cfg.impl.psi`) — Ψ (Psi), the
   project's own format, with a hand-written parser and no dependencies beyond `cfg` and `io.h8 %% reflect`, whose
   `Type` gives the types of the transformers of a formatter (`scala-reflect` `Provided` on 2.13, for its macros, as
@@ -137,21 +139,41 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
   container builds the child's `Id` from its own, so a child, `INone` included, always sits directly below it. `INone`
   carries only its `Id`, not the container it was missing from.
 
-Every `ISome` carries `tag: Option[String]` — the tag written in the source, by name only (`@x` in Psi, `!x` in YAML both
-give `x`), `None` when none was written; a value has one at most. `Id.path` renders a key that is not bare in backticks,
-as Psi writes it.
+Every `ISome` carries `tag: Option[String]` — the tag written in the source, by name only (`@x` in Psi, `!x` in YAML
+both give `x`), `None` when none was written; a value has one at most. `Id.path` renders a key that is not bare in
+backticks, as Psi writes it.
 
 `CfgError` / `NodeError` are traits for all error types; nodes that represent errors implement them directly.
 
 ### HOCON loader (`h8io.cfg.impl.hocon`)
 
-`HOCON.apply(urls: URL*)` parses and merges the given URLs (HOCON or YAML), loads the result through `ConfigFactory.load` (for substitution resolution), and wraps it as `Node.IMap[Id.Root]`. YAML support comes from `io.h8:typesafe-config-yaml` with `stringsOnly = true` (all scalars become strings). An explicitly passed URL that cannot be read is an error, whatever its syntax; an `include` inside one stays optional unless written `include required(…)`. With no URLs it loads the standard application config instead: system properties, `application.*` and `reference.conf` from the classpath. Tags are not set by the HOCON loader (`tag` always `None`). It is for trusted input only: Typesafe Config recurses with no limit, and deep input overflows the stack (`format.md` §13 item 10).
+`HOCON.apply(urls: URL*)` parses and merges the given URLs (HOCON or YAML), loads the result through
+`ConfigFactory.load` (for substitution resolution), and wraps it as `Node.IMap[Id.Root]`. YAML support comes from
+`io.h8:typesafe-config-yaml` with `stringsOnly = true` (all scalars become strings). An explicitly passed URL that
+cannot be read is an error, whatever its syntax; an `include` inside one stays optional unless written `include
+required(…)`. With no URLs it loads the standard application config instead: system properties, `application.*` and
+`reference.conf` from the classpath. Tags are not set by the HOCON loader (`tag` always `None`). It is for trusted input
+only: Typesafe Config recurses with no limit, and deep input overflows the stack (`format.md` §13 item 10).
 
 ### YAML loader (`h8io.cfg.impl.yaml`)
 
-`YAML.apply(urls: URL*)` reads each URL with timeouts, 10 s to connect and 30 s for each wait for bytes (none for a `jar:` URL of a remote jar, which the JVM fetches itself), composes it with `snakeyaml-engine` (YAML 1.2 core schema, so `~`/`Null`/`NULL` are nulls and `<<` merge keys work), overlays them in order, and wraps the result as `Node.IMap[Id.Root]`. Mappings merge recursively, a pair of them once, its result shared, as aliases share nodes; scalars and sequences are replaced outright. No substitution step. Each file is checked on its own before any overlaying: a root that is not a mapping is an error, and so is a node that an alias makes contain itself (an anchor reused elsewhere is fine); keys that are not scalars snakeyaml-engine refuses itself. Duplicate keys in a mapping collapse onto the last one. A file nests at most 256 levels, aliases followed (`DepthLimit`): `Bounded` counts the parser's events, so that the composer, which recurses, never goes deeper, and `validated` measures the tree as composed.
+`YAML.apply(urls: URL*)` reads each URL with timeouts, 10 s to connect and 30 s for each wait for bytes (none for a
+`jar:` URL of a remote jar, which the JVM fetches itself), composes it with `snakeyaml-engine` (YAML 1.2 core schema, so
+`~`/`Null`/`NULL` are nulls and `<<` merge keys work), overlays them in order, and wraps the result as
+`Node.IMap[Id.Root]`. Mappings merge recursively, a pair of them once, its result shared, as aliases share nodes;
+scalars and sequences are replaced outright. No substitution step. Each file is checked on its own before any
+overlaying: a root that is not a mapping is an error, and so is a node that an alias makes contain itself (an anchor
+reused elsewhere is fine); keys that are not scalars snakeyaml-engine refuses itself. Duplicate keys in a mapping
+collapse onto the last one. A file nests at most 256 levels, aliases followed (`DepthLimit`): `Bounded` counts the
+parser's events, so that the composer, which recurses, never goes deeper, and `validated` measures the tree as composed.
 
-Unlike the HOCON loader this one sets `tag` — but only when the tag was *written* in the source, expanded through the tag handles in effect and without its leading `!` (`!!int` → `tag:yaml.org,2002:int`, `!postgres` and `!<postgres>` → `postgres`); at most one, YAML allowing one per node. A tag the resolver inferred, and the non-specific `!`, both give `None`. `tagOf` reads this off `Node.isResolved` (public since snakeyaml-engine 3.2); `copyOf` must carry the flag over when it rebuilds a merged mapping. `render`, the views' `toString`, makes the tag of every node not resolved explicit in the serializer's events (`Written`), the serializer itself leaving out any tag its resolver, the core schema as the loader's, would infer.
+Unlike the HOCON loader this one sets `tag` — but only when the tag was *written* in the source, expanded through the
+tag handles in effect and without its leading `!` (`!!int` → `tag:yaml.org,2002:int`, `!postgres` and `!<postgres>` →
+`postgres`); at most one, YAML allowing one per node. A tag the resolver inferred, and the non-specific `!`, both give
+`None`. `tagOf` reads this off `Node.isResolved` (public since snakeyaml-engine 3.2); `copyOf` must carry the flag over
+when it rebuilds a merged mapping. `render`, the views' `toString`, makes the tag of every node not resolved explicit in
+the serializer's events (`Written`), the serializer itself leaving out any tag its resolver, the core schema as the
+loader's, would infer.
 
 ### Psi loader (`h8io.cfg.impl.psi`)
 
@@ -179,12 +201,12 @@ root. Nothing set at launch overrides a value; `MapImpl` and `SeqImpl` are the `
 
 Errors are collected, never thrown: every `PsiError` carries a `PsiLocation`, a `message` and a `hint`, computed from
 its fields; `PsiErrors.message` is the report, grouped by source. Errors of the syntax and of directives come as one
-batch, and substitutions are resolved only when it is empty; a late call's errors come with theirs. A scalar is the text written, a tag is there only when
-written, and nothing is typed. Depth is limited (128 by default, `withDepthLimit`) in the tree loaded and in
-resolution, so that no input overflows the stack; nothing on a path from the input recurses past the limit, and a
-path is written with `Message.path`, never `Id.path`, which recurses. What resolution adds is limited too (1 000 000
-nodes grafts copy, 10 000 000 characters concatenations build, `withSizeLimit`), counted before it is built, and so is
-reading the sources of a load (10 000 000 bytes, every read counted, and 60 seconds, `withReadLimit`).
+batch, and substitutions are resolved only when it is empty; a late call's errors come with theirs. A scalar is the text
+written, a tag is there only when written, and nothing is typed. Depth is limited (128 by default, `withDepthLimit`) in
+the tree loaded and in resolution, so that no input overflows the stack; nothing on a path from the input recurses past
+the limit, and a path is written with `Message.path`, never `Id.path`, which recurses. What resolution adds is limited
+too (1 000 000 nodes grafts copy, 10 000 000 characters concatenations build, `withSizeLimit`), counted before it is
+built, and so is reading the sources of a load (10 000 000 bytes, every read counted, and 60 seconds, `withReadLimit`).
 
 ## sbt 2
 
