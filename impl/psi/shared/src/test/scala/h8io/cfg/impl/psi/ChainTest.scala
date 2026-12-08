@@ -158,6 +158,16 @@ class ChainTest extends AnyFlatSpec with Matchers {
       List(EncoderFailed(at(2, 10), "scala.Int", Problem("no text")))
   }
 
+  "A join before the end of a chain" should "count what it builds, and fail past the limit at its name" in {
+    val shrink = transformer[String, String]()(_ => Right(""))
+    def limited(characters: Int): PsiLoader =
+      built(
+        Psi.builder.withTransformer("shrink", shrink).withSizeLimit(100, characters).withSystemProperties(Map.empty))
+    val text = "h: [ab, cd]\nx: \"{$h; join(\",\") ~> shrink}\""
+    value(text, limited(5)) shouldBe ""
+    errors(text, limited(4)) shouldBe List(ConcatenationTooLong(at(2, 10), 4))
+  }
+
   "A default" should "be one a type, take no arguments, and be called once with none when the loader is built" in {
     var calls = 0
     val counted = new Transformer[Node.Some, Int] {

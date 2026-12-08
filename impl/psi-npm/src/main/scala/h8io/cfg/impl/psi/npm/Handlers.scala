@@ -86,10 +86,15 @@ private[npm] object Handlers {
           HandlerFailure.caught(function.asInstanceOf[js.Function1[Any, Any]](passed)).flatMap[TransformerError, Any] {
             gave =>
               if (givesNode)
-                try Right(wrap(Id.Root, Values.fromJS(gave, limit)))
-                catch {
-                  case e: Values.TooDeep =>
-                    Left(HandlerFailure("what it gives is deeper than the depth limit, " + e.limit.toString, None))
+                gave match {
+                  // a node of the tree given back goes on as it is, at its own position
+                  case node: NodeJS => Right(node.underlying)
+                  case _ =>
+                    try Right(wrap(Id.Root, Values.fromJS(gave, limit)))
+                    catch {
+                      case e: Values.TooDeep =>
+                        Left(HandlerFailure("what it gives is deeper than the depth limit, " + e.limit.toString, None))
+                    }
                 }
               else HandlerFailure.caught(Checks.string(gave, what + "'s text"))
           }

@@ -1516,7 +1516,8 @@ mistake is worse than stopping.
   nodes grafts copy and the characters of the scalars concatenations build, each before it is
   built; the sources' own nodes and text are not, being the input, nor what a loader's marker or a
   loader's transformer builds, being a handler's, what passes between the links of a chain
-  included. The nodes of a fragment a handler built from a
+  included; the built-in `join` is no handler's, and the text it builds is counted wherever it
+  stands in a chain, before the end of one too (session 57). The nodes of a fragment a handler built from a
   `Node` are, before the substitutions, each counted as it is built and every use of the fragment
   counted again, a YAML alias as many times as it is used (session 39), and so are the nodes of a
   source a handler parsed, but on its first use in the load that parsed it: a fragment kept and
@@ -3560,3 +3561,10 @@ Fixed on a fifth review, put to the user with the fixes:
 - **Defaults found by key**: reflect 0.2.2 gives a `Type` an `equals` that is `=:=`, aliases
   dealiased, and a `hashCode` to match, so that the defaults are a map from their types, no longer
   found by `=:=` over the ones registered (session 56). Nothing a source sees changes.
+- **A `join` before the end of a chain counts the text it builds** (§11), found in a review: the
+  last link's pieces were counted by the concatenation they stand in, but a `join` with a link
+  after it built its string uncounted, so that a chain ending in one that shrinks it passed text
+  past the limit, and a large one could take the heap before any check. It counts before it
+  builds, and past the limit fails at its name.
+- **A node a JavaScript transformer gives back as it was given goes on as it is** (`@h8io/psi`),
+  found in the same review: it was copied to the root, losing its path and how it renders.

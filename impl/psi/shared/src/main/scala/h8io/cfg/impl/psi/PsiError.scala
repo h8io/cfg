@@ -594,8 +594,9 @@ final case class ResolutionTooLarge(location: SourceLocation, path: String, limi
     Some("graft large values fewer times, or build the loader with a higher withSizeLimit")
 }
 
-/** A concatenation, written at `location`, that would take the characters of the scalars concatenations build past
-  * `limit`: the first thing resolution would build past either of its size limits.
+/** A concatenation, written at `location`, or a `join` before the end of a chain, at its name, that would take the
+  * characters of the scalars concatenations build past `limit`: the first thing resolution would build past either of
+  * its size limits.
   */
 final case class ConcatenationTooLong(location: SourceLocation, limit: Int) extends PsiError {
   def message: String =

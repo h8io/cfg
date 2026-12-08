@@ -202,6 +202,16 @@ test("a formatter chains transformers between nodes and strings", () => {
   assert.ok(errorsOf(() => loader({ transformers: { t: { from: "number", apply: () => x => x } } })) instanceof TypeError);
 });
 
+test("a node a transformer gives back as it was given keeps its path", () => {
+  const load = loader({
+    transformers: {
+      same: { to: "node", apply: () => node => node },
+      where: { apply: () => node => node.path + "|" + node.toString() },
+    },
+  });
+  assert.deepEqual(load.parse("k", 'a { b: x }\nc: "{$a; same ~> where}"'), { a: { b: "x" }, c: "a|b: x" });
+});
+
 test("a value of the wrong type is a TypeError", () => {
   assert.ok(errorsOf(() => parse(1, "x")) instanceof TypeError);
   assert.ok(errorsOf(() => loader({ depthLimit: 1.5 })) instanceof TypeError);
