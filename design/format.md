@@ -582,14 +582,15 @@ A directive may appear in three positions:
   joins the concatenation in phase 4 (§8). *Nothing* reads as the empty string, as `{$?path}`
   finding nothing does. A `*` there, `{#d(…)*}`, is an error, a string being neither fields nor
   elements.
-- **in a string with a formatter**, `{#name(…); f(…)}` (session 51): what the call gives, any node,
-  a scalar, `null`, a map or a sequence, is formatted as what a substitution finds is (§9), and the
-  text the formatter gives is part of the scalar. So `"{#yaml(file: hosts); join(",")}"` joins the
-  hosts a file lists. The formatter is written as after a path, a chain of transformers, and read
-  and checked with its arguments and types in phase 1 as there; its chain is applied in phase 4,
-  with the concatenation, whether the call is early or late, since a source a handler parses holds
-  substitutions that only phase 4 resolves. A call that gives nothing calls no transformer and
-  reads as the empty string, as `{$?path; f}`. `{#d*; f}` is an error, as `{#d*}` is.
+- **in a string with a formatter**, `{#name(…) ~> f(…)}` (session 51): what the call gives, any
+  node, a scalar, `null`, a map or a sequence, is formatted as what a substitution finds is (§9),
+  and the text the formatter gives is part of the scalar. So `"{#yaml(file: hosts) ~> join(",")}"`
+  joins the hosts a file lists. The formatter is written as after a path, a chain of transformers,
+  and read and checked with its arguments and types in phase 1 as there; its chain is applied in
+  phase 4, with the concatenation, whether the call is early or late, since a source a handler
+  parses holds substitutions that only phase 4 resolves. A call that gives nothing calls no
+  transformer and reads as the empty string, as `{$?path ~> f}`. `{#d* ~> f}` is an error, as
+  `{#d*}` is.
 
 A directive name follows the key rule, as a tag name does (§5): bare if it matches
 the key pattern, in backticks otherwise — ``#`my.directive`(…)``. One rule covers every name
@@ -1077,7 +1078,7 @@ it is text.
     `replica.host`, what HOCON reaches by looking first below the include and then from the root,
     and what an absolute path cannot say.
   - **It is written as any path after its dots**: `$.x`, `$..[0]`, `$?.x`, `$.x*`, `{$.x}`,
-    `{$..hosts; join(",")}`, and outside quotes it takes all it can, as above. Dots with no key or
+    `{$..hosts ~> join(",")}`, and outside quotes it takes all it can, as above. Dots with no key or
     index after them, `$.` or `$../`, are an error, as `$` with no path is (§3): a reference to the
     container itself, or to one around it, would be a cycle anyway. A `$.` was an error before, so
     no source changes meaning.
@@ -1100,9 +1101,9 @@ it is text.
     formatter is given (session 55): the loaded index would wait for the injections before it.
 
   Many dots are legal and a sign that the config is built wrong; nothing is long enough to ban.
-- **Inside quotes the path runs from `{$` or `{$?` right up to the `}`**, or to the `;` of a
-  formatter (below): `"jdbc:{$host}/db"`, `"{$?suffix}"`. Anything else before the `}` is an error,
-  whitespace included, as in a path outside quotes.
+- **Inside quotes the path runs from `{$` or `{$?` right up to the `}`**, or to the `~>` of a
+  formatter and the whitespace before it, if any (below): `"jdbc:{$host}/db"`, `"{$?suffix}"`.
+  Anything else before the `}` is an error, whitespace included, as in a path outside quotes.
 - A tag written before a whole-value `$path` replaces the grafted node's own, which it keeps when
   none is written: with `b: @x { … }`, `a: @y $b` gives `a` the tag `y`, and `a: $b` the tag `x`.
   The rule is the one of a merge (§7), so a graft and a merge never disagree about tags.
@@ -1206,24 +1207,25 @@ elements, and `[$b*, $c]` the elements of `b` and then `c`.
   limit where its contents stand (§11).
 
 **Formatters** (session 38, a chain since session 56) turn what a substitution finds into a string:
-`{$path; name(arguments)}`, as ST4's `<hosts; separator=",">`. With `hosts: [a, b]`,
-`url: "jdbc:{$hosts; join(",")}/db"` is `jdbc:a,b/db`. The formatter is what follows the path: a
-chain of one or more **transformers**, `{$at; instant; plus(1h); iso}`, each given what the one
-before gave. A transformer is a function of its arguments giving a function from a value of its
+`{$path ~> name(arguments)}`, as ST4's `<hosts; separator=",">`. With `hosts: [a, b]`,
+`url: "jdbc:{$hosts ~> join(",")}/db"` is `jdbc:a,b/db`. The formatter is what follows the path: a
+chain of one or more **transformers**, `{$at ~> instant ~> plus(1h) ~> iso}`, each given what the
+one before gave. A transformer is a function of its arguments giving a function from a value of its
 input type to a value of its output type, and the set of them is open, as directives and markers
 are (§5, §6).
 
-- **Written in quotes only** (session 48; in braces only from session 38): `{$path; t}` or
-  `{$path; t(…)}`, `{$?path; …}` optional, the string being what it gives. After
-  the path come `;`, whitespace if any, and a call written as a marker is (§5): a name by the key
-  rule, bare or in backticks, then, if it takes any, its arguments in parentheses touching it, as a
-  directive's are (§6), literals only, `name: literal` or a literal alone. Each further link is the
-  same again: `;`, whitespace if any, a call. No whitespace before a `;` nor before the `}`, as
-  none is allowed in a path; one line, as `{$…}` always is. `$path`, outside quotes, takes no
-  formatter, its `;` being a separator or text.
-- **A chain of transformers** (session 56), the user's design, replacing the one formatter a
-  substitution took since session 38, where a second `;` was an error kept free for this. A file
-  that loaded before loads the same.
+- **Written in quotes only** (session 48; in braces only from session 38): `{$path ~> t}` or
+  `{$path ~> t(…)}`, `{$?path ~> …}` optional, the string being what it gives. Each link is
+  `~>`, whitespace if any on either side of it, and a call written as a marker is (§5): a name by
+  the key rule, bare or in backticks, then, if it takes any, its arguments in parentheses touching
+  it, as a directive's are (§6), literals only, `name: literal` or a literal alone. `{$at~>iso}`
+  and `{$at ~> iso}` are the same; neither `~` nor `>` can stand in a bare key, so the arrow ends a
+  path wherever it is written. No whitespace before the `}`; one line, as `{$…}` always is.
+  `$path`, outside quotes, takes no formatter.
+- **A chain of transformers, linked by `~>`** (session 56), the user's design, replacing the one
+  formatter a substitution took since session 38, written after a `;`. The arrow says that the
+  value goes on, as in stages; `;` read as an end. Every source with a formatter is to be
+  rewritten, `{$hosts; join(",")}` becoming `{$hosts ~> join(",")}`.
 - **Each transformer has a type in and a type out**, `Transformer[I, O]`, each known at run time
   as an `h8io.reflect.Type`, which tells `List[Int]` from `List[String]` and answers `<:<` and `=:=`
   as the compiler does, on the JVM and in JavaScript alike. Two kinds have names of their own, as
@@ -1248,11 +1250,11 @@ are (§5, §6).
   `=:=` and not `<:<` at the ends, so that the default for a type is one and is the one written
   for it: with `<:<` a transformer of `Any` would take any decoder, and one of `Temporal` both
   those of `Instant` and `LocalDate`. A default is "default" in that a chain can say otherwise: a
-  decoder registered by name as well, `{$at; epoch; iso}`, starts the chain itself, the default
+  decoder registered by name as well, `{$at ~> epoch ~> iso}`, starts the chain itself, the default
   decoder of `Instant` then not called. A default takes no arguments, a file having no place to
   write them: one declaring a parameter is an error when the loader is built.
 - **`String` is decoded by a built-in default**, a scalar giving its text, `null`, a map or a
-  sequence its error, so that `{$name; upper}` needs nothing registered. It is the default for
+  sequence its error, so that `{$name ~> upper}` needs nothing registered. It is the default for
   `String` in every loader, and none can register another. No other type has a built-in default,
   `Node.Some` needing none: one for `Int` would raise `Long`, `Duration` and the rest, and a
   number's spelling is the loader's to choose.
@@ -1265,17 +1267,18 @@ are (§5, §6).
   between those two.
 - **In quotes the call is read by its own rules**, the user's call, as Scala reads `s"${f("x")}"`:
   a `"` or a `}` inside an argument's literal closes neither the string around it nor the
-  substitution. `"hosts: {$h; join(", ")}"` is one string, `"{$a; wrap("{", "}")}"` one substitution.
+  substitution. `"hosts: {$h ~> join(", ")}"` is one string, `"{$a ~> wrap("{", "}")}"` one
+  substitution.
   In `"""…"""` likewise; `'…'` and `'''…'''` substitute nothing (§5). An argument in `"…"` has its
   escapes, `{$` and `{#` errors, as a directive's (§6).
 - **What it gives is text in the string it stands in**, which carries only the tag written before
-  it, as a concatenation does: `a: @t "{$hosts; join(",")}"` is tagged `t`,
-  `a: "{$hosts; join(",")}"` has none. **It never injects**: `{$hosts*; join(",")}` is an error, a
-  string being neither fields nor elements. A chain ending in a node rather than a string is
-  encoded as any other type is, by a default the loader registered or not at all: a string is the
+  it, as a concatenation does: `a: @t "{$hosts ~> join(",")}"` is tagged `t`,
+  `a: "{$hosts ~> join(",")}"` has none. **It never injects**: `{$hosts* ~> join(",")}` is an
+  error, a string being neither fields nor elements. A chain ending in a node rather than a string
+  is encoded as any other type is, by a default the loader registered or not at all: a string is the
   boundary, a node given back being value expressions (§13 item 1).
-- **A call takes a formatter as a path does** (session 51): `{#name(…); t(…)}` formats what the
-  call gives, any node, its chain applied in phase 4 whether the call is early or late (§6).
+- **A call takes a formatter as a path does** (session 51): `{#name(…) ~> t(…)}` formats what
+  the call gives, any node, its chain applied in phase 4 whether the call is early or late (§6).
 - **What it formats is anything the path finds**, scalar, `null`, map or sequence, resolved, as a
   graft would take it; the first transformer, or the default decoder before it, decides what it
   can take, and an error of its own reports the rest. An optional substitution that finds nothing
@@ -1661,7 +1664,7 @@ mistake is worse than stopping.
      would break such a value, or `^` after a path outside quotes has to become an error first.
    - With a path, `id` says little — it is the path's last segment — but other meta-fields do:
      `$workers^size`, `$db^tag`, `$db.url^source`. The user had no use for `$field^id` yet.
-   - With the options of item 4, presumably node, meta-field, then options: `{$a^size; …}`.
+   - With the options of item 4, presumably node, meta-field, then options: `{$a^size ~> …}`.
    - Session 53 took the way up for paths: `$..x`, one `.` per level (§9), bound where the
      reference is written. `$^^meta`'s one `^` per level up now says what the dots say, and the
      two are to be brought together when meta-fields are decided; so is when a meta-field binds,
@@ -1722,9 +1725,9 @@ mistake is worse than stopping.
     ordering, a decoder of `Seq[T]` built from that of `T`. A transformer is monomorphic in v1
     (§9); these would have the loader infer `T` along the chain, `h8io.reflect`'s `Kind1` taking
     a type apart and building one. Not before a case needs it; adding them breaks no file.
-16. **Chains in code**: `t1 ~> t2` composing transformers in Scala, the types checked by the
-    compiler, to register under one name. Left out of session 56: what parameters the composite
-    takes, and which link an argument goes to, has no obvious answer.
+16. **Chains in code**: `t1 ~> t2` composing transformers in Scala, as a file writes them, the types
+    checked by the compiler, to register under one name. Left out of session 56: what parameters the
+    composite takes, and which link an argument goes to, has no obvious answer.
 
 ## 14. Decision log
 
@@ -3494,21 +3497,19 @@ Fixed on a fifth review, put to the user with the fixes:
 ### Session 56 — 2026-12-08
 
 - **A formatter is a chain of transformers** (§9), the user's design: a formatter took a node and
-  gave a string, so that for a scalar it was a function from a string to a string, and a parse
-  and a format in one. A transformer has a type in and a type out, decoders taking a node and
-  encoders giving text; `{$x; t1; t2; t3}` chains them, a chain of one being what a formatter
-  was. Where the chain does not start from a node, the loader's default decoder of its input type
-  is put before it, and where it does not end in a string, the default encoder of its output type
-  after it, both registered by type. On the way: a decoder and an encoder each as handlers of
-  their own, the decoder found by the encoder's input type, which the chain covers.
+  gave a string, so that for a scalar it was a function from a string to a string, and a parse and a
+  format in one. A transformer has a type in and a type out, decoders taking a node and encoders
+  giving text; `{$x ~> t1 ~> t2 ~> t3}` chains them, a chain of one being what a formatter was.
+  Where the chain does not start from a node, the loader's default decoder of its input type is put
+  before it, and where it does not end in a string, the default encoder of its output type after it,
+  both registered by type. On the way: a decoder and an encoder each as handlers of their own, the
+  decoder found by the encoder's input type, which the chain covers.
 - **Types at run time through `h8io.reflect`**, the user's library, built for Scala.js for this
   (reflect #87). Mine, on the way: a `ClassTag` erases arguments, `Seq[Int]` and `Seq[String]`
   one key and a cast failing at run time with no error reported; `TypeTag` is Scala 2's alone;
   izumi-reflect a dependency of another's. A `Type` holds no `equals` of its own, so the defaults
   are found by `=:=` over the few registered, not in a hash map.
 - Mine, taken by the user with the design:
-  - **`;` between the links**, the spelling session 38 kept free; `~>` would be a token of its own
-    for the editor plugins' lexers to learn.
   - **`<:<` between the links, `=:=` at the ends**: one default for a type, the one written for it.
   - **No `toString` where no encoder is found**, the user's first proposal: `1.0` is `1.0` on the
     JVM and `1` in JavaScript, and an array, a collection or a case class give text that means
@@ -3517,9 +3518,9 @@ Fixed on a fifth review, put to the user with the fixes:
   - **The chain's types are checked in phase 1**, so that `Psi.check` reports a chain that does
     not fit, and the editors with it.
   - **Defaults take no arguments**, and a default decoder is overridden by naming a decoder in the
-    file, `{$at; epoch; iso}`, which is what "default" says: two spellings of an `Instant` in one
-    loader.
-  - **A built-in default decoder of `String`**, a scalar's text, so that `{$x; upper}` needs
+    file, `{$at ~> epoch ~> iso}`, which is what "default" says: two spellings of an `Instant` in
+    one loader.
+  - **A built-in default decoder of `String`**, a scalar's text, so that `{$x ~> upper}` needs
     nothing registered; no other built-in default.
   - **`join` stays on nodes**, `Seq[String]` needing a built-in decoder of its own.
   - **Names**: `Transformer[I, O]`, `Decoder[O]`, `Encoder[I]`, and "formatter" for the chain as
@@ -3527,7 +3528,15 @@ Fixed on a fifth review, put to the user with the fixes:
   - **Monomorphic transformers** (§13 item 15) and **no `~>` in code** (§13 item 16) for now.
   - **Java and `@h8io/psi`** get the types of `Node.Some` and `String` as values, a `Type` being
     summoned by a macro alone; they register transformers between those two.
-- **The editor plugins follow**: each highlights one formatter's name after the `;` (the IDEA
-  plugin's `PsiCfgAnnotator`, the VS Code one's `interpolation.ts` and TextMate grammar), and is to
-  highlight every link of a chain. The second `;` they report through `Psi.check`, which stops
-  reporting it with a bump of the dependency.
+- **`~>` links the chain, before its first link too** (§9), the user's call: `;` reads as an end,
+  where the value goes on, and the arrow is stages'. I had put `;`, the spelling session 38 kept
+  free for a chain, so that no file broke. Considered: `>` (reads as a comparison), `>>` (a
+  shell's append), `|` (Jinja's and Liquid's filters), and `->`, out because a bare key may end in
+  `-`, so that `{$a->b}` would be the path `a-`. The arrow before the first link too, so that one
+  separator does one job, `{$at; instant ~> iso}` having two. Whitespace on either side is
+  optional, neither `~` nor `>` standing in a bare key. Every source with a formatter is to be
+  rewritten, the docs, the examples and the tests with them; accepted before 1.0.
+- **The editor plugins follow**: each reads one formatter's name after a `;` (the IDEA plugin's
+  `PsiCfgAnnotator`, the VS Code one's `interpolation.ts` and TextMate grammar), and is to read a
+  chain linked by `~>`, whitespace around it, and highlight every link; the errors come with a bump
+  of the dependency, through `Psi.check`.
