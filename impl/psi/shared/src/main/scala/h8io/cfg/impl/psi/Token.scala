@@ -1,6 +1,7 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.{Id, Node}
+import h8io.cfg.Id
+import h8io.reflect.Type
 
 /** A token of a source.
   *
@@ -67,11 +68,12 @@ private[psi] object Token {
   /** `\$path`, or `{\$path}` in quotes, `\$?path` or `{\$?path}` when `optional`, found at `location`. */
   final case class Reference(path: Path, optional: Boolean, location: SourceLocation) extends Part
 
-  /** `{\$path; name(…)}`, in quotes: a reference, and the formatter called on what it finds, bound to its arguments. */
+  /** `{\$path ~> name(…)}`, in quotes: a reference, and the formatter called on what it finds, bound to its arguments.
+    */
   final case class Formatted(reference: Reference, formatting: Formatting) extends Part
 
-  /** `{#name(…)}` in quotes, a call whose result is part of the string, or `{#name(…); f(…)}`, what it gives formatted
-    * by `formatting`: not expanded yet, or late.
+  /** `{#name(…)}` in quotes, a call whose result is part of the string, or `{#name(…) ~> f(…)}`, what it gives
+    * formatted by `formatting`: not expanded yet, or late.
     */
   final case class Calling(call: AST.Call, formatting: Option[Formatting] = None) extends Part
 
@@ -83,27 +85,33 @@ private[psi] object Token {
   /** What a call in quotes gave once expanded, a scalar's `value`, at `location`, behind the call. */
   final case class Called(value: String, location: DirectiveLocation) extends Part
 
-  /** A formatter bound to its arguments: its `name`, the `call` as written after the `;` and the whitespace after it,
-    * and the `location` of its name.
+  /** A formatter bound to its arguments: its `links`, a chain of transformers, the default decoder put before them,
+    * where they do not start from a node, and the default encoder after them, where they do not end in a string.
     */
-  sealed trait Formatting {
+  final case class Formatting(decoder: Option[Coding], links: ::[Link], encoder: Option[Coding]) {
+
+    /** As written after the path, each link after a ` ~> `. */
+    def written: String = links.iterator.map(" ~> " + _.call).mkString
+  }
+
+  /** A default decoder or encoder put at an end of a chain: the type it decodes or encodes, and its function. */
+  final case class Coding(tpe: Type[?], function: Formatters.Function)
+
+  /** A link of a chain bound to its arguments: its `name`, the `call` as written, and the `location` of its name. */
+  sealed trait Link {
     def name: String
     def call: String
     def location: SourceLocation
   }
 
   /** The built-in `join(separator)`. */
-  final case class Join(separator: String, call: String, location: SourceLocation) extends Formatting {
+  final case class Join(separator: String, call: String, location: SourceLocation) extends Link {
     def name: String = "join"
   }
 
-  /** A loader's formatter, `format` the function its handler gave for its arguments. */
-  final case class Handled(
-      name: String,
-      call: String,
-      location: SourceLocation,
-      format: Node.Some => Either[FormatterError, String])
-      extends Formatting
+  /** A loader's transformer, `function` what its handler gave for its arguments. */
+  final case class Handled(name: String, call: String, location: SourceLocation, function: Formatters.Function)
+      extends Link
 
   /** Whether `part` is a substitution, formatted or not, or a call: what makes a scalar a concatenation. */
   def substitutes(part: Part): Boolean =
@@ -154,7 +162,7 @@ private[psi] object Token {
     */
   /** A call in quotes as written, its arguments elided, and its formatter as written. */
   private def calling(call: AST.Call, formatting: Option[Formatting]): String =
-    "{#" + named(call.name) + (if (call.arguments.isEmpty) "" else "(…)") + formatting.fold("")("; " + _.call) + "}"
+    "{#" + named(call.name) + (if (call.arguments.isEmpty) "" else "(…)") + formatting.fold("")(_.written) + "}"
 
   def written(parts: Vector[Part], quoted: Boolean): String =
     parts.iterator.map {
@@ -163,7 +171,7 @@ private[psi] object Token {
         val reference = "$" + (if (optional) "?" else "") + path.written
         if (quoted) "{" + reference + "}" else reference
       case Formatted(Reference(path, optional, _), formatting) =>
-        "{$" + (if (optional) "?" else "") + path.written + "; " + formatting.call + "}"
+        "{$" + (if (optional) "?" else "") + path.written + formatting.written + "}"
       case Calling(call, formatting) => calling(call, formatting)
       case Gave(call, _, formatting) => calling(call, Some(formatting))
       case Called(value, _) => value

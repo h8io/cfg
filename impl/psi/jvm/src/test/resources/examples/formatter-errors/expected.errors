@@ -1,17 +1,19 @@
-9 errors in 1 source
+11 errors in 1 source
 formatter-errors.psi
-  4:27: a second formatter after a substitution or a call
-        hint: give it one formatter
-  5:28: whitespace inside '{$…}' or after a formatter
+  4:20: a ';' after a substitution or a call
+        hint: a formatter follows a '~>', as in {$path ~> name(…)}
+  5:30: whitespace inside '{$…}' or after a formatter
         hint: remove it
-  8:20: unknown formatter 'csv'
-  9:20: argument 'separator' is required and not given
-  12:12: a formatted substitution or call cannot inject: a string is no fields or elements
+  8:22: unknown transformer 'csv'
+  9:22: argument 'separator' is required and not given
+  12:33: transformer 'join' takes h8io.cfg.Node.ISome[h8io.cfg.Id], but 'join' before it gives java.lang.String
+  15:12: a formatted substitution or call cannot inject: a string is no fields or elements
          hint: remove the '*', or the formatter
-  13:10: a formatted substitution or call cannot inject: a string is no fields or elements
+  16:10: a formatted substitution or call cannot inject: a string is no fields or elements
          hint: remove the '*', or the formatter
-  16:24: unknown formatter 'csv'
-  18:38: a second formatter after a substitution or a call
-         hint: give it one formatter
-  19:39: whitespace inside '{$…}' or after a formatter
+  19:26: unknown transformer 'csv'
+  21:44: transformer 'join' takes h8io.cfg.Node.ISome[h8io.cfg.Id], but 'join' before it gives java.lang.String
+  22:41: whitespace inside '{$…}' or after a formatter
          hint: remove it
+  23:31: a ';' after a substitution or a call
+         hint: a formatter follows a '~>', as in {$path ~> name(…)}

@@ -48,5 +48,5 @@ libraryDependencies += "io.h8" %% "cfg-psi" % "@VERSION@"
 ```
 
 - [Loading](api.md) — loading sources, reading errors, and building a loader with limits of its own.
-- [Extending](extending.md) — directives, markers and formatters of a program's own.
+- [Extending](extending.md) — directives, markers and transformers of a program's own.
 - [From Java](java.md) — the same library called from Java, which has no edition of its own.

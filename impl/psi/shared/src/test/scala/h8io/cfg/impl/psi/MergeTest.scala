@@ -11,7 +11,7 @@ import scala.collection.immutable
 class MergeTest extends AnyFlatSpec with Matchers {
   private def document(name: String, text: String): (AST.Document, SourceLocation) = {
     val parsed = Parser.parse(Source(name, text), scala.collection.immutable.Map.empty, 0, PsiLoader.DefaultDepthLimit,
-      scala.collection.immutable.Map.empty)
+      Formatters.builtIn)
     parsed.errors shouldBe Nil
     (parsed.value, SourceLocation(name, 1, 1))
   }

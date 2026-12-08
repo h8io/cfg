@@ -15,7 +15,7 @@ final class LoaderJS private[npm] (loader: PsiLoader) extends js.Object {
   /** Loads a source held as text, as nodes; throws PsiErrors. */
   def parseNode(name: Any, text: Any): MapNodeJS = new MapNodeJS(load(name, text))
 
-  /** The errors of a source's syntax alone, no directive run: formatters only given their arguments. */
+  /** The errors of a source's syntax alone, no directive run: transformers only given their arguments. */
   def check(name: Any, text: Any): js.Array[PsiErrorJS] =
     loader.check(Checks.string(name, "a source's name"), Checks.string(text, "a source's text"))
       .map(new PsiErrorJS(_))
@@ -58,10 +58,10 @@ object Exports {
     val withMarkers = handlers("markers").foldLeft(withDirectives) { case (built, (name, handler)) =>
       built.withMarker(name, Handlers.marker(name, handler))
     }
-    val withFormatters = handlers("formatters").foldLeft(withMarkers) { case (built, (name, handler)) =>
-      built.withFormatter(name, Handlers.formatter(name, handler))
+    val withTransformers = handlers("transformers").foldLeft(withMarkers) { case (built, (name, handler)) =>
+      built.withTransformer(name, Handlers.transformer(name, handler, depth))
     }
-    withFormatters.build.fold(errors => throw js.JavaScriptException(PsiBuildErrorsJS(errors)), new LoaderJS(_))
+    withTransformers.build.fold(errors => throw js.JavaScriptException(PsiBuildErrorsJS(errors)), new LoaderJS(_))
   }
 
   private lazy val default: LoaderJS = loader()

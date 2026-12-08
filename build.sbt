@@ -29,6 +29,14 @@ ThisBuild / dynverSeparator := "-"
 // each of them has been looked at
 def unsupportedScala(version: String): Nothing = throw new MessageOnlyException(s"Unsupported Scala version $version")
 
+// The compiler's reflection API, which the Scala 2 macros of reflect need where a Type is summoned; Scala 3 has its own
+def scalaReflect(version: String): Seq[ModuleID] =
+  CrossVersion.partialVersion(version) match {
+    case Some((2, 13)) => Seq("org.scala-lang" % "scala-reflect" % version % Provided)
+    case Some((3, 9)) => Nil
+    case _ => unsupportedScala(version)
+  }
+
 scalaVersion := "2.13.18"
 crossScalaVersions += "3.9.0"
 javacOptions ++= Seq("--release", "11")
@@ -123,7 +131,12 @@ val yaml = (project in file("impl/yaml"))
 val psi = crossProject(JVMPlatform, JSPlatform)
   .crossType(CrossType.Full)
   .in(file("impl/psi"))
-  .settings(name := "cfg-psi")
+  .settings(
+    name := "cfg-psi",
+    libraryDependencies += Reflect,
+    // reflect's Scala 2 macros, which summon a Type here, need the compiler's reflection API where they expand
+    libraryDependencies ++= scalaReflect(scalaVersion.value)
+  )
   // Psi called from Java (docs/psi/java.md), tested in Java with JUnit, as the loaders of YAML and HOCON are, so that
   // Scala never reads the class
   .jvmSettings(libraryDependencies += JUnitInterface % Test)
@@ -193,6 +206,8 @@ val pages = (project in file("pages"))
   .settings(
     name := "cfg-pages",
     publish / skip := true,
+    // the docs summon reflect's Types too
+    libraryDependencies ++= scalaReflect(scalaVersion.value),
     publishLocal / skip := true,
     scalacOptions ++= lenientScalacOptions(scalaVersion.value),
     // the docs hold Psi sources in Scala strings, and a `${…}` in Psi is no forgotten interpolator

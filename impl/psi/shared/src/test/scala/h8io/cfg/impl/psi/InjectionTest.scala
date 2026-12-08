@@ -98,8 +98,8 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     errors("b { #include(file: x), y: 2 }") shouldBe List(UnmarkedInjection(at(1, 5)))
     errors("b:\n  y: 2\n  #include") shouldBe List(UnmarkedInjection(at(3, 3)))
     // a formatted substitution stands in quotes, which hold a string, never a key
-    errors("h: [x]\nb { \"{$h; join(\",\")}\" }") shouldBe List(QuotedKey(at(2, 5), "{$h; join(\",\")}"))
-    errors("h: [x]\nb:\n  y: 2\n  \"{$h; join(\",\")}\"") shouldBe List(ValueAmongFields(at(4, 3)))
+    errors("h: [x]\nb { \"{$h ~> join(\",\")}\" }") shouldBe List(QuotedKey(at(2, 5), "{$h ~> join(\",\")}"))
+    errors("h: [x]\nb:\n  y: 2\n  \"{$h ~> join(\",\")}\"") shouldBe List(ValueAmongFields(at(4, 3)))
   }
 
   "A substitution in brackets" should "be one element, whatever it finds" in {
@@ -220,7 +220,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     errors("a: x\nb: $a*.log") shouldBe List(MarkedInString(at(2, 4)))
     errors("a: x\nb: $a*$a*") shouldBe List(MarkedInString(at(2, 4)), MarkedInString(at(2, 7)))
     errors("a: x\nb: \"{$a*}\"") shouldBe List(MarkedInString(at(2, 5)))
-    errors("a: [x]\nb: \"{$a*; join(\",\")}\"") shouldBe List(FormattedInjection(at(2, 5)))
+    errors("a: [x]\nb: \"{$a* ~> join(\",\")}\"") shouldBe List(FormattedInjection(at(2, 5)))
     // in quotes, after the braces, it is text after the substitution
     value(loaded("a: x\nb: \"{$a}*\"")("b")) shouldBe "x*"
     value(loaded("a: x\nb: \"{$a}*.log\"")("b")) shouldBe "x*.log"
@@ -429,7 +429,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
 
   "A tree with injections" should "be written back as it is written" in {
     def merged(text: String): String = {
-      val parsed = Parser.parse(Source("s", text), Map.empty, 0, PsiLoader.DefaultDepthLimit, Map.empty)
+      val parsed = Parser.parse(Source("s", text), Map.empty, 0, PsiLoader.DefaultDepthLimit, Formatters.builtIn)
       parsed.errors shouldBe Nil
       Render.document(Merge(::((parsed.value, at(1, 1)), Nil)).value)
     }

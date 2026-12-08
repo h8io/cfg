@@ -5,5 +5,5 @@ source.psi
   3:13: a formatted substitution or call cannot inject: a string is no fields or elements
         hint: remove the '*', or the formatter
   7:8: '#prop' in a string gave something other than a scalar
-       hint: format it, as in '{#name(…); join(",")}', or make it the value of a field
+       hint: format it, as in '{#name(…) ~> join(",")}', or make it the value of a field
   10:11: unknown directive '#nope'

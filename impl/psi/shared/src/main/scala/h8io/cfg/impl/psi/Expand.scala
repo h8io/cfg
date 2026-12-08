@@ -21,7 +21,7 @@ private[psi] final class Expand private (
     directives: Map[String, Directive],
     disabled: Set[String],
     markers: Map[String, Marker],
-    formatters: Map[String, Formatter],
+    formatters: Formatters,
     limits: Limits) {
   import Expand.*
 
@@ -368,7 +368,7 @@ private[psi] object Expand {
       directives: Map[String, Directive],
       disabled: Set[String],
       markers: Map[String, Marker],
-      formatters: Map[String, Formatter],
+      formatters: Formatters,
       limits: Limits) {
 
     private def made[A](late: AST.Call, arguments: Node.IMap[Id.Root], base: Int)(
@@ -402,7 +402,7 @@ private[psi] object Expand {
   object Calls {
 
     /** Makes no late call: for a tree that holds none. */
-    def none(limits: Limits): Calls = new Calls(Map.empty, Set.empty, Map.empty, Map.empty, limits)
+    def none(limits: Limits): Calls = new Calls(Map.empty, Set.empty, Map.empty, Formatters.builtIn, limits)
   }
 
   /** What a late call gave, `value`, with the errors found making it and the names of the sources it parsed. */
@@ -504,7 +504,7 @@ private[psi] object Expand {
       directives: Map[String, Directive],
       disabled: Set[String],
       markers: Map[String, Marker],
-      formatters: Map[String, Formatter],
+      formatters: Formatters,
       limits: Limits): Result[(AST.Document, List[String])] = {
     val expand = new Expand(directives, disabled, markers, formatters, limits)
     val document = expand.document(source, Nil, 0)

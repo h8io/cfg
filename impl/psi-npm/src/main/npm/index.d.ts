@@ -129,17 +129,44 @@ export interface Marker {
   apply(args: Record<string, string>, value: string): string;
 }
 
-/** `{$path; name(…)}` or `{#call(…); name(…)}`, in quotes: called with its arguments when the source is read, the
- * function it gives with the node found, or the node the call gave, when the substitution is resolved. */
-export interface Formatter {
+/**
+ * A link of a formatter, `{$path ~> name(…) ~> …}` or `{#call(…) ~> name(…)}`, in quotes: called with its arguments
+ * when the source is read, the function it gives, when the substitution is resolved, with what the link before it gave,
+ * or the node found, or the node the call gave. It takes a node unless `from` says a string, and gives a string unless
+ * `to` says a node; a chain starts from a node and ends in a string, and a string between links is a scalar's text
+ * where a node is taken from the start.
+ */
+export type Transformer =
+  | (Linked & {
+      readonly from?: "node";
+      readonly to?: "string";
+      apply(args: Record<string, string>): (node: Node) => string;
+    })
+  | (Linked & {
+      readonly from?: "node";
+      readonly to: "node";
+      apply(args: Record<string, string>): (node: Node) => Input;
+    })
+  | (Linked & {
+      readonly from: "string";
+      readonly to?: "string";
+      apply(args: Record<string, string>): (text: string) => string;
+    })
+  | (Linked & {
+      readonly from: "string";
+      readonly to: "node";
+      apply(args: Record<string, string>): (text: string) => Input;
+    });
+
+/** What every transformer has. */
+export interface Linked {
   readonly parameters?: Parameter[];
-  apply(args: Record<string, string>): (node: Node) => string;
 }
 
 export interface Options {
   directives?: Record<string, Directive>;
   markers?: Record<string, Marker>;
-  formatters?: Record<string, Formatter>;
+  transformers?: Record<string, Transformer>;
   /** Directives turned off for good, a built-in one among them. */
   disabledDirectives?: string[];
   /** What `#prop` reads; nothing by default. */
@@ -161,7 +188,8 @@ export interface Loader {
   parseNode(name: string, text: string): MapNode;
   /**
    * The errors of the syntax alone, in the order of their lines and columns, for an editor: nothing read and no
-   * directive run, each formatter only called with its arguments, which it checks with no effect of its own.
+   * directive run, each transformer only called with its arguments, which it checks with no effect of its own, and the
+   * types of each formatter's chain checked.
    */
   check(name: string, text: string): PsiError[];
 }

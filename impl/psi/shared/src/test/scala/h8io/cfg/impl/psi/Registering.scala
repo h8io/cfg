@@ -9,7 +9,7 @@ object Registering {
     def withMarkers(markers: (String, Marker)*): PsiBuilder =
       markers.foldLeft(builder) { case (built, (name, marker)) => built.withMarker(name, marker) }
 
-    def withFormatters(formatters: (String, Formatter)*): PsiBuilder =
-      formatters.foldLeft(builder) { case (built, (name, formatter)) => built.withFormatter(name, formatter) }
+    def withTransformers(transformers: (String, Transformer[?, ?])*): PsiBuilder =
+      transformers.foldLeft(builder) { case (built, (name, transformer)) => built.withTransformer(name, transformer) }
   }
 }

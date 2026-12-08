@@ -1,5 +1,8 @@
 package h8io.cfg.impl.psi
 
+import h8io.cfg.{Id, Node}
+import h8io.reflect.Type
+
 import scala.concurrent.duration.FiniteDuration
 import scala.annotation.tailrec
 import scala.collection.mutable
@@ -21,10 +24,23 @@ final class PsiBuilder private (settings: Settings) {
   def withMarker(name: String, marker: Marker): PsiBuilder =
     new PsiBuilder(settings.copy(markers = settings.markers :+ (name -> marker)))
 
-  /** Adds `formatter`, called by `name` in `{\$path; name(…)}`, to those registered, the built-in `join` among them.
+  /** Adds `transformer`, called by `name` in a formatter, `{\$path ~> name(…)}`, to those registered, the built-in
+    * `join` among them.
     */
-  def withFormatter(name: String, formatter: Formatter): PsiBuilder =
-    new PsiBuilder(settings.copy(formatters = settings.formatters :+ (name -> formatter)))
+  def withTransformer(name: String, transformer: Transformer[?, ?]): PsiBuilder =
+    new PsiBuilder(settings.copy(transformers = settings.transformers :+ (name -> transformer)))
+
+  /** Adds `decoder` as the default decoder of the type it gives, put before a formatter whose first link takes that
+    * type exactly; one a type, the built-in decoder of `String` among them, and taking no arguments.
+    */
+  def withDefaultDecoder(decoder: Decoder[?]): PsiBuilder =
+    new PsiBuilder(settings.copy(decoders = settings.decoders :+ decoder))
+
+  /** Adds `encoder` as the default encoder of the type it takes, put after a formatter whose last link gives that type
+    * exactly; one a type, and taking no arguments.
+    */
+  def withDefaultEncoder(encoder: Encoder[?]): PsiBuilder =
+    new PsiBuilder(settings.copy(encoders = settings.encoders :+ encoder))
 
   /** The system properties `#prop` reads, rather than `sys.props` read at every load. */
   def withSystemProperties(properties: Map[String, String]): PsiBuilder =
@@ -54,8 +70,8 @@ final class PsiBuilder private (settings: Settings) {
   def withReadLimit(bytes: Int, time: FiniteDuration): PsiBuilder =
     new PsiBuilder(settings.copy(readBytes = bytes, readTime = time))
 
-  /** The loader, or every error of its configuration: the directives' first, then the markers', the formatters', and
-    * the limits'.
+  /** The loader, or every error of its configuration: the directives' first, then the markers', the transformers', the
+    * default decoders' and encoders', and the limits'. Each default is called with no arguments here, once.
     */
   def build: Either[PsiBuildErrors, PsiLoader] = {
     val errors = Vector.newBuilder[PsiBuildError]
@@ -80,22 +96,65 @@ final class PsiBuilder private (settings: Settings) {
       if (!markerNames.add(name)) report(DuplicateMarker(name))
       parameters(marker.parameters, DuplicateMarkerParameter(name, _))
     }
-    val formatterNames = mutable.Set(PsiLoader.BuiltInFormatters*)
-    formatters.foreach { case (name, formatter) =>
-      if (!formatterNames.add(name)) report(DuplicateFormatter(name))
-      parameters(formatter.parameters, DuplicateFormatterParameter(name, _))
+    val transformerNames = mutable.Set(PsiLoader.BuiltInTransformers*)
+    transformers.foreach { case (name, transformer) =>
+      if (!transformerNames.add(name)) report(DuplicateTransformer(name))
+      parameters(transformer.parameters, DuplicateTransformerParameter(name, _))
     }
+    val decoded = PsiBuilder.defaults(
+      Formatters.BuiltInDecoders,
+      decoders.map(decoder => decoder.out -> decoder),
+      DuplicateDecoder(_),
+      DecoderWithParameters(_),
+      DecoderRefused(_, _),
+      report(_))
+    val encoded = PsiBuilder.defaults(
+      Vector.empty,
+      encoders.map(encoder => encoder.in -> encoder),
+      DuplicateEncoder(_),
+      EncoderWithParameters(_),
+      EncoderRefused(_, _),
+      report(_))
     if (depthLimit < 1) report(InvalidDepthLimit(depthLimit))
     if (nodeLimit < 0 || characterLimit < 0) report(InvalidSizeLimit(nodeLimit, characterLimit))
     if (readBytes < 0 || readTime.length < 0) report(InvalidReadLimit(readBytes, readTime))
     errors.result().toList match {
-      case Nil => Right(new PsiLoader(settings))
+      case Nil => Right(new PsiLoader(settings, new Formatters(transformers.toMap, decoded, encoded)))
       case first :: rest => Left(PsiBuildErrors(::(first, rest)))
     }
   }
 }
 
 private[psi] object PsiBuilder {
+
+  /** The defaults `registered`, each by its type, after the built-in ones, `builtIn`, each called with no arguments; a
+    * second one of a type, one declaring a parameter, and one refusing to be called reported.
+    */
+  private def defaults(
+      builtIn: Vector[Formatters.Default],
+      registered: Vector[(Type[?], Transformer[?, ?])],
+      duplicate: String => PsiBuildError,
+      withParameters: String => PsiBuildError,
+      refused: (String, TransformerError) => PsiBuildError,
+      report: PsiBuildError => Unit): Vector[Formatters.Default] =
+    registered.foldLeft(builtIn) { case (taken, (tpe, transformer)) =>
+      if (taken.exists(_.tpe =:= tpe)) {
+        report(duplicate(tpe.toString))
+        taken
+      } else if (transformer.parameters.nonEmpty) {
+        report(withParameters(tpe.toString))
+        taken
+      } else
+        transformer(NoArguments) match {
+          case Right(function) => taken :+ Formatters.Default(tpe, function.asInstanceOf[Formatters.Function])
+          case Left(error) =>
+            report(refused(tpe.toString, error))
+            taken
+        }
+    }
+
+  /** The arguments of a call with none. */
+  private val NoArguments: Node.IMap[Id.Root] = MapImpl(Id.Root, Tree.Map.empty(None, NoSourceLocation))
   private val BuiltInMarkers: Seq[String] = Seq("<", ">", "width", "+")
 
   /** A run of the marker symbols, or a name by the key rule, as the syntax reads a marker's name. */
@@ -135,11 +194,29 @@ final case class DuplicateMarker(name: String) extends PsiBuildError
 /** A marker declaring a parameter twice. */
 final case class DuplicateMarkerParameter(marker: String, parameter: String) extends PsiBuildError
 
-/** A formatter registered under a name already taken, the built-in `join`'s included. */
-final case class DuplicateFormatter(name: String) extends PsiBuildError
+/** A transformer registered under a name already taken, the built-in `join`'s included. */
+final case class DuplicateTransformer(name: String) extends PsiBuildError
 
-/** A formatter declaring a parameter twice. */
-final case class DuplicateFormatterParameter(formatter: String, parameter: String) extends PsiBuildError
+/** A transformer declaring a parameter twice. */
+final case class DuplicateTransformerParameter(transformer: String, parameter: String) extends PsiBuildError
+
+/** A default decoder of a type, `tpe`, that has one already, the built-in decoder of `String` included. */
+final case class DuplicateDecoder(tpe: String) extends PsiBuildError
+
+/** A default decoder of a type, `tpe`, declaring a parameter: a default takes no arguments. */
+final case class DecoderWithParameters(tpe: String) extends PsiBuildError
+
+/** A default decoder of a type, `tpe`, refusing to be called with no arguments, with its error. */
+final case class DecoderRefused(tpe: String, error: TransformerError) extends PsiBuildError
+
+/** A default encoder of a type, `tpe`, that has one already. */
+final case class DuplicateEncoder(tpe: String) extends PsiBuildError
+
+/** A default encoder of a type, `tpe`, declaring a parameter: a default takes no arguments. */
+final case class EncoderWithParameters(tpe: String) extends PsiBuildError
+
+/** A default encoder of a type, `tpe`, refusing to be called with no arguments, with its error. */
+final case class EncoderRefused(tpe: String, error: TransformerError) extends PsiBuildError
 
 /** A depth limit below 1. */
 final case class InvalidDepthLimit(limit: Int) extends PsiBuildError

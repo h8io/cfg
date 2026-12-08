@@ -90,8 +90,8 @@ substitution finds: `"{#env(HOME)}/logs"` needs no key to hold the variable.
 
 - What it gives must be a value: a block, a sequence or `null` is an error at the call, unless it is formatted. A call
   that gives nothing, `optional: true` with nothing set, reads as the empty string.
-- A [formatter](substitutions.md#formatters) after it, `{#name(arguments); f(…)}`, turns whatever it gives into text,
-  as after a path: `"{#yaml(file: hosts); join(",")}"` joins the hosts a YAML file lists. A call that gives nothing
+- A [formatter](substitutions.md#formatters) after it, `{#name(arguments) ~> f(…)}`, turns whatever it gives into text,
+  as after a path: `"{#yaml(file: hosts) ~> join(",")}"` joins the hosts a YAML file lists. A call that gives nothing
   calls no formatter.
 - Its arguments are read as outside quotes, so a `"` or a `}` inside a string argument closes neither the string nor
   the call: `"{#env(name: "HOME")}/logs"` is one string. A call left open at the end of the string is an error.
@@ -105,7 +105,7 @@ Example.psi(
   """
 logs: "{#env(LOG_DIR, default: "/var/log")}/orders"
 home: "{#prop("user.home", optional: true)}/.orders"
-hosts: "{#prop("db.hosts", default: [db1, db2]); join(",")}"
+hosts: "{#prop("db.hosts", default: [db1, db2]) ~> join(",")}"
 template: '{{#if user}}hi{{/if}}'
 """,
   Psi.builder.withSystemProperties(Map.empty).withEnvironment(Map("LOG_DIR" -> "/srv/log")).build.toOption.get)

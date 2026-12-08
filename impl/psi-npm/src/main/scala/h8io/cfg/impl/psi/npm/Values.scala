@@ -142,7 +142,7 @@ private[npm] object Values {
     obj
   }
 
-  /** The arguments of a marker's or a formatter's call, every value a scalar string, as an object of strings. */
+  /** The arguments of a marker's or a transformer's call, every value a scalar string, as an object of strings. */
   def arguments(arguments: Node.IMap[Id.Root]): js.Dictionary[String] = {
     val obj = js.Dictionary.empty[String]
     arguments.iterator.foreach {
