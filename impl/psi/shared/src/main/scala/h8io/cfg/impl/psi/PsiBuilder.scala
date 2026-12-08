@@ -109,7 +109,7 @@ final class PsiBuilder private (settings: Settings) {
       DecoderRefused(_, _),
       report(_))
     val encoded = PsiBuilder.defaults(
-      Vector.empty,
+      Map.empty,
       encoders.map(encoder => encoder.in -> encoder),
       DuplicateEncoder(_),
       EncoderWithParameters(_),
@@ -131,14 +131,14 @@ private[psi] object PsiBuilder {
     * second one of a type, one declaring a parameter, and one refusing to be called reported.
     */
   private def defaults(
-      builtIn: Vector[Formatters.Default],
+      builtIn: Map[Type[?], Formatters.Function],
       registered: Vector[(Type[?], Transformer[?, ?])],
       duplicate: String => PsiBuildError,
       withParameters: String => PsiBuildError,
       refused: (String, TransformerError) => PsiBuildError,
-      report: PsiBuildError => Unit): Vector[Formatters.Default] =
+      report: PsiBuildError => Unit): Map[Type[?], Formatters.Function] =
     registered.foldLeft(builtIn) { case (taken, (tpe, transformer)) =>
-      if (taken.exists(_.tpe =:= tpe)) {
+      if (taken.contains(tpe)) {
         report(duplicate(tpe.toString))
         taken
       } else if (transformer.parameters.nonEmpty) {
@@ -146,7 +146,7 @@ private[psi] object PsiBuilder {
         taken
       } else
         transformer(NoArguments) match {
-          case Right(function) => taken :+ Formatters.Default(tpe, function.asInstanceOf[Formatters.Function])
+          case Right(function) => taken.updated(tpe, function.asInstanceOf[Formatters.Function])
           case Left(error) =>
             report(refused(tpe.toString, error))
             taken

@@ -59,12 +59,12 @@ class TransformerTest extends AnyFlatSpec with Matchers {
     }
 
   "Transformer's types" should "be a node's and a string's, what a chain starts from and ends in" in {
-    Transformer.NodeType =:= Type[Node.Some] shouldBe true
-    Transformer.StringType =:= Type[String] shouldBe true
+    Transformer.NodeType shouldBe Type[Node.Some]
+    Transformer.StringType shouldBe Type[String]
     Type[Node.Scalar] <:< Transformer.NodeType shouldBe true
     Transformer.NodeType <:< Transformer.StringType shouldBe false
     val node: Transformer[Node.Some, String] = upper
-    (node.in =:= Transformer.NodeType, node.out =:= Transformer.StringType) shouldBe ((true, true))
+    (node.in, node.out) shouldBe ((Transformer.NodeType, Transformer.StringType))
   }
 
   "The built-in default decoder of String" should "give a scalar's text, and refuse anything else" in {

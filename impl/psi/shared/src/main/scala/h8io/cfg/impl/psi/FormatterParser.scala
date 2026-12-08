@@ -140,9 +140,9 @@ private[psi] final class FormatterParser(
     if (failed) None
     else
       Some(Token.Formatting(
-        decoder.map(default => Token.Coding(default.tpe, default.function)),
+        decoder.map(Token.Coding(first.in, _)),
         ::(first.link, links.tail.map(_.link)),
-        encoder.map(default => Token.Coding(default.tpe, default.function))
+        encoder.map(Token.Coding(last.out, _))
       ))
   }
 }
