@@ -48,7 +48,7 @@ loader path.
 | Decision | Value |
 |---|---|
 | Syntax shape | Nested blocks with braces (HOCON/JSON-like) or significant indentation, mixed freely, as in Scala 3 (§4) |
-| Explicit tags | Yes, on scalars **and** containers |
+| Explicit tags | Yes, on scalars **and** containers, each with its own location (§5) |
 | Substitutions | Yes: `$path` for a value, `{$path}` inside quotes (§9) |
 | Includes | Yes, but as a **directive**, not a keyword |
 | Include placement | Anywhere in the tree, not just at file top level |
@@ -188,7 +188,7 @@ loader path.
   marker (§4): `- 5` can never be a scalar, `-5` and `"- 5"` always are.
 - **`null`** — the one reserved word. An unquoted scalar whose trimmed text is exactly `null`
   becomes `Node.INull`; `"null"` in quotes stays a scalar. Tags are kept: `@secret null` is an
-  `INull` with `tag = Some("secret")`. `true`, `false` and every other word remain plain scalars.
+  `INull` tagged `secret`. `true`, `false` and every other word remain plain scalars.
   `null` is reserved only in value position — as a key it is an ordinary bare key.
 
 ## 4. Grammar sketch
@@ -504,7 +504,7 @@ without breaking a v1 file. A value starting with `@` is written in quotes (`use
 an unquoted scalar `@` is ordinary (`admin@host`).
 
 A tag name follows the key rule: bare if it matches the key pattern, in backticks otherwise.
-`ISome.tag` holds a name only — the prefix and the quotes are syntax of the format, not part of
+`Tag.name` holds a name only — the prefix and the quotes are syntax of the format, not part of
 the tag: `@duration` gives `duration`, ``@`tag:yaml.org,2002:int` `` gives `tag:yaml.org,2002:int`,
 so there is no need for `!!`. A tag may precede any value, a multi-line string included:
 `query: @sql """…"""`.
@@ -516,7 +516,7 @@ YAML, into one name; the protocol accepts that.
 Only tags written in the source reach `ISome.tag`; nothing is ever inferred, and there is no
 non-specific tag that resolves to nothing. This matches the rule already settled for `impl/yaml`.
 
-**A value has at most one tag** (session 37): `ISome.tag: Option[String]`, `None` when nothing was
+**A value has at most one tag** (session 37): `ISome.tag: Option[Tag]`, `None` when nothing was
 written. Two tags written on one value are an error, `@a @b x`, and so is one written twice,
 `@a @a x`: there is nothing to choose between, only a mistake. `impl/hocon` always gives `None`, and
 `impl/yaml` the one tag YAML allows a node.
@@ -535,6 +535,26 @@ value, its name may turn out to be unneeded, which is left for when it is design
 a bare tag name follows the key pattern, which cannot start with `-`, so `@-` never begins a
 legal tag. A tag whose name starts with `-` is written in backticks, ``@`-name` ``, and is an
 ordinary tag.
+
+**A tag is an object, with a location of its own** (session 58): `cfg`'s
+`final case class Tag(name: String, location: Location)`. A tag and the value it is on are often
+written apart — in a block, `key: @t⏎  value`; in a merge, which may keep an earlier tag (§7); in a
+graft or a directive's result, which keep the node's own (§6, §9) — and the level above, a decoder
+refusing a tag it does not know, points at the tag, not at the value. Where a tag goes, its location
+goes with it, the rules of which tag a node keeps untouched:
+
+- In Psi, a tag written is located at its `@`, a `SourceLocation`. One a whole-value `$path` grafts
+  with its node stays where it was written, not wrapped in a `ReferenceLocation` as the node is:
+  the node's location says how it came, the tag's where to change it.
+- A tag on a node a directive's handler gave is wrapped in a `DirectiveLocation`, as that node's
+  location is (§10), so that a tag read from another file names the call that brought it.
+- A tag on a value given in JavaScript (`@h8io/psi`, `tagged(…)`) is located nowhere,
+  `NoSourceLocation`, as the value is.
+- In `impl/yaml` a tag's location is its node's, snakeyaml-engine marking no position of its own for
+  it; a mapping merged keeps its tag with that tag's location. `impl/hocon` has no tags.
+
+Equality is a case class's, the location included, as a node's is; comparing by name is
+`tag.map(_.name)`. `Tag` is also the place for a tag's arguments, should `@name(` ever be given them.
 
 ## 6. Directives
 
@@ -1397,6 +1417,11 @@ reason, and two locations are compared each pair of the locations under them onc
 `ReferenceLocation` — the reference site of `a`, the path it was taken by (`server.port`), and that
 node's own origin. Marking only the root would leave an error at `a.port` pointing at `server`'s
 line with no hint of how it ended up under `a`.
+
+**Tags.** A tag carries a location of its own, the `@` it was written at (§5): with
+`a: @y $b`, the node's is a `ReferenceLocation` and its tag's the `SourceLocation` of `@y`; with
+`a: $b` the tag is `b`'s, still where it was written in `b`. One on a node a directive's handler
+gave is wrapped as that node's location is, `DirectiveLocation`.
 
 **Concatenation.** `url: "jdbc:{$host}/db"` is a new scalar written at the reference site, so its
 primary coordinates are that site, and it carries one `ReferenceLocation` per substitution and one
@@ -3568,3 +3593,29 @@ Fixed on a fifth review, put to the user with the fixes:
   builds, and past the limit fails at its name.
 - **A node a JavaScript transformer gives back as it was given goes on as it is** (`@h8io/psi`),
   found in the same review: it was copied to the root, losing its path and how it renders.
+
+### Session 58 — 2026-12-09
+
+- **A tag is an object with a location**, `cfg`'s `Tag(name, location)`, and `ISome.tag` an
+  `Option[Tag]` (§5), the user's idea: a tag is often written apart from its value — in a block on
+  the line above it, kept by a merge from an earlier definition (§7), carried by a graft or a
+  directive's result (§6, §9) — and the node's location does not say where. For xi: a decoder that
+  refuses a tag points at it. A change to `cfg`'s protocol, and to every consumer, accepted before
+  1.0.
+- **`Option[Tag]`, not a `Tag` of its own with a `None` and a `Some`**, considered by the user and
+  dropped: it would write `Option` again, losing its combinators (a merge keeps a tag by `orElse`),
+  for one allocation on a tagged node. `@-name`, the one candidate for a third state, is settled by
+  a merge, so a node in the result has a tag or none; should the loader need three states, they
+  belong to its own `Tree`, not to the protocol.
+- **Equality is a case class's**, the location included, as a node's is; by name is
+  `tag.map(_.name)`. A `tagName` on `ISome` waits until a consumer asks for it.
+- **Where a tag is located**: at its `@` in Psi; one a graft carries stays where it was written, not
+  wrapped in a `ReferenceLocation` as its node is, the node's location saying how it came, the tag's
+  where to change it; one on a node a directive's handler gave is wrapped in a `DirectiveLocation`,
+  as the node's is, a file the directive read being one the caller may not know; one given in
+  JavaScript is `NoSourceLocation`. In `impl/yaml` a tag is located at its node, snakeyaml-engine
+  giving no position of its own for it.
+- **`@h8io/psi`**: a node's `tag` becomes `{ name: string; location: Location } | undefined`, the
+  `Location` its nodes have; `tagged(tag, value)` still takes a name.
+- **The editor plugins** read nothing new, the syntax unchanged; the IDEA plugin, through `cfg-psi`,
+  follows the API with a bump of the dependency.
