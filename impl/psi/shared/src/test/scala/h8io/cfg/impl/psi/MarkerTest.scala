@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Node, Tag}
 import h8io.cfg.impl.psi.Registering.*
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -62,7 +62,7 @@ class MarkerTest extends AnyFlatSpec with Matchers {
 
   they should "run over a block indented below its key, which takes the tag after the key" in {
     loaded(loader(upper), "u: @s\n  \"\"\"upper\n  abc\n  \"\"\"")("u") shouldBe
-      Node.IScalar(Id.Key("u", Id.Root), Some("s"), "ABC", at(2, 3))
+      Node.IScalar(Id.Key("u", Id.Root), Some(Tag("s", at(1, 4))), "ABC", at(2, 3))
   }
 
   they should "get the value with its escapes read and its substitutions resolved" in {
@@ -70,7 +70,7 @@ class MarkerTest extends AnyFlatSpec with Matchers {
     root("u") shouldBe
       Node.IScalar(
         Id.Key("u", Id.Root),
-        Some("t"),
+        Some(Tag("t", at(2, 4))),
         "JDBC:DB\t",
         ConcatenationLocation(at(2, 7), ::(ReferenceLocation(at(3, 8), "h", at(1, 4)), Nil)))
     value(root("v")) shouldBe "JDBC:DB\t"
@@ -140,8 +140,8 @@ class MarkerTest extends AnyFlatSpec with Matchers {
     the[IllegalStateException] thrownBy Resolve.graft(marked, at(2, 4), Path(Id.Key("b", Id.Root)), None) should
       have message "An unresolved substitution at s:1:4 grafted"
     the[IllegalStateException] thrownBy Render.value(marked) should have message "Unresolved markers at s:1:4"
-    val written = AST.Marked(AST.Scalar("v", Some("t"), at(1, 4)), Vector.empty)
-    (written.tag, written.location) shouldBe ((Some("t"), at(1, 4)))
+    val written = AST.Marked(AST.Scalar("v", Some(Tag("t", at(1, 1))), at(1, 4)), Vector.empty)
+    (written.tag, written.location) shouldBe ((Some(Tag("t", at(1, 1))), at(1, 4)))
     val onNull = Tree.Marked(Tree.Null(None, at(1, 4)), Vector.empty)
     the[IllegalStateException] thrownBy
       Resolve(Tree.Map(Vector("a"), Map("a" -> onNull), None, at(1, 1))) should have message

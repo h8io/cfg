@@ -139,9 +139,9 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
   container builds the child's `Id` from its own, so a child, `INone` included, always sits directly below it. `INone`
   carries only its `Id`, not the container it was missing from.
 
-Every `ISome` carries `tag: Option[String]` — the tag written in the source, by name only (`@x` in Psi, `!x` in YAML
-both give `x`), `None` when none was written; a value has one at most. `Id.path` renders a key that is not bare in
-backticks, as Psi writes it.
+Every `ISome` carries `tag: Option[Tag]` — the tag written in the source, its `name` without the syntax (`@x` in Psi,
+`!x` in YAML both give `x`) and its own `location`, where it was written, `None` when none was written; a value has one
+at most. `Id.path` renders a key that is not bare in backticks, as Psi writes it.
 
 `CfgError` / `NodeError` are traits for all error types; nodes that represent errors implement them directly.
 

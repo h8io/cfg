@@ -7,6 +7,7 @@ import {
   HandlerError,
   loader,
   type Loader,
+  type Location,
   type MapNode,
   type Marker,
   type Node,
@@ -16,6 +17,7 @@ import {
   type PsiError,
   PsiBuildErrors,
   PsiErrors,
+  type Tag,
   tagged,
   type Value,
 } from "@h8io/psi";
@@ -43,7 +45,8 @@ export function describe(node: Node | undefined): string {
 
 export const where: string = root.location.description;
 export const line: number | undefined = root.location.line;
-export const tag: string | undefined = root.tag;
+export const tag: string | undefined = root.tag?.name;
+export const tagAt: Location | undefined = root.tag?.location;
 
 export const errors: PsiError[] = check("app.psi", "a: [");
 export const kinds: string[] = errors.map((e) => e.kind);
@@ -110,7 +113,7 @@ type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ?
 
 export const exactValue: Equal<Value, string | null | Value[] | { [key: string]: Value }> = true;
 export const exactKinds: Equal<Node["kind"], "scalar" | "null" | "map" | "seq"> = true;
-export const exactTag: Equal<Node["tag"], string | undefined> = true;
+export const exactTag: Equal<Node["tag"], Tag | undefined> = true;
 
 // @ts-expect-error a node has no value until its kind says it is a scalar
 export const unnarrowed: string = root.get("a")?.value;

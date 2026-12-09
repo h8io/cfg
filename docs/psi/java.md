@@ -58,14 +58,18 @@ static String text(INode<?> node) {
 ```
 
 The type parameters of Scala, covariant there, are plain in Java: `Node.IMap<Id.Root>`, and a wildcard,
-`Node.IMap<?>`, where the position does not matter. A tag is a `scala.Option<String>`, and a container a Scala
-`Iterable`, which `scala.jdk.javaapi.CollectionConverters` turns into Java's:
+`Node.IMap<?>`, where the position does not matter. A tag is a `scala.Option<Tag>`, a `Tag` holding its `name()` and
+the `location()` it was written at, and a container a Scala `Iterable`, which `scala.jdk.javaapi.CollectionConverters`
+turns into Java's:
 
 ```java
 import scala.jdk.javaapi.CollectionConverters;
 
-for (Node.ISome<Id.Key> child : CollectionConverters.asJava(map))
-  System.out.println(child.id().key() + " " + child.tag().getOrElse(() -> "untagged"));
+for (Node.ISome<Id.Key> child : CollectionConverters.asJava(map)) {
+  scala.Option<Tag> tag = child.tag();
+  System.out.println(child.id().key() + " "
+      + (tag.isEmpty() ? "untagged" : tag.get().name() + " at " + tag.get().location().description()));
+}
 ```
 
 ## Errors

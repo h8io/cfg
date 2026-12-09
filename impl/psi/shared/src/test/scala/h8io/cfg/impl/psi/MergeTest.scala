@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.Id
+import h8io.cfg.{Id, Tag}
 import h8io.cfg.impl.psi.Token.{Reference, Text}
 import h8io.cfg.impl.psi.Tree.*
 import org.scalatest.flatspec.AnyFlatSpec
@@ -34,7 +34,10 @@ class MergeTest extends AnyFlatSpec with Matchers {
 
   private def map(sites: SourceLocation*)(entries: (String, Value)*): Tree.Map = tagged(None)(sites*)(entries*)
 
-  private def tagged(tag: Option[String])(sites: SourceLocation*)(entries: (String, Value)*): Tree.Map =
+  /** The tag `name`, its `@` at `line` and `column`. */
+  private def tag(name: String, line: Int, column: Int): Option[Tag] = Some(Tag(name, loc(line, column)))
+
+  private def tagged(tag: Option[Tag])(sites: SourceLocation*)(entries: (String, Value)*): Tree.Map =
     Tree.Map(
       entries.map(_._1).toVector,
       immutable.Map(entries*),
@@ -117,10 +120,10 @@ class MergeTest extends AnyFlatSpec with Matchers {
 
   "A tag" should "be the later one when maps merge, if one is written there, and the earlier otherwise" in {
     root("r: @o { a: 1 }\nr { b: 2 }") shouldBe
-      top("r" -> tagged(Some("o"))(loc(2, 3), loc(1, 7))("a" -> str("1", 1, 12), "b" -> str("2", 2, 8)))
+      top("r" -> tagged(tag("o", 1, 4))(loc(2, 3), loc(1, 7))("a" -> str("1", 1, 12), "b" -> str("2", 2, 8)))
     root("r: @o { a: 1 }\nr { b: 2 }\nr: @s { c: 3 }") shouldBe
       top(
-        "r" -> tagged(Some("s"))(loc(3, 7), loc(2, 3), loc(1, 7))(
+        "r" -> tagged(tag("s", 3, 4))(loc(3, 7), loc(2, 3), loc(1, 7))(
           "a" -> str("1", 1, 12),
           "b" -> str("2", 2, 8),
           "c" -> str("3", 3, 12)))
@@ -128,13 +131,13 @@ class MergeTest extends AnyFlatSpec with Matchers {
 
   it should "be only the one of a value that replaces another, a map replaced with `:=` included" in {
     root("a: @x 1\na: 2\nb: @x { c: 1 }\nb := @y { d: 2 }") shouldBe
-      top("a" -> str("2", 2, 4), "b" -> tagged(Some("y"))(loc(4, 9))("d" -> str("2", 4, 14)))
+      top("a" -> str("2", 2, 4), "b" -> tagged(tag("y", 4, 6))(loc(4, 9))("d" -> str("2", 4, 14)))
   }
 
   "A substitution" should "be kept unresolved, alone or in a concatenation" in {
     root("a: @t $b.c\nd: x$?e") shouldBe
       top(
-        "a" -> Substitution(Path(Id.Key("c", Id.Key("b", Id.Root))), optional = false, Some("t"), loc(1, 7)),
+        "a" -> Substitution(Path(Id.Key("c", Id.Key("b", Id.Root))), optional = false, tag("t", 1, 4), loc(1, 7)),
         "d" -> Concatenation(
           Vector(Text("x"), Reference(Path(Id.Key("e", Id.Root)), optional = true, loc(2, 5))),
           None,

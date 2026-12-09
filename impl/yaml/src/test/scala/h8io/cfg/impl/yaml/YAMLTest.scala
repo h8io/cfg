@@ -60,11 +60,11 @@ class YAMLTest extends AnyFlatSpec with Matchers with Inside {
     val cfg = YAML(resource("tags.yaml"))
     cfg("plain") should matchPattern { case Node.Scalar(Id.Key("plain", Id.Root), None, "42", _) => }
     cfg("tagged") should matchPattern {
-      case Node.Scalar(Id.Key("tagged", Id.Root), tags, "42", _) if tags == Some("tag:yaml.org,2002:int") =>
+      case Node.Scalar(Id.Key("tagged", Id.Root), tags, "42", _) if tags.map(_.name) == Some("tag:yaml.org,2002:int") =>
     }
     cfg("non-specific") should matchPattern { case Node.Scalar(Id.Key("non-specific", Id.Root), None, "42", _) => }
-    cfg("storage").asInstanceOf[Node.ISome[Id.Key]].tag shouldBe Some("postgres")
-    cfg("ids").asInstanceOf[Node.ISome[Id.Key]].tag shouldBe Some("identifiers")
+    cfg("storage").asInstanceOf[Node.ISome[Id.Key]].tag.map(_.name) shouldBe Some("postgres")
+    cfg("ids").asInstanceOf[Node.ISome[Id.Key]].tag.map(_.name) shouldBe Some("identifiers")
   }
 
   it should "reject a document that is not rooted at a mapping" in {

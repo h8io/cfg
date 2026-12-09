@@ -40,11 +40,10 @@ object Node {
   /** A node that is physically present in the source (has a [[tag]] and a [[location]]). */
   sealed trait ISome[+I <: Id] extends INode[I] {
 
-    /** The tag written on this node in the source, by name, without the syntax that marks it: `@duration` in Psi and
-      * `!duration` in YAML both give `duration`. Nothing is ever inferred, so it is `None` when no tag was written or
-      * the backend has none.
+    /** The tag written on this node in the source, with where it was written. Nothing is ever inferred, so it is `None`
+      * when no tag was written or the backend has none.
       */
-    def tag: Option[String]
+    def tag: Option[Tag]
 
     /** Source location of this node. */
     def location: Location
@@ -64,7 +63,7 @@ object Node {
     * @param location
     *   source location
     */
-  final case class INull[+I <: Id](id: I, tag: Option[String], location: Location) extends ISome[I] with NodeError {
+  final case class INull[+I <: Id](id: I, tag: Option[Tag], location: Location) extends ISome[I] with NodeError {
     def node: INull[I] = this
   }
 
@@ -72,8 +71,8 @@ object Node {
   type Null = INull[Id]
 
   object Null {
-    def apply[I <: Id](id: I, tag: Option[String], location: Location): INull[I] = INull(id, tag, location)
-    def unapply[I <: Id](node: INull[I]): Option[(I, Option[String], Location)] =
+    def apply[I <: Id](id: I, tag: Option[Tag], location: Location): INull[I] = INull(id, tag, location)
+    def unapply[I <: Id](node: INull[I]): Option[(I, Option[Tag], Location)] =
       Some((node.id, node.tag, node.location))
   }
 
@@ -90,15 +89,15 @@ object Node {
     * @param location
     *   source location
     */
-  final case class IScalar[+I <: Id](id: I, tag: Option[String], value: String, location: Location) extends ISome[I]
+  final case class IScalar[+I <: Id](id: I, tag: Option[Tag], value: String, location: Location) extends ISome[I]
 
   /** Type alias for [[IScalar]] with an unspecified path type. */
   type Scalar = IScalar[Id]
 
   object Scalar {
-    def apply[I <: Id](id: I, tag: Option[String], value: String, location: Location): IScalar[I] =
+    def apply[I <: Id](id: I, tag: Option[Tag], value: String, location: Location): IScalar[I] =
       IScalar(id, tag, value, location)
-    def unapply[I <: Id](node: IScalar[I]): Option[(I, Option[String], String, Location)] =
+    def unapply[I <: Id](node: IScalar[I]): Option[(I, Option[Tag], String, Location)] =
       Some((node.id, node.tag, node.value, node.location))
   }
 

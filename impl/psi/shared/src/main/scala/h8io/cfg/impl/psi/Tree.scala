@@ -1,5 +1,7 @@
 package h8io.cfg.impl.psi
 
+import h8io.cfg.Tag
+
 import scala.collection.immutable
 
 /** A configuration tree merged from one source or several: no operators, no duplicate keys, no directives. Merged, its
@@ -8,19 +10,18 @@ import scala.collection.immutable
 private[psi] object Tree {
 
   sealed trait Value {
-    def tag: Option[String]
+    def tag: Option[Tag]
     def location: PsiLocation
   }
 
-  final case class Scalar(value: String, tag: Option[String], location: PsiLocation) extends Value
+  final case class Scalar(value: String, tag: Option[Tag], location: PsiLocation) extends Value
 
-  final case class Null(tag: Option[String], location: PsiLocation) extends Value
+  final case class Null(tag: Option[Tag], location: PsiLocation) extends Value
 
-  final case class Sequence(elements: Vector[Value], tag: Option[String], location: PsiLocation) extends Value
+  final case class Sequence(elements: Vector[Value], tag: Option[Tag], location: PsiLocation) extends Value
 
   /** `\$path` or `\$?path`, alone and unquoted: a graft. */
-  final case class Substitution(path: Path, optional: Boolean, tag: Option[String], location: SourceLocation)
-      extends Layer
+  final case class Substitution(path: Path, optional: Boolean, tag: Option[Tag], location: SourceLocation) extends Layer
 
   /** `\$path*` or `\$?path*` among the elements of a sequence, an injection: the elements of the sequence it finds,
     * which it must be, in its place.
@@ -28,7 +29,7 @@ private[psi] object Tree {
   final case class Injection(path: Path, optional: Boolean, location: SourceLocation) extends Value {
 
     /** None: the elements it puts keep their own, and nothing written before it may tag them. */
-    def tag: Option[String] = None
+    def tag: Option[Tag] = None
   }
 
   /** An injection after a key, `a: \$b*` or `a: #d(…)*`: a map holding the fields of the map found or given, or a
@@ -38,12 +39,12 @@ private[psi] object Tree {
     * @param item
     *   what the call gave, the reference, or the late call
     */
-  final case class Contents(item: AST.Injected, tag: Option[String], location: SourceLocation) extends Layer
+  final case class Contents(item: AST.Injected, tag: Option[Tag], location: SourceLocation) extends Layer
 
   /** A late call alone, after a key or as an element: the node it gives, with `tag` in place of its own, nothing when
     * it gives nothing.
     */
-  final case class Called(call: AST.Call, tag: Option[String]) extends Layer {
+  final case class Called(call: AST.Call, tag: Option[Tag]) extends Layer {
     def location: PsiLocation = call.location
   }
 
@@ -53,7 +54,7 @@ private[psi] object Tree {
   final case class CalledElements(call: AST.Call) extends Value {
 
     /** None: the elements it puts keep their own. */
-    def tag: Option[String] = None
+    def tag: Option[Tag] = None
 
     def location: PsiLocation = call.location
   }
@@ -69,7 +70,7 @@ private[psi] object Tree {
   final case class Layers(layers: Vector[Layer]) extends Layer {
 
     /** What the layers end up as says its tag. */
-    def tag: Option[String] = None
+    def tag: Option[Tag] = None
 
     def location: PsiLocation = layers.last.location
   }
@@ -88,16 +89,16 @@ private[psi] object Tree {
     * nothing puts nothing, and the value then stands. Only ever the first of [[Layers]].
     */
   final case class Kept(value: Value) extends Layer {
-    def tag: Option[String] = value.tag
+    def tag: Option[Tag] = value.tag
     def location: PsiLocation = value.location
   }
 
   /** A scalar with substitutions or calls inside it, each call as what it gave. */
-  final case class Concatenation(parts: Vector[Token.Part], tag: Option[String], location: SourceLocation) extends Value
+  final case class Concatenation(parts: Vector[Token.Part], tag: Option[Tag], location: SourceLocation) extends Value
 
   /** A block with the loader's markers to run over its value, a scalar or a concatenation, once resolved. */
   final case class Marked(value: Value, markers: Vector[MarkerParser.MarkerCall]) extends Value {
-    def tag: Option[String] = value.tag
+    def tag: Option[Tag] = value.tag
     def location: PsiLocation = value.location
   }
 
@@ -112,7 +113,7 @@ private[psi] object Tree {
   final case class Map(
       keys: Vector[String],
       entries: immutable.Map[String, Value],
-      tag: Option[String],
+      tag: Option[Tag],
       location: PsiLocation,
       steps: Vector[Step] = Vector.empty)
       extends Layer {
@@ -126,7 +127,7 @@ private[psi] object Tree {
   }
 
   object Map {
-    def empty(tag: Option[String], location: PsiLocation): Map = Map(Vector.empty, immutable.Map.empty, tag, location)
+    def empty(tag: Option[Tag], location: PsiLocation): Map = Map(Vector.empty, immutable.Map.empty, tag, location)
   }
 
   /** What is merged into a map after its first injection, in order. */

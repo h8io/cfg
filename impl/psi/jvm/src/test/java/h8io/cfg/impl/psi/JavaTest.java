@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 import h8io.cfg.Id;
 import h8io.cfg.INode;
 import h8io.cfg.Node;
+import h8io.cfg.Tag;
 import h8io.reflect.Type;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -75,10 +76,15 @@ public final class JavaTest {
     return keys.toString();
   }
 
-  /** The tag of the node at {@code key}: {@code "none"} for none written, {@code "missing"} for no node. */
+  /**
+   * The tag of the node at {@code key} and where it was written: {@code "none"} for none written, {@code "missing"} for
+   * no node.
+   */
   private static String tag(Node.IMap<?> map, String key) {
     INode<Id.Key> node = map.apply(key);
-    return node instanceof Node.ISome ? ((Node.ISome<?>) node).tag().getOrElse(() -> "none") : "missing";
+    if (!(node instanceof Node.ISome)) return "missing";
+    scala.Option<Tag> tag = ((Node.ISome<?>) node).tag();
+    return tag.isEmpty() ? "none" : tag.get().name() + " at " + tag.get().location().description();
   }
 
   /** A source's syntax errors, where and what, one a line. */
@@ -187,7 +193,7 @@ public final class JavaTest {
     assertEquals("none", scalar(parsed, "c"));
     Node.IMap<Id.Root> root = root(parsed);
     assertEquals("b,a", keys(root));
-    assertEquals("t", tag(root, "a"));
+    assertEquals("t at java:2:4", tag(root, "a"));
     assertEquals("none", tag(root, "b"));
     assertEquals("missing", tag(root, "c"));
   }

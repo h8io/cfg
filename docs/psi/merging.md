@@ -17,9 +17,9 @@ cache := { size: 10 }
 """)
 ```
 
-Merged maps keep the tag of the later if one is written there, and the earlier's otherwise. A value that replaces
-another comes with its own tag only, a map after `:=` too: `timeout: @duration 5s` followed by `timeout: 10s` leaves
-`timeout` with no tag, which has to be written again.
+Merged maps keep the tag of the later if one is written there, and the earlier's otherwise, located where it was
+written. A value that replaces another comes with its own tag only, a map after `:=` too: `timeout: @duration 5s`
+followed by `timeout: 10s` leaves `timeout` with no tag, which has to be written again.
 
 ```scala mdoc:passthrough
 Example.psi("""

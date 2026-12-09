@@ -120,7 +120,7 @@ private[psi] object Render {
 
   /** The tag of `value`, after a space, as it goes after a `:` or a `- `. */
   private def tag(out: StringBuilder, value: Tree.Value): Unit =
-    value.tag.foreach(tag => out ++= " @" ++= name(tag))
+    value.tag.foreach(tag => out ++= " @" ++= name(tag.name))
 
   /** A value on one line: a scalar, `null`, a substitution, or an empty map or sequence. */
   private def oneLine(out: StringBuilder, value: Tree.Value): Unit = {

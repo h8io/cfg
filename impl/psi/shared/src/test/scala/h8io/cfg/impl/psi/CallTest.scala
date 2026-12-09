@@ -1,7 +1,7 @@
 package h8io.cfg.impl.psi
 
 import h8io.cfg.impl.psi.Registering.*
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Node, Tag}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -92,7 +92,7 @@ class CallTest extends AnyFlatSpec with Matchers {
       ConcatenationLocation(at(1, 4), ::(DirectiveLocation(at(1, 5), "env", EnvironmentLocation("HOME")), Nil))
     scalar(root("a")).location.description shouldBe "s:1:4 (#env from environment variable HOME)"
     root("b") match {
-      case Node.IScalar(_, Some("t"), "[x]", _) => succeed
+      case Node.IScalar(_, Some(Tag("t", location)), "[x]", _) => location shouldBe at(2, 4)
       case other => fail(other.toString)
     }
   }

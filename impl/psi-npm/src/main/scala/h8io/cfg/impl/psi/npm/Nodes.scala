@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi.npm
 
-import h8io.cfg.{INode, Id, Location, Node}
+import h8io.cfg.{INode, Id, Location, Node, Tag}
 import h8io.cfg.impl.psi.*
 
 import scala.annotation.tailrec
@@ -31,11 +31,17 @@ private[npm] object LocationJS {
     }
 }
 
+/** A tag written on a node, as JavaScript sees it: its name and where it was written. */
+final class TagJS private[npm] (tag: Tag) extends js.Object {
+  val name: String = tag.name
+  val location: LocationJS = new LocationJS(tag.location)
+}
+
 /** A node of a loaded tree, as JavaScript sees it. */
 sealed abstract class NodeJS private[npm] (node: Node.ISome[Id]) extends js.Object {
   private[npm] final def underlying: Node.ISome[Id] = node
 
-  def tag: js.UndefOr[String] = node.tag.orUndefined
+  def tag: js.UndefOr[TagJS] = node.tag.map(new TagJS(_)).orUndefined
 
   def location: LocationJS = new LocationJS(node.location)
 

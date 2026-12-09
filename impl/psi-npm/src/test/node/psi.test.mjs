@@ -39,7 +39,8 @@ test("parseNode keeps tags, locations, paths and the order of keys", () => {
   assert.deepEqual(Object.keys(root.toJS()), ["1", "b", "x"]);
   const x = root.get("x");
   assert.equal(x.kind, "seq");
-  assert.equal(x.tag, "t");
+  assert.equal(x.tag.name, "t");
+  assert.deepEqual({ ...x.tag.location }, { source: "s", line: 3, column: 4, description: "s:3:4" });
   assert.equal(x.length, 2);
   assert.equal(x.get(0).kind, "scalar");
   assert.equal(x.get(0).value, "a");
@@ -101,7 +102,7 @@ test("a directive is given its arguments as nodes, late when a substitution stan
   const load = loader({
     directives: {
       kinds: { parameters: ["a", { name: "b", required: false }],
-        apply: args => Object.entries(args).map(([key, node]) => key + ":" + node.kind + ":" + (node.tag ?? "")).join(",") },
+        apply: args => Object.entries(args).map(([key, node]) => key + ":" + node.kind + ":" + (node.tag?.name ?? "")).join(",") },
     },
   });
   assert.deepEqual(load.parse("s", "m { x: 1 }\nk: #kinds($m, @t [1])"),
@@ -123,14 +124,15 @@ test("a directive gives values, nodes, tagged values, parsed sources and nothing
   });
   const root = load.parseNode("d", "a: #value(k: 1)\nb: #node()\nc: #tag()\nd: #parsed()\ne: #none()");
   const outer = load.parseNode("o", "n: #nested()\nt: #tagnode()");
-  assert.equal(outer.get("n").tag, "outer");
-  assert.equal(outer.get("t").tag, "t");
+  assert.equal(outer.get("n").tag.name, "outer");
+  assert.equal(outer.get("t").tag.name, "t");
   assert.deepEqual(root.toJS(), { a: { k: "1", n: "3", f: "false", at: "d" }, b: "1", c: ["1", "s"], d: { p: "1", q: "1" } });
   assert.equal(root.get("d").get("q").location.source, "inner");
-  assert.equal(root.get("b").tag, "y");
-  assert.equal(root.get("c").tag, "q");
+  assert.equal(root.get("b").tag.name, "y");
+  assert.equal(root.get("b").tag.location.description, "d:2:4 (#node from n:1:4)");
+  assert.equal(root.get("c").tag.name, "q");
   assert.equal(root.get("a").get("k").location.line, 1);
-  assert.equal(root.get("c").get(1).tag, "r");
+  assert.equal(root.get("c").get(1).tag.name, "r");
 });
 
 test("a handler fails by throwing HandlerError; anything else goes on", () => {

@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Node, Tag}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -53,7 +53,7 @@ class PsiTest extends AnyFlatSpec with Matchers {
     val list = Id.Key("list", Id.Root)
     loaded(Psi(base))("list") match {
       case seq: Node.ISeq[?] =>
-        seq.tag shouldBe Some("t")
+        seq.tag shouldBe Some(Tag("t", at(base, 7, 7)))
         seq.location shouldBe at(base, 7, 10)
         seq.size shouldBe 3
         seq(0) shouldBe Node.IScalar(Id.Index(0, list), None, "a", at(base, 7, 11))
