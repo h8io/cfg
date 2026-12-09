@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Node, Tag}
 import h8io.cfg.impl.psi.Registering.*
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -140,14 +140,20 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
     }
   }
 
-  "A fragment of a Node" should "keep its locations behind the call, and its tag unless one is written" in {
-    val scalar = Node.IScalar(Id.Root, Some("t"), "v", SourceLocation("y", 3, 8))
-    val root = loaded(loader(constant("k", Fragment(scalar))), "a: @u #k\nb: #k")
-    root("a") shouldBe
-      Node.IScalar(keyed("a"), Some("u"), "v", DirectiveLocation(at(1, 7), "k", SourceLocation("y", 3, 8)))
-    root("b") shouldBe
-      Node.IScalar(keyed("b"), Some("t"), "v", DirectiveLocation(at(2, 4), "k", SourceLocation("y", 3, 8)))
-  }
+  "A fragment of a Node" should
+    "keep its locations behind the call, its tag's too, and its tag unless one is written" in {
+      val scalar = Node.IScalar(Id.Root, Some(Tag("t", SourceLocation("y", 3, 6))), "v", SourceLocation("y", 3, 8))
+      val root = loaded(loader(constant("k", Fragment(scalar))), "a: @u #k\nb: #k")
+      root("a") shouldBe
+        Node.IScalar(
+          keyed("a"), Some(Tag("u", at(1, 4))), "v", DirectiveLocation(at(1, 7), "k", SourceLocation("y", 3, 8)))
+      root("b") shouldBe
+        Node.IScalar(
+          keyed("b"),
+          Some(Tag("t", DirectiveLocation(at(2, 4), "k", SourceLocation("y", 3, 6)))),
+          "v",
+          DirectiveLocation(at(2, 4), "k", SourceLocation("y", 3, 8)))
+    }
 
   it should "merge as a map in statement position, overridden by the fields below it" in {
     val root = loaded(loader(constant("m", Fragment(node("x: 1\ny: [2, null]\nz { w: 3 }")))), "x: 0\n#m*\nz { v: 4 }")
@@ -173,7 +179,7 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
   it should "stand as a map in value position" in {
     loaded(loader(constant("m", Fragment(node("x: 1")))), "a: @t #m")("a") match {
       case map: Node.IMap[?] =>
-        map.tag shouldBe Some("t")
+        map.tag shouldBe Some(Tag("t", at(1, 4)))
         map.location shouldBe DirectiveLocation(at(1, 7), "m", SourceLocation("y", 1, 1))
         map("x") shouldBe
           Node.IScalar(keyed("a", "x"), None, "1", DirectiveLocation(at(1, 7), "m", SourceLocation("y", 1, 4)))
@@ -199,7 +205,7 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
     root("b") shouldBe Node.IScalar(keyed("b"), None, "v", DirectiveLocation(at(2, 4, "t"), "k", at(9, 9)))
     root("c") match {
       case map: Node.IMap[?] =>
-        map.tag shouldBe Some("x")
+        map.tag shouldBe Some(Tag("x", at(2, 4)))
         map.location shouldBe at(1, 1, "t")
         map("d") shouldBe Node.IScalar(keyed("c", "d"), None, "2", at(1, 4, "t"))
       case other => fail(other.toString)

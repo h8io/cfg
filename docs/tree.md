@@ -90,8 +90,11 @@ the key.
 ## Tags
 
 A tag is a name the author gave a value for the program that reads it: `@duration` in Psi, `!duration` in YAML. `tag`
-holds it by name, without the syntax that marks it, so both give `Some("duration")`. Nothing is inferred: a tag is
-there only when one was written, and a value has one at most. HOCON has none, so its loader always gives `None`.
+is a `Tag`, its `name` without the syntax that marks it, so both give the name `duration`, and its `location` where
+the tag was written, which a program refusing the tag points at. That is not always where the value is: a tag goes on
+the line above its value, or comes from an earlier definition of a map merged with a later one. Nothing is inferred: a
+tag is there only when one was written, and a value has one at most. HOCON has none, so its loader always gives
+`None`.
 
 A tag converts nothing either. What `@duration` means is up to the program.
 

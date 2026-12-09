@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Node, Tag}
 
 import scala.collection.{immutable, mutable}
 import scala.util.control.ControlThrowable
@@ -142,7 +142,7 @@ private[psi] final class Expand private (
   /** A fragment in value position with `depth` levels around it, with the tag written before the call in place of its
     * own; none when it does not fit there.
     */
-  private def placed(call: AST.Call, tag: Option[String], fragment: Fragment.Some, depth: Int): Option[AST.Value] =
+  private def placed(call: AST.Call, tag: Option[Tag], fragment: Fragment.Some, depth: Int): Option[AST.Value] =
     fragment match {
       case parsed @ Fragment.Parsed(document, root, errors, sources) =>
         this.errors ++= errors
@@ -195,23 +195,26 @@ private[psi] final class Expand private (
       AST.Field(::(AST.Key(child.id.key, call.location), Nil), AST.Operator.Merge, value, None)
     }.toVector
 
-  /** `node` as a value of the syntax tree with `depth` levels around it, its location kept as an origin behind the
-    * call; a container past the limit throws [[TooDeep]].
+  /** `node` as a value of the syntax tree with `depth` levels around it, its location and its own tag's kept as origins
+    * behind the call; a container past the limit throws [[TooDeep]].
     */
-  private def built(call: AST.Call, node: Node.ISome[Id], tag: Option[String], depth: Int): AST.Value = {
+  private def built(call: AST.Call, node: Node.ISome[Id], tag: Option[Tag], depth: Int): AST.Value = {
     // counted before it is built, so that an alias in YAML used over and over cannot take the heap
     limits.count()
     val location = DirectiveLocation(call.location, call.name, node.location)
+    val tagged = tag.orElse(node.tag.map(own =>
+      own.copy(location = DirectiveLocation(call.location, call.name,
+        own.location))))
     node match {
-      case Node.IScalar(_, own, value, _) => AST.Scalar(value, tag.orElse(own), location)
-      case Node.INull(_, own, _) => AST.Null(tag.orElse(own), location)
+      case Node.IScalar(_, _, value, _) => AST.Scalar(value, tagged, location)
+      case Node.INull(_, _, _) => AST.Null(tagged, location)
       case map: Node.IMap[?] =>
         if (depth >= limit) throw TooDeep
-        AST.Block(statements(call, map, depth + 1), tag.orElse(map.tag), location)
+        AST.Block(statements(call, map, depth + 1), tagged, location)
       case seq: Node.ISeq[?] =>
         if (depth >= limit) throw TooDeep
         val elements = seq.iterator.map(e => AST.Element(built(call, e, None, depth + 1), None)).toVector
-        AST.Sequence(elements, tag.orElse(seq.tag), location)
+        AST.Sequence(elements, tagged, location)
     }
   }
 
@@ -383,7 +386,7 @@ private[psi] object Expand {
     }
 
     /** What `late` gives in value position, `depth` levels around it, with `tag` in place of its own. */
-    def value(late: AST.Call, arguments: Node.IMap[Id.Root], tag: Option[String], depth: Int): Made[Option[AST.Value]] =
+    def value(late: AST.Call, arguments: Node.IMap[Id.Root], tag: Option[Tag], depth: Int): Made[Option[AST.Value]] =
       made(late, arguments, depth + 1)(_.placed(late, tag, _, depth), None)
 
     /** What `late` gives among the fields of a block `depth` levels deep. */

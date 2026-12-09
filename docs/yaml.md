@@ -34,10 +34,10 @@ mapping, and its locations named `name`. It is what Psi's `#yaml` imports
 
 ## Tags
 
-`tag` is the tag written on a node, one at most as YAML allows, expanded through the tag handles in effect, without
-its leading `!`:
+`tag` is the tag written on a node, one at most as YAML allows, its name expanded through the tag handles in effect,
+without its leading `!`, and its location the node's, snakeyaml-engine marking no position of its own for a tag:
 
-| Written | `tag` |
+| Written | `tag.map(_.name)` |
 |---|---|
 | `!postgres x` | `Some("postgres")` |
 | `!<postgres> x` | `Some("postgres")` |

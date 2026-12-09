@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi.npm
 
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Node, Tag}
 import h8io.cfg.impl.psi.*
 
 import scala.collection.{immutable, mutable}
@@ -65,9 +65,9 @@ private[npm] object Values {
     * the fragment is taken, stops what it would grow to.
     */
   def fromJS(value: Any, limit: Int): Tree.Value = {
-    val converted = mutable.HashMap.empty[(Identity, Int, Option[String]), Tree.Value]
+    val converted = mutable.HashMap.empty[(Identity, Int, Option[Tag]), Tree.Value]
     // not getOrElseUpdate: what converts it adds to the map
-    def shared(value: Any, depth: Int, tag: Option[String])(convert: => Tree.Value): Tree.Value = {
+    def shared(value: Any, depth: Int, tag: Option[Tag])(convert: => Tree.Value): Tree.Value = {
       val key = (new Identity(value.asInstanceOf[AnyRef]), depth, tag)
       converted.get(key) match {
         case Some(tree) => tree
@@ -77,7 +77,7 @@ private[npm] object Values {
           tree
       }
     }
-    def convert(value: Any, depth: Int, tag: Option[String]): Tree.Value =
+    def convert(value: Any, depth: Int, tag: Option[Tag]): Tree.Value =
       if (depth > limit) throw new TooDeep(limit)
       else
         value match {
@@ -89,7 +89,7 @@ private[npm] object Values {
           case b: Boolean => Tree.Scalar(b.toString, tag, NoSourceLocation)
           case node: NodeJS => tagged(tree(node.underlying), tag)
           // the outer tag wins, as a node's own gives way to one written before it
-          case t: TaggedJS => convert(t.value, depth, tag.orElse(Some(t.tag)))
+          case t: TaggedJS => convert(t.value, depth, tag.orElse(Some(Tag(t.tag, NoSourceLocation))))
           case _: ParsedJS => Checks.fail("a parsed source is given only alone, not inside a value")
           case a: js.Array[?] =>
             shared(a, depth, tag)(Tree.Sequence(a.toVector.map(convert(_, depth + 1, None)), tag, NoSourceLocation))
@@ -124,7 +124,7 @@ private[npm] object Values {
       prototype == null || (prototype eq js.Dynamic.global.Object.prototype.asInstanceOf[js.Object])
     }
 
-  private def tagged(value: Tree.Value, tag: Option[String]): Tree.Value =
+  private def tagged(value: Tree.Value, tag: Option[Tag]): Tree.Value =
     tag.fold(value) { tag =>
       value match {
         case scalar: Tree.Scalar => scalar.copy(tag = Some(tag))

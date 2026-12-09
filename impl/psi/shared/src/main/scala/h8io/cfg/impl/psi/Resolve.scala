@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Node, Tag}
 
 import scala.annotation.tailrec
 import scala.collection.mutable
@@ -362,7 +362,7 @@ private[psi] final class Resolve(
   /** What `call` gave injected after a key, a map or a sequence still to be resolved with `tag`; anything else is an
     * error.
     */
-  private def container(call: AST.Call, gave: AST.Value, tag: Option[String], location: SourceLocation)
+  private def container(call: AST.Call, gave: AST.Value, tag: Option[Tag], location: SourceLocation)
       : Either[Failure, Either[Tree.Map, Tree.Sequence]] =
     gave match {
       case AST.Block(statements, _, _) => Right(Left(merging.block(Tree.Map.empty(tag, location), statements)))
@@ -433,11 +433,11 @@ private[psi] final class Resolve(
   }
 
   /** `value`, found by `\$path` at `at`, grafted at `id` with the tag written before it in place of its own. */
-  private def grafted(id: Id, value: Tree.Value, at: SourceLocation, path: Path, tag: Option[String]): Resolution =
+  private def grafted(id: Id, value: Tree.Value, at: SourceLocation, path: Path, tag: Option[Tag]): Resolution =
     placed(id, value, at, path, tag).map(Some(_))
 
   /** `value` grafted at `id`, as [[grafted]] does. */
-  private def placed(id: Id, value: Tree.Value, at: SourceLocation, path: Path, tag: Option[String])
+  private def placed(id: Id, value: Tree.Value, at: SourceLocation, path: Path, tag: Option[Tag])
       : Either[Failure, Tree.Value] =
     // the levels around the substitution, and those its value opens
     if (depth(id) - 1 + height(value) > limit) failed(DepthExceeded(at, limit, fatal = false))
@@ -833,7 +833,7 @@ private[psi] final class Resolve(
     */
   private def built(
       texts: Vector[String],
-      tag: Option[String],
+      tag: Option[Tag],
       location: SourceLocation,
       references: List[PsiLocation]): Either[Failure, Tree.Scalar] =
     grow(0, texts.foldLeft(0L)(_ + _.length), ConcatenationTooLong(location, limits.characterLimit)).map {
@@ -1050,9 +1050,9 @@ private[psi] object Resolve {
   /** `value` grafted at `at` by `\$path`, with the tag written before it in place of its own: every node of it keeps
     * its origin under a reference to the path it was taken by.
     */
-  private[psi] def graft(value: Tree.Value, at: SourceLocation, path: Path, tag: Option[String]): Tree.Value = {
+  private[psi] def graft(value: Tree.Value, at: SourceLocation, path: Path, tag: Option[Tag]): Tree.Value = {
     val dots = "." * path.up
-    def moved(value: Tree.Value, id: Id.Branch, tag: Option[String]): Tree.Value = {
+    def moved(value: Tree.Value, id: Id.Branch, tag: Option[Tag]): Tree.Value = {
       val location = ReferenceLocation(at, dots + Message.path(id), value.location)
       value match {
         case scalar: Tree.Scalar => scalar.copy(tag = tag.orElse(scalar.tag), location = location)

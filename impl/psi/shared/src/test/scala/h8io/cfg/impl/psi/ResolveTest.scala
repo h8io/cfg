@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Node, Tag}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -31,7 +31,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     root("a") match {
       case map: Node.IMap[?] =>
         map.id shouldBe keyed("a")
-        map.tag shouldBe Some("y")
+        map.tag shouldBe Some(Tag("y", at(1, 4)))
         map.location shouldBe ref(1, 7, "b", at(2, 7))
         map("c") shouldBe Node.IScalar(keyed("a", "c"), None, "1", ref(1, 7, "b.c", at(2, 12)))
         map("d") match {
@@ -43,11 +43,12 @@ class ResolveTest extends AnyFlatSpec with Matchers {
       case other => fail(other.toString)
     }
     root("b") match {
-      case map: Node.IMap[?] => map.tag shouldBe Some("x")
+      case map: Node.IMap[?] => map.tag shouldBe Some(Tag("x", at(2, 4)))
       case other => fail(other.toString)
     }
+    // a tag grafted with its node stays where it was written
     loaded("a: $b\nb: @x { c: 1 }")("a") match {
-      case map: Node.IMap[?] => map.tag shouldBe Some("x")
+      case map: Node.IMap[?] => map.tag shouldBe Some(Tag("x", at(2, 4)))
       case other => fail(other.toString)
     }
   }
@@ -152,7 +153,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     loaded("h: @t db\np: 5432\nurl: @u \"jdbc:{$h}:{$p}/x{$?none}\"")("url") shouldBe
       Node.IScalar(
         keyed("url"),
-        Some("u"),
+        Some(Tag("u", at(3, 6))),
         "jdbc:db:5432/x",
         ConcatenationLocation(at(3, 9), ::(ref(3, 15, "h", at(1, 7)), ref(3, 20, "p", at(2, 4)) :: Nil)))
   }
@@ -198,6 +199,11 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     shown("b { y: 2 }\na: @u { x: 1 }\na: $b") shouldBe "@u\n  x: 1\n  y: 2"
     shown("b: @t { y: 2 }\na: @u $b\na.x: 1") shouldBe "@u\n  y: 2\n  x: 1"
     shown("b: 5\na: $b\na.x: 1") shouldBe "x: 1"
+    // the tag kept is located where it was written
+    Psi.parse("s", "b: @t { y: 2 }\na: $b\na.x: 1").map(_("a")) match {
+      case Right(map: Node.IMap[?]) => map.tag shouldBe Some(Tag("t", at(1, 4)))
+      case other => fail(other.toString)
+    }
     shown("a { x: 1 }\na: $b\nb { y: 2 }") shouldBe "x: 1\ny: 2"
     Psi.parse("s", "a { x: 1 }\na: $b\nb: 5").fold(e => fail(e.toString), _("a")) match {
       case h8io.cfg.Node.IScalar(_, _, value, _) => value shouldBe "5"

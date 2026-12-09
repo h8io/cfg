@@ -1,5 +1,7 @@
 package h8io.cfg.impl.psi
 
+import h8io.cfg.Tag
+
 /** The syntax tree of one source: fields in source order with their operators, nothing merged yet. */
 private[psi] object AST {
 
@@ -69,32 +71,31 @@ private[psi] object AST {
 
   /** A value with the tag written before it; its location is where the value itself starts, past its tag. */
   sealed trait Value {
-    def tag: Option[String]
+    def tag: Option[Tag]
     def location: PsiLocation
   }
 
   /** A scalar, quoted or not, its escapes read and its layout applied. */
-  final case class Scalar(value: String, tag: Option[String], location: PsiLocation) extends Value
+  final case class Scalar(value: String, tag: Option[Tag], location: PsiLocation) extends Value
 
   /** `null`, unquoted. */
-  final case class Null(tag: Option[String], location: PsiLocation) extends Value
+  final case class Null(tag: Option[Tag], location: PsiLocation) extends Value
 
   /** `{ … }` in value position. */
-  final case class Block(statements: Vector[Statement], tag: Option[String], location: PsiLocation) extends Value
+  final case class Block(statements: Vector[Statement], tag: Option[Tag], location: PsiLocation) extends Value
 
   /** `[ … ]`. */
-  final case class Sequence(elements: Vector[Element], tag: Option[String], location: PsiLocation) extends Value
+  final case class Sequence(elements: Vector[Element], tag: Option[Tag], location: PsiLocation) extends Value
 
   /** `\$path` or `\$?path` unquoted and alone: the node it refers to, grafted whole, as a field's value or as an
     * element of a sequence.
     */
-  final case class Substitution(path: Path, optional: Boolean, tag: Option[String], location: SourceLocation)
-      extends Value
+  final case class Substitution(path: Path, optional: Boolean, tag: Option[Tag], location: SourceLocation) extends Value
 
   /** An injection after a key, `a: \$b*` or `a: #d(…)*`: a node of what it finds or gives, a map holding its fields or
     * a sequence holding its elements, with the tag written before it and none of the found node's own.
     */
-  final case class Contents(item: Injected, tag: Option[String], location: SourceLocation) extends Value
+  final case class Contents(item: Injected, tag: Option[Tag], location: SourceLocation) extends Value
 
   /** What an injection after a key injects. */
   sealed trait Injected
@@ -119,18 +120,18 @@ private[psi] object AST {
     * @param parts
     *   text, substitutions and calls in the order written, as the lexer read them, a call as what it gave once expanded
     */
-  final case class Concatenation(parts: Vector[Token.Part], tag: Option[String], location: SourceLocation) extends Value
+  final case class Concatenation(parts: Vector[Token.Part], tag: Option[Tag], location: SourceLocation) extends Value
 
   /** A block, a scalar or a concatenation, with the loader's markers to run over its value once its substitutions are
     * resolved.
     */
   final case class Marked(value: Value, markers: Vector[MarkerParser.MarkerCall]) extends Value {
-    def tag: Option[String] = value.tag
+    def tag: Option[Tag] = value.tag
     def location: PsiLocation = value.location
   }
 
   /** A directive in value position, which is to produce a node; the tag replaces that node's. */
-  final case class DirectiveValue(call: Call, tag: Option[String]) extends Value {
+  final case class DirectiveValue(call: Call, tag: Option[Tag]) extends Value {
     def location: SourceLocation = call.location
   }
 

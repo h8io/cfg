@@ -12,8 +12,9 @@ parse("app.psi", "server { host: localhost, port: 8080 }");
 
 - **Everything is a string.** Psi types nothing: `port: 8080` loads as `"8080"`, and the program reads it as what it
   expects.
-- **`parse`** gives plain JavaScript, tags dropped. **`parseNode`** gives nodes: `kind`, `tag`, `location`, `path`, and
-  the keys of a map in the order they first appeared, which a plain object loses for a key such as `"1"`.
+- **`parse`** gives plain JavaScript, tags dropped. **`parseNode`** gives nodes: `kind`, `tag` (its `name` and the
+  `location` it was written at), `location`, `path`, and the keys of a map in the order they first appeared, which a
+  plain object loses for a key such as `"1"`.
 - **Errors are collected.** A load throws `PsiErrors`: `message` is the whole report, `errors` each error with its
   `kind`, `source`, `line`, `column`, `message` and `hint`. **`check`** gives the errors of the syntax alone, running nothing,
   for an editor.

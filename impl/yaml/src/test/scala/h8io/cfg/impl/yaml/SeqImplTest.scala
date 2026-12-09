@@ -56,7 +56,7 @@ class SeqImplTest extends AnyFlatSpec with Matchers with Inside {
   }
 
   it should "hold the tag written in the source" in {
-    SeqImpl(Id.Root, list"!identifiers [1, 2]").tag shouldBe Some("identifiers")
+    SeqImpl(Id.Root, list"!identifiers [1, 2]").tag.map(_.name) shouldBe Some("identifiers")
   }
 
   "iterator" should "return a correct sequence of nodes" in {

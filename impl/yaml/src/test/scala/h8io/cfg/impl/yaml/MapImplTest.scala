@@ -59,7 +59,7 @@ dup: 2
   }
 
   it should "hold the tag written in the source" in {
-    MapImpl(Id.Root, yaml"!postgres {a: 1}").tag shouldBe Some("postgres")
+    MapImpl(Id.Root, yaml"!postgres {a: 1}").tag.map(_.name) shouldBe Some("postgres")
   }
 
   "iterator" should "return a correct sequence of nodes" in {
@@ -112,7 +112,7 @@ a: 1
   }
 
   it should "keep the tag of the source mapping" in {
-    (MapImpl(Id.Root, yaml"!postgres {a: 1, b: 2}") - "a").tag shouldBe Some("postgres")
+    (MapImpl(Id.Root, yaml"!postgres {a: 1, b: 2}") - "a").tag.map(_.name) shouldBe Some("postgres")
     (MapImpl(Id.Root, yaml"{a: 1, b: 2}") - "a").tag shouldBe None
   }
 
@@ -130,7 +130,7 @@ a: 1
     val text =
       "{a: !!str hello, b: !!int 1, c: !!seq [x], d: !!map {e: f}, g: !postgres h, i: 2, j: [k], l: &m {n: o}, " +
         "p: !!map &q {r: s}, t: *m, u: *q}"
-    val tags = (node: Node.IMap[?]) => node.iterator.map(child => child.id.key -> child.tag).toList
+    val tags = (node: Node.IMap[?]) => node.iterator.map(child => child.id.key -> child.tag.map(_.name)).toList
     val shown = MapImpl(Id.Root, yaml"$text").toString
     shown should include("&q")
     tags(MapImpl(Id.Root, yaml"$shown")) shouldBe tags(MapImpl(Id.Root, yaml"$text"))

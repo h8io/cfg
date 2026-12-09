@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Node, Tag}
 import h8io.cfg.impl.psi.Token.{Called, Calling, Formatted, Gave, Join, Reference, Text}
 import org.scalacheck.Arbitrary.arbitrary
 import org.scalacheck.Gen
@@ -24,16 +24,19 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     merged.value
   }
 
-  /** `value` with every location the same, to compare trees by what they hold. */
+  /** `tag` located where every value is, to compare trees by what they hold. */
+  private def unplaced(tag: Option[Tag]): Option[Tag] = tag.map(_.copy(location = nowhere))
+
+  /** `value` with every location the same, its tags' included, to compare trees by what they hold. */
   private def located(value: Tree.Value): Tree.Value =
     value match {
-      case Tree.Scalar(text, tags, _) => Tree.Scalar(text, tags, nowhere)
-      case Tree.Null(tags, _) => Tree.Null(tags, nowhere)
-      case Tree.Sequence(elements, tags, _) => Tree.Sequence(elements.map(located), tags, nowhere)
-      case Tree.Substitution(path, optional, tags, _) => Tree.Substitution(path, optional, tags, nowhere)
+      case Tree.Scalar(text, tags, _) => Tree.Scalar(text, unplaced(tags), nowhere)
+      case Tree.Null(tags, _) => Tree.Null(unplaced(tags), nowhere)
+      case Tree.Sequence(elements, tags, _) => Tree.Sequence(elements.map(located), unplaced(tags), nowhere)
+      case Tree.Substitution(path, optional, tags, _) => Tree.Substitution(path, optional, unplaced(tags), nowhere)
       case Tree.Injection(path, optional, _) => Tree.Injection(path, optional, nowhere)
       case Tree.Contents(AST.Injected.Referring(r), tags, _) =>
-        Tree.Contents(AST.Injected.Referring(reference(r)), tags, nowhere)
+        Tree.Contents(AST.Injected.Referring(reference(r)), unplaced(tags), nowhere)
       case Tree.Concatenation(parts, tags, _) =>
         Tree.Concatenation(
           parts.map {
@@ -44,7 +47,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
             case g: Gave => g
             case text: Text => text
           },
-          tags,
+          unplaced(tags),
           nowhere
         )
       case Tree.Layers(layers) => Tree.Layers(layers.map(layer => located(layer).asInstanceOf[Tree.Layer]))
@@ -55,7 +58,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
           case (map, Tree.Step.Statements(statements)) => new Merge().block(map, statements)
           case (_, step) => fail(step.toString)
         }
-        Tree.Map(map.keys, map.entries.map { case (k, v) => k -> located(v) }, map.tag, nowhere)
+        Tree.Map(map.keys, map.entries.map { case (k, v) => k -> located(v) }, unplaced(map.tag), nowhere)
       // no loader's marker, and no call, in these trees
       case other @ (_: Tree.Marked | _: Tree.Contents | _: Tree.Called | _: Tree.CalledElements) => fail(other.toString)
     }
@@ -161,8 +164,8 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
       Gen.oneOf("null", "", "a b", "$x", ")", ")x", "{$x}", "{#x}", "\uD800", "a\uDC00", "\uDC00\uD800", "\uD83D\uDE00")
     )
 
-  private val tagOptions: Gen[Option[String]] =
-    Gen.frequency(3 -> Gen.const(None), 1 -> strings.map(Some(_)))
+  private val tagOptions: Gen[Option[Tag]] =
+    Gen.frequency(3 -> Gen.const(None), 1 -> strings.map(name => Some(Tag(name, nowhere))))
 
   /** A path, from the root or relative, a relative one starting with an index or a key. */
   private val path: Gen[Path] = {
@@ -298,7 +301,8 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     val sub = Tree.Substitution(Path(Id.Key("a", Id.Root)), optional = false, None, nowhere)
     the[IllegalStateException] thrownBy Render.value(Tree.Layers(sub, sub)) should have message
       "Layers at s:1:1 with no key to write again"
-    the[IllegalStateException] thrownBy Render.value(Tree.Kept(Tree.Scalar("v", Some("t"), nowhere))) should
+    the[IllegalStateException] thrownBy
+      Render.value(Tree.Kept(Tree.Scalar("v", Some(Tag("t", nowhere)), nowhere))) should
       have message "Layers at s:1:1 with no key to write again"
   }
 

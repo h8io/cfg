@@ -1,5 +1,6 @@
 package h8io.cfg.impl.psi
 
+import h8io.cfg
 import h8io.cfg.impl.psi.Parser.*
 import h8io.cfg.impl.psi.Token.*
 
@@ -540,11 +541,11 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
   }
 
   /** A value from `token`, after the tag already read before it; a second one is reported. */
-  @tailrec private def value(token: Token, tag: Option[String]): AST.Value =
+  @tailrec private def value(token: Token, tag: Option[cfg.Tag]): AST.Value =
     token.kind match {
       case Tag(name) =>
         if (tag.isDefined) record(SecondTag(token.location))
-        value(next(ValueMode), tag.orElse(Some(name)))
+        value(next(ValueMode), tag.orElse(Some(cfg.Tag(name, token.location))))
       case Scalar(parts, quoted, markers) =>
         val value = scalar(token, parts, quoted, tag)
         if (markers.isEmpty) value else AST.Marked(value, markers)
@@ -579,7 +580,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
   /** A scalar: a substitution when it is one unquoted `\$path` and nothing else, a concatenation when it holds a
     * substitution or a call otherwise, `null` when it is that word unquoted.
     */
-  private def scalar(token: Token, parts: Vector[Part], quoted: Boolean, tag: Option[String]): AST.Value = {
+  private def scalar(token: Token, parts: Vector[Part], quoted: Boolean, tag: Option[cfg.Tag]): AST.Value = {
     unquoted = !quoted
     substituted = parts.exists(Token.substitutes)
     parts match {
@@ -601,7 +602,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     * `tag` written before it; with no line deeper, an error. The caller reads it, so that this method's frame is gone
     * by then: a value nested in a value recurses through the reading.
     */
-  private def indented(newline: Token, tag: Option[String]): Content = {
+  private def indented(newline: Token, tag: Option[cfg.Tag]): Content = {
     val threshold = deeper
     val mark = lexer.mark()
     @tailrec def first(): Token = {
@@ -629,7 +630,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     * any is a substitution or a call. The first item on its line goes below to a block deeper than `first`, as it would
     * after a `- `.
     */
-  private final class Content(at: SourceLocation, tag: Option[String], first: Int) extends Item {
+  private final class Content(at: SourceLocation, tag: Option[cfg.Tag], first: Int) extends Item {
     // the state of the block is kept in fields, not in locals: a value nested in a value recurses through `apply` and
     // `result`, and the smaller their frames, the less stack each level costs
     private val elements = Vector.newBuilder[AST.Element]
@@ -775,7 +776,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     * of its own, a second being reported before: a substitution or a call alone after a key or a `- ` is its value,
     * whole.
     */
-  private def lone(value: AST.Value, tag: Option[String]): AST.Value =
+  private def lone(value: AST.Value, tag: Option[cfg.Tag]): AST.Value =
     value match {
       case v: AST.DirectiveValue => v.copy(tag = v.tag.orElse(tag))
       case v: AST.Scalar => v.copy(tag = v.tag.orElse(tag))
@@ -810,7 +811,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     */
   private def closes(token: Token): Boolean = token.kind != RightParen || lexer.inArguments
 
-  private def block(open: Token, tag: Option[String]): AST.Block = {
+  private def block(open: Token, tag: Option[cfg.Tag]): AST.Block = {
     enter(open)
     val statements = new Statements
     new Items(

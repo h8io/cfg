@@ -84,14 +84,14 @@ package object yaml {
       Optional.empty[Mark],
       Optional.empty[Mark])
 
-  /** The tag written in the source without its leading `!`, or none when the tag was inferred by the resolver or is the
-    * non-specific `!`.
+  /** The tag written in the source without its leading `!`, located at its node, or none when the tag was inferred by
+    * the resolver or is the non-specific `!`.
     */
-  @inline private[yaml] def tagOf(node: YamlNode): Option[String] =
+  @inline private[yaml] def tagOf(node: YamlNode): Option[h8io.cfg.Tag] =
     if (node.isResolved) None
     else {
       val tag = node.getTag.getValue
-      Some(if (tag.startsWith("!")) tag.substring(1) else tag)
+      Some(h8io.cfg.Tag(if (tag.startsWith("!")) tag.substring(1) else tag, LocationImpl(node)))
     }
 
   @inline private[yaml] def keyOf(tuple: NodeTuple): String = tuple.getKeyNode.asInstanceOf[ScalarNode].getValue

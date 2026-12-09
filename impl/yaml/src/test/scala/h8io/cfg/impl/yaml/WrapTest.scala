@@ -55,13 +55,13 @@ tagged-nothing: !!null ~
     }
 
   it should "report the tag written in the source" in {
-    wrap(Id.Root, valueOf(config, "tagged-map")).tag shouldBe Some("postgres")
-    wrap(Id.Root, valueOf(config, "tagged-seq")).tag shouldBe Some("identifiers")
+    wrap(Id.Root, valueOf(config, "tagged-map")).tag.map(_.name) shouldBe Some("postgres")
+    wrap(Id.Root, valueOf(config, "tagged-seq")).tag.map(_.name) shouldBe Some("identifiers")
     wrap(Id.Root, valueOf(config, "tagged-scalar")) should matchPattern {
-      case Node.Scalar(Id.Root, tags, "42", _) if tags == Some("tag:yaml.org,2002:int") =>
+      case Node.Scalar(Id.Root, tags, "42", _) if tags.map(_.name) == Some("tag:yaml.org,2002:int") =>
     }
     wrap(Id.Root, valueOf(config, "tagged-nothing")) should matchPattern {
-      case Node.Null(Id.Root, tags, _) if tags == Some("tag:yaml.org,2002:null") =>
+      case Node.Null(Id.Root, tags, _) if tags.map(_.name) == Some("tag:yaml.org,2002:null") =>
     }
   }
 

@@ -25,8 +25,9 @@ import scala.annotation.varargs
   * handles in effect and without its leading `!`: `!!int` gives `tag:yaml.org,2002:int`, a local `!postgres` gives
   * `postgres`, and so does the verbatim `!<postgres>`, YAML allowing one tag per node. It is `None` whenever the tag
   * was inferred by the resolver rather than written down, and also for the non-specific tag `!`, which says nothing
-  * about the type. Scalars are always carried as raw strings — a tag never converts a value, it only records what the
-  * author asked for, and acting on it is up to the consumer.
+  * about the type. A tag is located at its node, snakeyaml-engine marking no position of its own for it. Scalars are
+  * always carried as raw strings — a tag never converts a value, it only records what the author asked for, and acting
+  * on it is up to the consumer.
   *
   * ==Depth==
   * A configuration nests at most 256 levels, each mapping and sequence one, the root's among them, aliases followed:

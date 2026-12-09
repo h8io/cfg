@@ -551,7 +551,7 @@ goes with it, the rules of which tag a node keeps untouched:
 - A tag on a value given in JavaScript (`@h8io/psi`, `tagged(…)`) is located nowhere,
   `NoSourceLocation`, as the value is.
 - In `impl/yaml` a tag's location is its node's, snakeyaml-engine marking no position of its own for
-  it; a mapping merged keeps its tag with that tag's location. `impl/hocon` has no tags.
+  it. `impl/hocon` has no tags.
 
 Equality is a case class's, the location included, as a node's is; comparing by name is
 `tag.map(_.name)`. `Tag` is also the place for a tag's arguments, should `@name(` ever be given them.

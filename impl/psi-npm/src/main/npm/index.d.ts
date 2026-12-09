@@ -15,9 +15,16 @@ export interface Location {
   readonly description: string;
 }
 
+/** A tag written on a node: its name, `@x` giving `x`, and where it was written, which is not always where its node
+ * stands, as when a map merged keeps an earlier tag. */
+export interface Tag {
+  readonly name: string;
+  readonly location: Location;
+}
+
 interface NodeBase {
-  /** The tag written, by name only: `@x` gives `x`. */
-  readonly tag: string | undefined;
+  /** The tag written, with where it was written. */
+  readonly tag: Tag | undefined;
   readonly location: Location;
   /** The path from the root, as Psi writes it: `server.hosts[0]`. */
   readonly path: string;

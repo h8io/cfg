@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.Id
+import h8io.cfg.{Id, Tag}
 import h8io.cfg.impl.psi.AST.*
 import h8io.cfg.impl.psi.Token.{Calling, Reference, Text}
 import org.scalacheck.Arbitrary.arbitrary
@@ -29,8 +29,11 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
 
   private def field(key: Key, value: Value): Field = Field(::(key, Nil), Operator.Merge, value, None)
 
-  private def str(value: String, line: Int, column: Int, tag: Option[String] = None): Scalar =
+  private def str(value: String, line: Int, column: Int, tag: Option[Tag] = None): Scalar =
     Scalar(value, tag, loc(line, column))
+
+  /** The tag `name`, its `@` at `line` and `column`. */
+  private def tag(name: String, line: Int, column: Int): Option[Tag] = Some(Tag(name, loc(line, column)))
 
   "parse" should "read an empty source, and one of blank lines and comments, as no statement" in {
     statements("") shouldBe Vector.empty
@@ -91,10 +94,11 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   it should "read a tag on any value" in {
     statements("a: @x 1\nb: @m {}\nc: @s [@e 1]\nd: @n null") shouldBe
       Vector(
-        field(k("a", 1, 1), str("1", 1, 7, Some("x"))),
-        field(k("b", 2, 1), Block(Vector.empty, Some("m"), loc(2, 7))),
-        field(k("c", 3, 1), Sequence(Vector(Element(str("1", 3, 11, Some("e")), None)), Some("s"), loc(3, 7))),
-        field(k("d", 4, 1), Null(Some("n"), loc(4, 7)))
+        field(k("a", 1, 1), str("1", 1, 7, tag("x", 1, 4))),
+        field(k("b", 2, 1), Block(Vector.empty, tag("m", 2, 4), loc(2, 7))),
+        field(
+          k("c", 3, 1), Sequence(Vector(Element(str("1", 3, 11, tag("e", 3, 8)), None)), tag("s", 3, 4), loc(3, 7))),
+        field(k("d", 4, 1), Null(tag("n", 4, 4), loc(4, 7)))
       )
   }
 
@@ -165,7 +169,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   "A substitution in brackets" should "be one element with the tag written before it, and inject marked" in {
     statements("a: [@t $b]") match {
       case Vector(Field(_, _, Sequence(Vector(Element(substitution: Substitution, None, Put.Whole)), _, _), _)) =>
-        substitution.tag shouldBe Some("t")
+        substitution.tag shouldBe tag("t", 1, 5)
       case other => fail(other.toString)
     }
     statements("a: [$b*]") match {
@@ -305,7 +309,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     statements("a :=\n\n  [1]") shouldBe
       Vector(Field(::(k("a", 1, 1), Nil), Operator.Replace,
         Sequence(Vector(Element(str("1", 3, 4), None)), None, loc(3, 3)), None))
-    statements("a: @s\n  x") shouldBe Vector(field(k("a", 1, 1), str("x", 2, 3, Some("s"))))
+    statements("a: @s\n  x") shouldBe Vector(field(k("a", 1, 1), str("x", 2, 3, tag("s", 1, 4))))
     errors("a:\n  `x`") shouldBe List(BacktickedValue(loc(2, 3)))
     // inside brackets indentation means nothing, and a value goes on the line of its tag
     errors("a: [\n  @t\n  1]") shouldBe List(ValueOnNextLine(loc(3, 3)))
@@ -398,7 +402,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     statements("a: $b.c[0]\nd: @t $?e") shouldBe
       Vector(
         field(k("a", 1, 1), Substitution(Path(Id.Index(0, Id.Key("c", at("b")))), optional = false, None, loc(1, 4))),
-        field(k("d", 2, 1), Substitution(Path(at("e")), optional = true, Some("t"), loc(2, 7)))
+        field(k("d", 2, 1), Substitution(Path(at("e")), optional = true, tag("t", 2, 4), loc(2, 7)))
       )
   }
 
@@ -417,7 +421,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
       Vector(
         field(
           k("a", 1, 1), Concatenation(Vector(Text("jdbc:"), ref(at("h"), 1, 9), Text("/db")), None, loc(1, 4))),
-        field(k("b", 2, 1), Concatenation(Vector(ref(at("h"), 2, 8)), Some("t"), loc(2, 7))),
+        field(k("b", 2, 1), Concatenation(Vector(ref(at("h"), 2, 8)), tag("t", 2, 4), loc(2, 7))),
         field(k("c", 3, 1), Concatenation(Vector(Text("x"), ref(at("h"), 4, 4)), None, loc(3, 4))),
         field(
           k("d", 6, 1),
@@ -507,7 +511,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   it should "be read in value position, with its tags" in {
     statements("a: @t #x(1)\nb: [#y, #z(2)]") shouldBe
       Vector(
-        field(k("a", 1, 1), DirectiveValue(Call("x", Vector(arg("1", 1, 10)), loc(1, 7)), Some("t"))),
+        field(k("a", 1, 1), DirectiveValue(Call("x", Vector(arg("1", 1, 10)), loc(1, 7)), tag("t", 1, 4))),
         field(
           k("b", 2, 1),
           Sequence(
@@ -523,7 +527,7 @@ class ParserTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   }
 
   it should "stand where its `#` does, in value position" in {
-    DirectiveValue(Call("x", Vector.empty, loc(2, 3)), Some("t")).location shouldBe loc(2, 3)
+    DirectiveValue(Call("x", Vector.empty, loc(2, 3)), tag("t", 1, 1)).location shouldBe loc(2, 3)
   }
 
   it should "keep the doc comment before it" in {

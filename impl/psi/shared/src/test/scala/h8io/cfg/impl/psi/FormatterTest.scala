@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Node, Tag}
 import h8io.cfg.impl.psi.Registering.*
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -106,7 +106,7 @@ class FormatterTest extends AnyFlatSpec with Matchers {
     root("u") shouldBe
       Node.IScalar(
         Id.Key("u", Id.Root),
-        Some("t"),
+        Some(Tag("t", at(2, 4))),
         "a,b",
         ConcatenationLocation(at(2, 7), ::(ReferenceLocation(at(2, 8), "h", at(1, 7)), Nil)))
     root("v") match {
@@ -127,7 +127,7 @@ class FormatterTest extends AnyFlatSpec with Matchers {
     elements(root("s")) shouldBe List("x", "a,b")
     elements(root("t")) shouldBe List("a-b")
     root("u") match {
-      case Node.IScalar(_, Some("k"), "a+b", _) => succeed
+      case Node.IScalar(_, Some(Tag("k", location)), "a+b", _) => location shouldBe at(5, 4)
       case other => fail(other.toString)
     }
   }

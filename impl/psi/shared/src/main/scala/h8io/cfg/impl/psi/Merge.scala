@@ -1,5 +1,7 @@
 package h8io.cfg.impl.psi
 
+import h8io.cfg.Tag
+
 /** Merges the syntax trees of the sources into one tree, in order: deep merge, the last one wins.
   *
   * Duplicate keys in a block, dotted keys and the sources passed to the loader are one rule: every field is merged in
@@ -97,7 +99,7 @@ private[psi] final class Merge {
     }
 
   /** A sequence of `elements`, with nothing before it to merge with. */
-  private[psi] def sequence(elements: Vector[AST.Element], tag: Option[String], location: PsiLocation): Tree.Sequence =
+  private[psi] def sequence(elements: Vector[AST.Element], tag: Option[Tag], location: PsiLocation): Tree.Sequence =
     Tree.Sequence(elements.map(element), tag, location)
 
   /** An element of a sequence, where a substitution may be an injection. */
