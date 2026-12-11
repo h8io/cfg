@@ -210,12 +210,15 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
           doc = None
           record(
             if (column < region.width || dedent.contains(start)) MisalignedIndent(start) else UnexpectedIndent(start))
-          token = skipLine(token, mode)
+          token = skipLine(token, mode, textParen)
           mark = lexer.remark(before)
         }
         false
       }
     }
+
+    // whether a `)` is text here, as `atItem` tells: in a block opened by indentation, outside a call's arguments
+    private def textParen: Boolean = indented && !lexer.inArguments
 
     // whether `token` starts an item, everything else it stands for taken care of
     private def atItem(): Boolean =
@@ -301,7 +304,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
               case Broken(error, reported, at) =>
                 lexer.settle(reported, error)
                 reportedAfter = lexer.errorCount
-                token = skip(at, mode)
+                token = skip(at, mode, textParen)
                 // what was reported stays, should a block opened by indentation end before the token
                 mark = lexer.remark(before)
               case Dropped => advance()
@@ -318,10 +321,12 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     }
   }
 
-  /** Skips the rest of a line from `token`, which is part of it, to the newline, closing bracket or end after it. */
-  @tailrec private def skipLine(token: Token, context: Mode): Token = {
-    val found = skip(token, context)
-    if (found.kind == Comma) skipLine(lexer.next(context), context) else found
+  /** Skips the rest of a line from `token`, which is part of it, to the newline, closing bracket or end after it; a `)`
+    * is passed over when `textParen` makes it text.
+    */
+  @tailrec private def skipLine(token: Token, context: Mode, textParen: Boolean): Token = {
+    val found = skip(token, context, textParen)
+    if (found.kind == Comma) skipLine(lexer.next(context), context, textParen) else found
   }
 
   /** A bracket, `token`, that closes none of the brackets open: an unclosed bracket when it closes one further out, a
@@ -355,12 +360,17 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     *
     * What the lexer finds on the way is forgotten, a fatal error but excepted: the tokens are read in a guessed mode,
     * and the parser cannot tell what they were meant to be.
+    *
+    * @param textParen
+    *   whether a `)` is text of the item rather than a bracket, as in a block opened by indentation outside a call's
+    *   arguments: stopping at one, the skipping would come back to it without having moved
     */
-  private def skip(token: Token, context: Mode): Token = {
+  private def skip(token: Token, context: Mode, textParen: Boolean): Token = {
     val reported = lexer.errorCount
     @tailrec def loop(token: Token, mode: Mode): Token =
       token.kind match {
-        case Newline | Comma | End | RightBrace | RightBracket | RightParen => token
+        case Newline | Comma | End | RightBrace | RightBracket => token
+        case RightParen if !textParen => token
         case _ =>
           val after = skipOver(token, context, mode, reported)
           before = lexer.mark()

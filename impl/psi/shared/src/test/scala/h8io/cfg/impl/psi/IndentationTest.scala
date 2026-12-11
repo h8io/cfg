@@ -143,6 +143,16 @@ class IndentationTest extends AnyFlatSpec with Matchers {
     errors(")") shouldBe List(UnmatchedBracket(at(1, 1), ')', fatal = false))
   }
 
+  it should "be skipped with the rest of a line indented wrong, or of a broken item, as text" in {
+    errors("a:\n b: 1\n  )") shouldBe List(UnexpectedIndent(at(3, 3)))
+    errors("a:\n b: 1\n  ) x: 2\n c: 3") shouldBe List(UnexpectedIndent(at(3, 3)))
+    errors("a:\n b: 1\n  x ) y") shouldBe List(UnexpectedIndent(at(3, 3)))
+    errors("a:\n  b:\n    c: 1\n   )\n  d: 2") shouldBe List(MisalignedIndent(at(4, 4)))
+    errors("a:\n  - 1\n   ), )") shouldBe List(MisalignedIndent(at(3, 4)))
+    errors("b:=\n ()\n  )") shouldBe List(UnexpectedIndent(at(3, 3)))
+    errors("a:\n  x ) y\n  z: 1") shouldBe List(ValueAmongFields(at(2, 3)), SpaceInValue(at(2, 5), ")"))
+  }
+
   "A `- `" should "start an element at the start of a line, deeper than its key" in {
     shown("a:\n  - 1\n  - x\n  -   \"y\"\n  - [2]\n  - {}") shouldBe "a:\n  - 1\n  - x\n  - y\n  - - 2\n  - {}\n"
     shown("a:\n  - -1\n  - - 5") shouldBe "a:\n  - -1\n  - - 5\n"
