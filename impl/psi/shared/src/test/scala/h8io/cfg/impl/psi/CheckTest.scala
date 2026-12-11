@@ -21,6 +21,10 @@ class CheckTest extends AnyFlatSpec with Matchers {
     Psi.check("s", text) shouldBe Psi.parse("s", text).fold(_.errors, root => fail(root.toString))
   }
 
+  it should "end on a `)` that starts a line indented wrong, which is text there" in {
+    Psi.check("s", "a:\n b: 1\n  )") shouldBe List(UnexpectedIndent(SourceLocation("s", 3, 3)))
+  }
+
   it should "run no directive and resolve no substitution" in {
     Psi.check("s", "#include(file: \"missing\")*\na: $nowhere\nb: #env(name: NO_SUCH_VARIABLE_HERE)\n") shouldBe Nil
   }
