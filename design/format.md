@@ -379,58 +379,39 @@ key: """
 ```
 
 The layout of a block is picked by **markers** between the opening delimiter and the end of its
-line. A marker is a name — a run of the symbols `! # $ % & * + - . : ; < = > ? @ ^ | ~`, or a name
-by the key rule (§3) — followed, if it takes any, by its arguments in parentheses, written as a
-directive's are (§6), literals only: `name: literal` or a literal alone, the name bare or in
-backticks, separated by `,` with a trailing one allowed and an empty one an error, a literal being a
-string in `"…"` (with its escapes, `{$` and `{#` errors) or `'…'`, an integer, or a bare name. As in
-Scala, positional arguments go to the parameters in order and come before the named ones:
-`width(2)` and `width(n: 2)` are one. Markers are separated by whitespace; none may stand before
-the first or after the last.
-`/` is not a symbol, being kept for a comment after the markers, which v1 does not allow.
+line, and its value can then go through a **formatter**, after a `;`, as a substitution's does
+(§9, below): `"""< + ; trim ~> upper`. A marker is a run of the symbols
+`! # $ % & * + - . : < = > ? @ ^ | ~`, and `=` may have its width touching it, a positive integer:
+`=2`.
+Markers are separated by whitespace; none may stand before the first, nor after the last unless a
+`;` follows. `/` is not a symbol, being kept for a comment after the markers, which v1 does not
+allow; `;` is not one either, starting the formatter.
 
 | Marker | Effect |
 |---|---|
 | none | the common indent is stripped, Java's rule (below) |
 | `<` | all of the indent is stripped |
 | `>` | the indent is kept as written |
-| `width(n: N)` | the opening line's indent and N more are stripped (below) |
+| `=N` | the opening line's indent and N more are stripped (below); `=` alone, that indent only |
 | `+` | lines are folded (below) |
 
 **Markers are applied left to right**, each to the lines the one before it left, once trailing
 whitespace is stripped and the closing delimiter's line set aside: `"""< +` strips the indent and
 then folds, while `"""+ <` folds lines that still carry their indent — which leaves them as they
-are — and then strips it. `<`, `>` and `width` set the indent, and a block takes at most one of
+are — and then strips it. `<`, `>` and `=` set the indent, and a block takes at most one of
 them; with none, Java's rule comes first, so `"""+` folds what that rule left.
 
-**The set of markers is open**, as the set of directives is (§6): the loader is built with the
-marker handlers it knows (§14, session 19), each under the name it is registered by (§6, session
-38). **A loader's own markers are a pipeline over the
-block's finished value**: the first gets the string the block stands for — its layout applied, its
-escapes read, its substitutions resolved — and each next one what the one before it gave; what the
-last gives is the value. They run with the substitutions (§8, phase 4), so a block refers to a value
-of the tree and still goes through them, and whatever grafts the block gets what they gave. A
-handler declares its parameters as a directive's does (§6), gets its arguments as a `Node.IMap` and
-the string, and gives back the new string or an error of its own, reported at the marker as its
-failure;
-the block then stands for its value as with none of the loader's markers. A value overridden at
-launch (§9) replaces the block, its markers included. The built-in markers below shape the lines,
-before any escape is read, and so come first: one of them after one of the loader's is an error.
-**The
-four above — `<`, `>`, `width` and `+` — are reserved**: every loader has them, and none can
-replace or remove them, so `"""<` means the same whatever loader reads the file. A loader's own
-markers are added to them, and registering one of the four names is an error when the loader is
-built, as is registering any name twice. The layout rules depend on it as well: a block takes one
-marker that sets the indent, and Java's rule comes first when none does, which only holds if the
-markers that set it are known. `#include` is reserved the same way, except that a loader can
-disable it (§6). Each of these is reported, none of them fatal, and the block is
-then read as with no marker: a marker the loader does not know; a named argument it does not take,
-a positional one past its last parameter, a positional one after a named one, an argument given
-twice — by name, or by position and then by name; a value it cannot take, an argument it requires
-and was not given; a second marker that sets the indent; and a built-in marker after one of the
-loader's. Markers that cannot be read at all — `"""2`, `"""<x`, `"""abc"""` —
-are one error, where they stop fitting, and the rest of the line is not looked at. Whitespace after
-the delimiter or after the last marker is an error as well, but the markers are applied.
+**The set of markers is closed** (session 59): the four above are the format's, every loader has
+them, and none can add, replace or remove one, so `"""<` means the same whatever loader reads the
+file, and the layout rules — one marker that sets the indent, Java's rule first when none does —
+know every marker that sets it. What a loader adds to a block is a formatter's transformers (below).
+Reported, none of them fatal, the block then read as with no marker: a marker that is none of the
+four, `"""|` or `"""<+`; a width with a leading zero, `"""=02`, or of `0`, `"""=0`, which is
+written `"""=`; and a second marker that sets the indent. A name, `"""upper`, is markers that
+cannot be read, its hint saying that a transformer goes after a `;`, and so is a `~>` among the
+markers. Markers that cannot be read at all — `"""2`, `"""<x`, `"""abc"""` — are one error,
+where they stop fitting, and the rest of the line is not looked at. Whitespace after the delimiter,
+or after the last marker where no `;` follows, is an error as well, but the markers are applied.
 
 `<` and `>` are a pair: the text pushed to the left edge, or left where it stands.
 
@@ -439,21 +420,46 @@ space, an empty line becomes a newline,
 and a line indented deeper is not folded — neither it nor the newlines around it — so a list or a
 code sample inside prose survives.
 
-**An explicit width** is `width(n: N)`, N a positive integer in whatever literal it is written: an
-argument has no type until a handler reads it (§6), and the built-in markers read theirs as any
-handler does, so `width("2")` and `width('2')` are `width(2)` (session 46). As in YAML it counts
-from the indent of the line holding the opening delimiter: that indent and then N whitespace characters are
-stripped from every non-blank line, and a line that does not start with them is an error. The closing delimiter's column does not count then. Counting from that line
-keeps the value when a formatter shifts the whole block:
+**An explicit width** is `=N`, N a positive integer, digits touching the `=`, no leading zero
+(session 59). As in YAML it counts from the indent of the line holding the opening delimiter: that
+indent and then N whitespace characters are stripped from every non-blank line, and a line that
+does not start with them is an error; `=` alone strips that indent and no more, the lines keeping
+whatever they have past it. The closing delimiter's column does not count then. Counting from that
+line keeps the value when a formatter shifts the whole block:
 
 ```
 server {
-  banner: """width(n: 2)
+  banner: """=2
       abc
     """
 }
 // value: "  abc" — 2 + 2 stripped; nested one level deeper, 4 + 2, the same value
 ```
+
+**A block's formatter** (session 59) is a substitution's (§9), written after the markers: a `;`,
+whitespace if any between the last marker and it and after it, then one or more transformers linked
+by `~>`, each written as in a substitution, `name` or `name(arguments)`, literals only: `"""; base64`
+with no marker, `'''< ; trim ~> upper` after one. One line, as the markers are; whitespace before
+the end of the line is an error, as after the last marker, the formatter read all the same.
+
+- **It takes the node the block stands for**, a scalar: its layout applied, its escapes read, its
+  substitutions resolved, at the block's location, with the tag written before it, if any. As in a
+  substitution, the loader's default decoder of the first transformer's input comes before it when
+  a node does not conform to that input, the built-in one of `String` for a transformer of text, and
+  the default encoder of the last one's output after it when that is not `String`. So
+  `"""; instant ~> iso` takes the transformers and the defaults `"{$at; instant ~> iso}"` takes.
+- **What it gives is the block's value**, a string, at the block's location and with its tag. Its
+  transformers are given their arguments, and its types are checked, in phase 1, with the errors of
+  the syntax and in `Psi.check` (§8, §9); it runs in phase 4, with the substitutions, so that a block
+  refers to a value of the tree and still goes through it, and whatever grafts the block gets what
+  it gave.
+- **The first failure stops it and fails the block**, reported at the transformer's name as in a
+  substitution (§9, §11), so that nothing depending on the block gets a value the formatter did not
+  give. `join` takes a sequence, and on a block, a scalar, fails as on a scalar a path found.
+- **The markers come first**, the order of the syntax: they shape the lines of the source, before
+  any escape is read or any substitution resolved, and the formatter takes the value all of that
+  made. A `'''…'''` block takes a formatter as a `"""…"""` one does, with no substitutions to
+  resolve before it.
 
 **Every newline in a block is LF** in the value, whether the file has LF or CRLF, so the value does
 not depend on the editor or on git's `core.autocrlf`. A substituted value keeps its own newlines.
@@ -616,8 +622,8 @@ A directive name follows the key rule, as a tag name does (§5): bare if it matc
 the key pattern, in backticks otherwise — ``#`my.directive`(…)``. One rule covers every name
 in the language: keys, path segments, tags and directives.
 
-**`#name` alone is a call with no arguments**, the same as `#name()`, as a marker with none is
-written without parentheses (§5). When there are parentheses, the `(` touches the name: `#name (…)`
+**`#name` alone is a call with no arguments**, the same as `#name()`, as a transformer with none is
+written without parentheses (§9). When there are parentheses, the `(` touches the name: `#name (…)`
 and `#name` with `(` on the next line are errors that say to move it.
 
 Arguments are separated like everything else, by `,` or a newline, so a long directive can be split
@@ -630,13 +636,13 @@ whitespace or the end of the line after it, so `#x(a:1)` is an error with a hint
 block. The handler gets its arguments as a map (below), and they are written as one: Psi has one
 way to pair a name with a value. `=` is no part of the syntax; `#x(a = 1)` is an error that says
 to write `:`. An argument may also be positional — a value alone, going to the handler's
-parameters in order — and positional arguments come before the named ones, as in Scala; markers
-take arguments the same way (§5), literals only.
+parameters in order — and positional arguments come before the named ones, as in Scala; transformers
+take arguments the same way (§9), literals only.
 
 A parameter name follows the rule of every other name: bare if it matches the key pattern, in
 backticks otherwise, ``#x(`odd name`: 1)``. An argument given twice by name, or a positional one
 after a named one, is an error the parser reports; one given by position and again by name is
-reported where the handler's parameters are known (plan step 10), as for markers (§5).
+reported where the handler's parameters are known (plan step 10), as for transformers (§9).
 
 **An argument is any value a field can have** (session 50), the user's call, so that what may
 stand after `name:` in a call is what may stand after `key:` in a block, and nothing is to be
@@ -660,8 +666,8 @@ inside a block or a sequence among it. A named block is written as a field's is,
 - **A scalar reaches the handler as a string** (below), as everywhere in `cfg`: `true` and
   `"true"`, `2` and `"2"`, `1.5` and `"1.5"` arrive the same; a tag as the node's.
 
-Markers and formatters (§5, §9) keep literals alone: a marker is applied with the layout of a
-block, and a formatter is read inside `{$…}`, where neither has a place for a value of its own.
+Formatters (§5, §9) keep literals alone: one is read inside `{$…}` or on a block's opening line,
+where it has no place for a value of its own.
 
 **An argument may hold a substitution** (session 48), the user's idea:
 `basic-auth: #md5($secret.login, $secret.password)`. It is written as a value is: `$path` or
@@ -716,9 +722,8 @@ late, so `#d(x: #include(file: y))` is late when `y` holds a substitution.
   already on it is a `DirectiveCycle` naming the chain, as an early one is, and the stack's 64 levels
   are counted across both phases.
 
-`{$` and `{#` in a marker's arguments stay errors, and `$path` there too, each read as the text
-written: markers are applied with the layout of a block, which has no place for a substitution
-(§5).
+`{$` and `{#` in the arguments of a block's formatter stay errors, and `$path` there too, each
+read as the text written: its opening line has no place for a substitution (§5).
 
 Directives are an open set. The loader is built with a set of handlers; the format itself only fixes
 the call syntax. An unknown directive is an error, never a silently ignored field — otherwise a typo
@@ -735,10 +740,10 @@ a directive back; disabling a name twice counts once. This is how a loader for i
 trust leaves out `#include`. Both restrictions can be lifted later without breaking a v1 file.
 
 **The loader is built by a builder** (session 19): `Psi.builder.withDirective(name, handler)
-.disableDirective(…).withSystemProperties(…).build`, the markers joining in plan step 10b and the
-formatters in session 38 (§9). **The name a handler is called by is given where it is registered**
-(session 38), `withDirective("yaml", Yaml)`, `withMarker(name, handler)`,
-`withTransformer(name, handler)` (`withFormatter` until session 56), not held by the handler: the
+.disableDirective(…).withSystemProperties(…).build`, the formatters joining in session 38 (§9), and
+the markers in plan step 10b until session 59. **The name a handler is called by is given where it is registered**
+(session 38), `withDirective("yaml", Yaml)`, `withTransformer(name, handler)` (`withFormatter`
+until session 56), not held by the handler: the
 name is the syntax of the files, and the files are the loader's, so the author of a handler does
 not dictate it, and one handler may be registered under two names. A handler's own message
 therefore does not name it; the report puts the name it was called by in front (§11). The
@@ -753,9 +758,9 @@ turning them off, as a loader for input it does not trust would.
 
 **A handler's contract** (sessions 11, 19). A handler declares its parameters, each by name and
 whether it is required, and gets the arguments as a `Node.IMap` keyed by them, positional
-arguments already laid out over the parameters in order, as markers' are (§5); so the map never
-mixes the two. An argument to no parameter, given twice, or a required one missing, is reported as
-for a marker, and the handler is not called. A scalar arrives as a string, as everywhere in
+arguments already laid out over the parameters in order, as a transformer's are (§9); so the map
+never mixes the two. An argument to no parameter, given twice, or a required one missing, is
+reported as for a transformer, and the handler is not called. A scalar arrives as a string, as everywhere in
 `cfg`: `true` and `"true"`, `2` and `"2"` arrive the same; a block or a sequence as the node it is,
 resolved; a substitution as the node it finds (above); and reading one, and reporting an argument
 it cannot read, is the handler's job. It gets as well a *context*: the call's location,
@@ -1005,8 +1010,8 @@ cannot be expressed any other way.
    arguments (§6), is left standing, as a substitution is.
 3. Merge the input sources, last wins.
 4. Resolve substitutions over the merged tree, and late calls with them, format what a formatter is given, merge what each
-   injection finds into the block it stands in, and run the loader's own markers over the blocks
-   that have them (§5, §9). A formatter's arguments are taken, and its chain's types checked, in
+   injection finds into the block it stands in, and run each block's formatter over the value it
+   stands for (§5, §9). A formatter's arguments are taken, and its chain's types checked, in
    phase 1 (§9).
 5. Wrap the result as `Node.IMap[Id.Root]`.
 
@@ -1232,13 +1237,16 @@ elements, and `[$b*, $c]` the elements of `b` and then `c`.
 a chain of one or more **transformers** linked by `~>`, `{$at; instant ~> plus(1h) ~> iso}`, each
 given what the one before gave. A transformer is a function of its arguments giving a function from a
 value of its input type to a value of its output type, and the set of them is open, as directives
-and markers are (§5, §6).
+are (§6). A block takes a formatter too, after its markers (§5).
 
 - **Written in quotes only** (session 48; in braces only from session 38): `{$path; t}` or
   `{$path; t(…)}`, `{$?path; …}` optional, the string being what it gives. After the path come
-  `;`, whitespace if any, and the links, each a call written as a marker is (§5): a name by the key
-  rule, bare or in backticks, then, if it takes any, its arguments in parentheses touching it, as a
-  directive's are (§6), literals only, `name: literal` or a literal alone; each next link after a
+  `;`, whitespace if any, and the links, each a call: a name by the key rule, bare or in backticks,
+  then, if it takes any, its arguments in parentheses touching it, as a directive's are (§6),
+  literals only — `name: literal` or a literal alone, the name bare or in backticks, separated by
+  `,` with a trailing one allowed and an empty one an error, a literal being a string in `"…"`
+  (with its escapes, `{$` and `{#` errors) or `'…'`, an integer, or a bare name; as in Scala,
+  positional arguments go to the parameters in order and come before the named ones; each next link after a
   `~>`, whitespace if any on either side of it. No whitespace before the `;`, as none is allowed in
   a path, nor before the `}`; one line, as `{$…}` always is. `{$at;iso~>x}` and
   `{$at; iso ~> x}` are the same; neither `~` nor `>` can stand in a bare key. `$path`, outside
@@ -1320,7 +1328,7 @@ and markers are (§5, §6).
   `Transformer[Node.Some, String]`: `join(separator)`, the separator required, puts the elements of
   a sequence one after another with the separator between them, `""` for an empty sequence. An
   element that is no scalar, `null` included, and anything but a sequence, are its errors. The name
-  is reserved, as the four built-in markers are (§5): every loader has it, and none can register,
+  is reserved, as the markers are (§5): every loader has it, and none can register,
   replace or disable it. It stays on nodes rather than `Seq[String]`, which would need a built-in
   decoder of `Seq[String]`.
 
@@ -1539,7 +1547,7 @@ mistake is worse than stopping.
   grafts, six times over, make 10⁷ nodes, and a scalar concatenated with itself, 25 times over,
   makes 3·10⁸ characters. The depth limit bounds neither, the tree growing wide. Counted are the
   nodes grafts copy and the characters of the scalars concatenations build, each before it is
-  built; the sources' own nodes and text are not, being the input, nor what a loader's marker or a
+  built; the sources' own nodes and text are not, being the input, nor what a
   loader's transformer builds, being a handler's, what passes between the links of a chain
   included; the built-in `join` is no handler's, and the text it builds is counted wherever it
   stands in a chain, before the end of one too (session 57). The nodes of a fragment a handler built from a
@@ -1584,8 +1592,9 @@ mistake is worse than stopping.
   with no message: the other loaders report by exceptions and have no error types of their own yet.
 - **A hint is a field of its own**, `hint: Option[String]`, a `def` as `message` is: what to do,
   apart from what is wrong, so that a tool can show it on its own. The report puts it on the next
-  line, under the message, as `hint: …`. `DirectiveError` and `MarkerError` get one too, `None`
-  unless a handler gives one; a handler's hint is shown under its directive's or marker's.
+  line, under the message, as `hint: …`. `DirectiveError` and `TransformerError` get one too,
+  `None` unless a handler gives one; a handler's hint is shown under its directive's or
+  transformer's.
 - **A message names what was found.** An error that does not carry the text it is about gets it as
   a field. Text longer than about 20 characters is cut with `…`; an invisible or control character
   is shown by its code point and name, `U+00A0 NO-BREAK SPACE`. Found text, and a source's name,
@@ -1602,7 +1611,7 @@ mistake is worse than stopping.
   changing anything else.
 - **An error that ends its source says so**, as `the rest of this source is not read`; otherwise a
   reader takes the errors listed as all there are.
-- **A handler's error is shown under its directive, marker or transformer**,
+- **A handler's error is shown under its directive or transformer**,
   `#include: file:/…/x.psi is not found`: the name it was called by, then the handler's message.
 - **Messages are not a contract.** Tests assert their exact texts, but a program reads an error by
   its type and fields; a text may change in any release.
@@ -1621,8 +1630,8 @@ mistake is worse than stopping.
 - **Compatibility, while the version is 0.x** (session 22). The errors are case classes, for
   pattern matching: a field added to one breaks its `apply`, `unapply` and `copy`, and an error
   added to the sealed `PsiError` breaks an exhaustive match. Both are accepted until 1.0; the texts
-  are no contract at any version (§11). The traits a user implements, `Directive`, `Marker`,
-  `DirectiveContext` and the handlers' errors, get new members only with an implementation, which
+  are no contract at any version (§11). The traits a user implements, `Directive`,
+  `Transformer`, `DirectiveContext` and the handlers' errors, get new members only with an implementation, which
   breaks no one. MiMa comes with 1.0, not before (session 23): while 0.x promises no compatibility,
   a check that has to fail on every break the policy allows only gets in the way. Plan step 13
   made private what was public by accident.
@@ -3619,3 +3628,52 @@ Fixed on a fifth review, put to the user with the fixes:
   `Location` its nodes have; `tagged(tag, value)` still takes a name.
 - **The editor plugins** read nothing new, the syntax unchanged; the IDEA plugin, through `cfg-psi`,
   follows the API with a bump of the dependency.
+
+### Session 59 — 2026-12-13
+
+- **A block takes a formatter, after its markers, and a loader has no markers of its own** (§5),
+  on the user's observation that markers and formatters are both chains, one linked by whitespace,
+  the other by `~>`. Mine, on the way, taken by the user: the separators are not the inconsistency.
+  The built-in markers are flags of a layout, not a pipeline of values; `~` and `>` are symbols a
+  marker is written in, `>` a marker itself; and `~>` says the types of two links meet with nothing
+  between, which a pipeline of strings has no use for. What is, a loader's marker is a transformer
+  of `String` to `String` registered apart (session 19, plan step 10b), with an API, an error type
+  and a failure of its own. So the opening line holds the markers, then a `;` and a formatter as a
+  substitution has: one mechanism, `;` beginning a chain wherever it stands, and session 19's rule
+  that a built-in marker after a loader's is an error now the order of the syntax. `withMarker`,
+  `Marker` and `MarkerError` go, a break accepted before 1.0.
+- Mine, proposed with it:
+  - **The formatter takes the node the block stands for**, not its string, so that a chain on a
+    block starts as one in a substitution: the default decoder of the first link's input before it
+    when a node does not conform, `String`'s built-in one for a transformer of text, and the
+    default encoder of the last link's output after it. A block can be decoded into a type and
+    encoded back, `"""; instant ~> iso`, through the transformers and defaults a substitution uses.
+  - **A failure fails the block**, as it fails a substitution, reversing session 19's "a marker's
+    failure fails no node that depends on the block": the block stood for its value before the
+    loader's markers, which a node grafting it took with no sign that it was not the value meant.
+  - **`;` leaves the symbols a marker is written in**, being where the formatter starts. A name, or
+    a `~>`, among the markers is reported with a hint that a transformer goes after the `;`.
+  - **Session 19's "a value overridden at launch replaces the block, its markers included"** is
+    dropped from §5: nothing overrides a value since session 25.
+- **The width is `=N`** (§5), the user's call: with the loader's markers gone, `width` was the one
+  marker with a name and arguments, and the four are now symbols alone, so the call syntax leaves
+  markers altogether, a run of symbols and the width's digits all there is. The digits touch the
+  `=`, no leading zero, as session 10's `"""2` once did; what session 10 held against a number
+  glued to a name, no room for an argument that is not a number, no longer applies, no marker
+  taking any other. `=` was freed in session 9. Session 46's rule, that `width` reads its
+  argument as text, goes with the argument.
+- **`=` alone strips the opening line's indent and no more** (§5), the user's call between 1 and 0:
+  a width of 0, which `width` could not take. Mine: 0 rather than 1, a choice none of `<`, `>` and
+  Java's rule gives, keeping what the lines have past the indent of their key, where `=` as `=1`
+  would, under the usual two-space indent, leave a space in the value with no sign of it. `"""=0`
+  is an error with a hint to write `"""=`, one spelling per rule (session 9).
+- **What follows**:
+  - `impl/psi`: the parser of the opening line, the `Marker` API and its errors, `Resolve`'s run
+    of the markers, the examples and `LimitsTest`'s matrix where they hold markers;
+  - `@h8io/psi`: `loader({ markers })` goes, and `index.d.ts` with it;
+  - the docs: `syntax.md`, `extending.md`, `api.md`, `java.md`, `caveats.md` where they show markers;
+  - the editor plugins: each reads the markers after the opening quotes and highlights them; they
+    are to read `=N` in place of `width(…)`, then the `;` and a chain linked by `~>`, as in a
+    substitution, highlighting every link. A marker that is none of the four becomes an error in
+    them rather than a warning, no loader being able to register one; a transformer they do not
+    know stays a warning.
