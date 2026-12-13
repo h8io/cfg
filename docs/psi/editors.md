@@ -10,8 +10,9 @@ the syntax as `cfg-psi` does, with its messages and hints, and both follow its r
 
 ## What they do
 
-- Highlighting: substitutions, calls in quotes (`{#env(…)}`), escapes and the markers of a block string are painted
-  inside values, and a key is told from a value as the format tells them, `url: http://host:8080` being one value.
+- Highlighting: substitutions, calls in quotes (`{#env(…)}`), escapes, every link of a
+  [formatter's](substitutions.md#formatters) chain, and the markers and formatter of a block string are painted inside
+  values, and a key is told from a value as the format tells them, `url: http://host:8080` being one value.
 - Errors in the syntax, as [`Psi.check`](api.md#checking-a-source) reports them: the IDEA plugin runs `cfg-psi`, the
   VS Code one the same parser compiled to JavaScript, `@h8io/psi`.
 - An outline of the keys, and folding of maps, sequences, blocks opened by indentation, block strings and comments.
@@ -26,8 +27,9 @@ An editor checks a source alone, as it is written: it reads no other file and ru
 
 - Errors that only directives and substitutions find are not shown: an unknown directive, a missing `#include`, a
   substitution that finds nothing, what a late call's handler reports. A load finds them ([Errors](errors.md)).
-- A marker or a transformer that plain `Psi` does not know is a warning, not an error: it may be one a program registers
-  on its own loader ([Extending](extending.md)).
+- A transformer that plain `Psi` does not know is a warning, not an error: it may be one a program registers on its own
+  loader ([Extending](extending.md)). The markers of a block are a closed set, and one that is none of them is an
+  error.
 - A substitution is looked up in the file it is written in. What another source, an include, `#prop` or `#env` would
   bring is not found, and a path that finds nothing is not marked. A relative path in a file that is included counts
   from where it is included, which the file does not know: the editor counts it from the file's own root.
