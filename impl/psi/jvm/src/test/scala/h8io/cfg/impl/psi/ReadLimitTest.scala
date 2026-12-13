@@ -4,6 +4,7 @@ import h8io.cfg.{Id, Node}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
+import java.io.IOException
 import java.net.{InetAddress, ServerSocket, URI, URL}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
@@ -120,6 +121,35 @@ class ReadLimitTest extends AnyFlatSpec with Matchers {
       val target = "http://127.0.0.1:" + server.getLocalPort.toString + "/a.psi"
       val time = 300.millis
       errors(loader(100, time)(URI.create(target).toURL)) shouldBe List(ReadTimeExceeded(target, time))
+    } finally {
+      serving.join()
+      server.close()
+    }
+  }
+
+  it should "cut an HTTP connection whose headers keep coming past the time" in {
+    // every byte of the header within the read timeout, the headers never ending before the time is gone
+    val server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress)
+    val serving = new Thread(() => {
+      val socket = server.accept()
+      try {
+        val out = socket.getOutputStream
+        out.write("HTTP/1.0 200 OK\r\nX: ".getBytes(StandardCharsets.US_ASCII))
+        (1 to 100).foreach { _ =>
+          out.write('a'.toInt)
+          out.flush()
+          Thread.sleep(50)
+        }
+      } catch { case _: IOException => () } // the connection cut
+      finally socket.close()
+    })
+    serving.start()
+    try {
+      val target = "http://127.0.0.1:" + server.getLocalPort.toString + "/a.psi"
+      val time = 200.millis
+      val started = System.nanoTime
+      errors(loader(100, time)(URI.create(target).toURL)) shouldBe List(ReadTimeExceeded(target, time))
+      (System.nanoTime - started) should be < 1000000000L
     } finally {
       serving.join()
       server.close()

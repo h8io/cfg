@@ -1,8 +1,9 @@
 package h8io.cfg.impl.psi
 
 import java.io.{ByteArrayOutputStream, File, FileNotFoundException, IOException, InputStream, OutputStream}
-import java.net.{JarURLConnection, SocketTimeoutException, URI, URL, URLConnection}
+import java.net.{HttpURLConnection, JarURLConnection, URI, URL, URLConnection}
 import java.nio.file.{Files, Path, Paths}
+import java.util.concurrent.{ScheduledThreadPoolExecutor, TimeUnit}
 import java.util.jar.JarFile
 import java.util.zip.ZipFile
 import scala.util.control.NonFatal
@@ -47,13 +48,12 @@ private[psi] trait SourcePlatform {
       try Right(Some(new Reading(name, budget, connectTimeout, readTimeout).bytes(url)))
       catch {
         case _: ReadBudget.Exceeded => Right(None)
-        // a wait the time left cut short, which ends when it is gone
-        case e: SocketTimeoutException =>
+        // a wait the time left cut short, or a connection cut when the time was gone, which fails the read
+        case e: IOException =>
           try {
             val _ = budget.timeout(name, readTimeout)
             Left(e)
           } catch { case _: ReadBudget.Exceeded => Right(None) }
-        case e: IOException => Left(e)
       }
 
   /** A connection to `url`, not yet made, with the timeouts set: a URL connection has none of its own, and a server
@@ -66,9 +66,27 @@ private[psi] trait SourcePlatform {
     connection
   }
 
+  /** What cuts an HTTP connection when the time of its load is gone: one thread for every load, there only while a cut
+    * is waiting.
+    */
+  private val cutter: ScheduledThreadPoolExecutor = {
+    val executor = new ScheduledThreadPoolExecutor(
+      1,
+      (task: Runnable) => {
+        val thread = new Thread(task, "psi-read-time")
+        thread.setDaemon(true)
+        thread
+      })
+    executor.setKeepAliveTime(1, TimeUnit.SECONDS)
+    executor.allowCoreThreadTimeOut(true)
+    executor.setRemoveOnCancelPolicy(true)
+    executor
+  }
+
   /** Reading the source `name`, every byte counted against `budget` and every wait cut to the time it has left. A
-    * connection takes its timeouts once, when it is made, so a wait already begun runs its course: the time may be gone
-    * past by one wait, at most the read timeout, and the read then fails all the same.
+    * connection takes its timeouts once, when it is made, so a wait already begun runs its course: an HTTP connection,
+    * which waits for its headers as long as they keep coming, is cut when the time is gone; on any other the time may
+    * be gone past by one wait, at most the read timeout. The read then fails all the same.
     */
   private final class Reading(name: String, budget: ReadBudget, connectTimeout: Int, readTimeout: Int) {
     def bytes(url: URL): Array[Byte] =
@@ -81,10 +99,17 @@ private[psi] trait SourcePlatform {
 
     /** Copies what `url` gives to `out`. */
     private def fetch(url: URL, out: OutputStream): Unit = {
-      val stream =
-        connect(url, budget.timeout(name, connectTimeout), budget.timeout(name, readTimeout)).getInputStream
-      try copy(stream, out)
-      finally stream.close()
+      val connection = connect(url, budget.timeout(name, connectTimeout), budget.timeout(name, readTimeout))
+      val cut = connection match {
+        case http: HttpURLConnection =>
+          Some(cutter.schedule((() => http.disconnect()): Runnable, budget.left, TimeUnit.NANOSECONDS))
+        case _ => None
+      }
+      try {
+        val stream = connection.getInputStream
+        try copy(stream, out)
+        finally stream.close()
+      } finally cut.foreach(_.cancel(false))
     }
 
     /** Copies `in` to `out` a buffer at a time, counting each and looking at the time before each wait and after the

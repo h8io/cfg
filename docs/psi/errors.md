@@ -29,6 +29,7 @@ a level descended or a substitution followed, a substitution used again counting
 chain of substitutions goes 128 links, whatever order its keys are written in. Resolving substitutions adds at most 1
 000 000 nodes, those grafts copy and those a directive such as `#yaml` brings, every use of a YAML alias counted, and 10
 000 000 characters, those of the scalars concatenations and `join` build; a source's own size is not limited. Reading
-the sources of a load takes at most 10 000 000 bytes, every read counted, and 60 seconds; a wait already begun runs its
-course, but a read that ends past the time fails all the same. Past any of these limits, the load reports an error. A
+the sources of a load takes at most 10 000 000 bytes, every read counted, and 60 seconds; an HTTP connection is cut when
+the time is gone, and on any other a wait already begun runs its course, but a read that ends past the time fails all the
+same. Past any of these limits, the load reports an error. A
 program can [set another limit](api.md#building-a-loader).

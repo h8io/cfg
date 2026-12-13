@@ -59,8 +59,9 @@ final class PsiBuilder private (settings: Settings) {
     new PsiBuilder(settings.copy(nodeLimit = nodes, characterLimit = characters))
 
   /** Limits reading the sources of a load, rather than to 10 000 000 bytes and 60 seconds: `bytes` in all, every read
-    * counted, a source read twice twice, each at least 0; and `time` from the start of the load, not negative, which a
-    * wait already begun may outrun by the read timeout at most. A source given as text is not counted.
+    * counted, a source read twice twice, each at least 0; and `time` from the start of the load, not negative, which
+    * cuts an HTTP connection when it is gone, and which a wait of any other connection already begun may outrun by the
+    * read timeout at most. A source given as text is not counted.
     */
   def withReadLimit(bytes: Int, time: FiniteDuration): PsiBuilder =
     new PsiBuilder(settings.copy(readBytes = bytes, readTime = time))
