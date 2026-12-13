@@ -12,7 +12,7 @@ private final case class Lexed[+A](read: List[A], errors: List[PsiError])
 class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks {
 
   private def tokens(text: String, mode: Mode): Lexed[Token] = {
-    val lexer = new Lexer(Source("s", text), Map.empty, Transformers.builtIn, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", text), Transformers.builtIn, PsiLoader.DefaultDepthLimit)
     val read = Iterator.continually(lexer.next(mode)).takeWhile(_.kind != End).toList
     Lexed(read, lexer.errors)
   }
@@ -66,7 +66,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   it should "give the end of the source again once it is reached" in {
-    val lexer = new Lexer(Source("s", "a"), Map.empty, Transformers.builtIn, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", "a"), Transformers.builtIn, PsiLoader.DefaultDepthLimit)
     lexer.next(ValueMode).kind shouldBe plain("a")
     lexer.next(ValueMode) shouldBe Token(End, loc(1, 2), startsLine = false, spaced = false)
     lexer.next(KeyMode) shouldBe Token(End, loc(1, 2), startsLine = false, spaced = false)
@@ -377,13 +377,13 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
     block(text) shouldBe Lexed(List(quoted(Text(value))), errors.toList)
 
   "A triple-quoted string" should "always be a block, what follows its delimiter on the line its markers" in {
-    value("```abc```\n  d\n  ```", "d", InvalidMarker(loc(1, 7)))
-    block("x ```a b\nc```") shouldBe
-      Lexed(List(plain("x"), quoted(Text("c"))), List(UnknownMarker(loc(1, 6), "a"), UnknownMarker(loc(1, 8), "b")))
-    block("```a b") shouldBe
+    value("```abc```\n  d\n  ```", "d", TransformerAmongMarkers(loc(1, 4)))
+    block("x ```| ^\nc```") shouldBe
+      Lexed(List(plain("x"), quoted(Text("c"))), List(UnknownMarker(loc(1, 6), "|"), UnknownMarker(loc(1, 8), "^")))
+    block("```| ^") shouldBe
       Lexed(Nil,
-        List(UnknownMarker(loc(1, 4), "a"), UnknownMarker(loc(1, 6), "b"), UnterminatedString(loc(1, 1), "\"\"\"")))
-    value("```a\\\n  b\n  ```", "b", InvalidMarker(loc(1, 5)))
+        List(UnknownMarker(loc(1, 4), "|"), UnknownMarker(loc(1, 6), "^"), UnterminatedString(loc(1, 1), "\"\"\"")))
+    value("```<\\\n  b\n  ```", "b", InvalidMarker(loc(1, 5)))
   }
 
   it should "close at the last three quotes of a longer run" in {
@@ -434,130 +434,151 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   it should "strip the opening line's indent and an explicit width" in {
-    value("  ```width(n: 2)\n      abc\n\n    ```", "  abc\n")
-    value("```width(n: 1)\n  a\n   b\n```", " a\n  b")
-    // a literal has no type until a handler reads it, a built-in marker's alike: quoted, the width is the same
-    value("```width(n: \"1\")\n  a\n   b\n```", " a\n  b")
-    value("```width('1')\n  a\n   b\n```", " a\n  b")
-    value("  ```width(2)\n      abc\n\n    ```", "  abc\n")
-    value("  ```width( n: 2 ) +\n    a\n    b\n      c\n  ```", "a b\n  c")
+    value("  ```2\n      abc\n\n    ```", "  abc\n")
+    value("```1\n  a\n   b\n```", " a\n  b")
+    value("  ```0\n    a\n      b\n  ```", "  a\n    b")
+    value("  ```2+\n    a\n    b\n      c\n  ```", "a b\n  c")
+    value("  ```+2\n    a\n    b\n      c\n  ```", "a\nb\n  c")
   }
 
   it should "report a line short of an explicit width" in
-    value("  ```width(n: 2)\n    a\n   b\n\tc\n  ```", "a\nb\nc", InsufficientIndent(loc(3, 4)),
-      InsufficientIndent(loc(4, 1)))
+    value("  ```2\n    a\n   b\n\tc\n  ```", "a\nb\nc", InsufficientIndent(loc(3, 4)), InsufficientIndent(loc(4, 1)))
 
   it should "report every line short of a width that the opening line's indent would take past Int.MaxValue" in {
-    value("```width(2147483647)\n  abc\n```", "abc", InsufficientIndent(loc(2, 3)))
-    List("2147483647", "2147483646").foreach { width =>
+    value("```2147483647\n  abc\n```", "abc", InsufficientIndent(loc(2, 3)))
+    List("2147483647", "2147483646", "9" * 1000).foreach { width =>
       withClue(width) {
-        value(s"  ```width($width)\n    abc\n  ```", "abc", InsufficientIndent(loc(2, 5)))
-        value(s"    ```width(n: $width)\n      abc\n      def\n    ```", "abc\ndef", InsufficientIndent(loc(2, 7)),
+        value(s"  ```$width\n    abc\n  ```", "abc", InsufficientIndent(loc(2, 5)))
+        value(s"    ```$width\n      abc\n      def\n    ```", "abc\ndef", InsufficientIndent(loc(2, 7)),
           InsufficientIndent(loc(3, 7)))
       }
     }
   }
 
-  it should "apply its markers left to right, Java's rule first when none sets the indent" in {
-    value("```< +\n    a\n  b\n  ```", "a b")
-    value("```+ <\n    a\n  b\n  ```", "a\nb")
-    value("```> +\n  a\n  b\n```", "  a\n  b")
-    value("```> +\na\nb\n```", "a b")
-    value("```+ +\n  a\n\n\n\n  b\n  ```", "a\n\nb")
-    value("```< \t +\n  a\n  b\n  ```", "a b")
-    value("```<()\n    a\n  ```", "a")
-  }
+  it should
+    "apply its markers left to right, Java's rule first when none sets the indent, whitespace between optional" in {
+      value("```< +\n    a\n  b\n  ```", "a b")
+      value("```<+\n    a\n  b\n  ```", "a b")
+      value("```+ <\n    a\n  b\n  ```", "a\nb")
+      value("```+<\n    a\n  b\n  ```", "a\nb")
+      value("```> +\n  a\n  b\n```", "  a\n  b")
+      value("```>+\na\nb\n```", "a b")
+      value("```< \t +\n  a\n  b\n  ```", "a b")
+    }
 
-  it should "report a second marker that sets the indent, and read the block as with no marker" in {
+  it should "report a second marker that sets the indent, or one given twice, and read the block as with no marker" in {
     value("```< >\n    a\n  ```", "  a", ConflictingIndent(loc(1, 6), ">"))
-    value("```width(n: 2) <\n    a\n  ```", "  a", ConflictingIndent(loc(1, 16), "<"))
+    value("```<>\n    a\n  ```", "  a", ConflictingIndent(loc(1, 5), ">"))
+    value("```2<\n    a\n  ```", "  a", ConflictingIndent(loc(1, 5), "<"))
+    value("```<2\n    a\n  ```", "  a", ConflictingIndent(loc(1, 5), "2"))
+    value("```2 3\n    a\n  ```", "  a", ConflictingIndent(loc(1, 6), "3"))
+    value("```++\n  a\n\n\n\n  b\n  ```", "a\n\n\n\nb", MarkerTwice(loc(1, 5), "+"))
+    value("```+ +\n    a\n  ```", "  a", MarkerTwice(loc(1, 6), "+"))
+    value("```<<\n    a\n  ```", "  a", MarkerTwice(loc(1, 5), "<"))
+    value("```2 2\n    a\n  ```", "  a", MarkerTwice(loc(1, 6), "2"))
   }
 
-  it should "report an unknown marker, and read the block as with none" in
-    List("=", "|", ">>", "++", "<>", "<+", "-", "abc", "a-b", "x1").foreach { marker =>
+  it should "report a width with a leading zero, and read the block as with no marker" in {
+    value("```02\n    a\n  ```", "  a", LeadingZeroWidth(loc(1, 4), "02"))
+    value("```00\n    a\n  ```", "  a", LeadingZeroWidth(loc(1, 4), "00"))
+  }
+
+  it should "report a run of symbols that is no marker, and read the block as with none" in {
+    List("=", "|", "-", "=-", "?!", "#", "$", "@", ":", ".", "*", "&", "%", "^", "~").foreach { marker =>
       withClue(marker) {
         value(s"```$marker\n    a\n  ```", "  a", UnknownMarker(loc(1, 4), marker))
       }
     }
+    value("```<|+\n    a\n  ```", "  a", UnknownMarker(loc(1, 5), "|"))
+    value("```=2\n    a\n  ```", "  a", UnknownMarker(loc(1, 4), "="))
+    value("```|~\n    a\n  ```", "  a", UnknownMarker(loc(1, 4), "|~"))
+  }
+
+  it should "report a transformer among the markers, the rest of the line not read, and read the block as with none" in {
+    List("upper" -> 4, "< upper" -> 6, "<upper(x) |" -> 5, "`a b`" -> 4, "~>" -> 4, "< ~> x" -> 6, "+~> |" -> 5)
+      .foreach { case (markers, column) =>
+        withClue(markers) {
+          value(s"```$markers\n    a\n  ```", "  a", TransformerAmongMarkers(loc(1, column)))
+        }
+      }
+    value("```|~>\n    a\n  ```", "  a", UnknownMarker(loc(1, 4), "|"), TransformerAmongMarkers(loc(1, 5)))
+  }
 
   it should "report markers that cannot be read where they stop fitting, and read the block as with none" in
-    List(
-      "0" -> 4,
-      "12" -> 4,
-      "<2" -> 5,
-      "+2" -> 5,
-      "<x" -> 5,
-      "//" -> 4,
-      "a\"b" -> 5,
-      "< (x: 1)" -> 6,
-      "<(" -> 6,
-      "<(x: )" -> 9,
-      "<(x: 1" -> 10,
-      "<(x: 1 2)" -> 11,
-      "<(x: 01)" -> 10,
-      "<(x: -)" -> 10,
-      "<(x: \"a)" -> 9,
-      "<(x: 'a)" -> 9
-    ).foreach { case (marker, column) =>
-      withClue(marker) {
-        value(s"```$marker\n    a\n  ```", "  a", InvalidMarker(loc(1, column)))
-      }
+    List("\"" -> 4, "<(" -> 5, "//" -> 4, "+," -> 5, "<{ |" -> 5, "2(" -> 5, "'" -> 4).foreach {
+      case (marker, column) =>
+        withClue(marker) {
+          value(s"```$marker\n    a\n  ```", "  a", InvalidMarker(loc(1, column)))
+        }
     }
-
-  it should "report the arguments a marker does not take, and read the block as with no marker" in {
-    value("```<(x: 1)\n    a\n  ```", "  a", UnknownArgument(loc(1, 6), "x"))
-    value("```<(x: abc, y: -5, z: 0)\n    a\n  ```", "  a", UnknownArgument(loc(1, 6), "x"),
-      UnknownArgument(loc(1, 14), "y"), UnknownArgument(loc(1, 21), "z"))
-    value("```width\n    a\n  ```", "  a", MissingArgument(loc(1, 4), "n"))
-    value("```width(n: 1, n: 2)\n    a\n  ```", "  a", DuplicateArgument(loc(1, 16), "n"))
-    value("```width(2, n: 3)\n    a\n  ```", "  a", DuplicateArgument(loc(1, 13), "n"))
-    value("```<(x)\n    a\n  ```", "  a", ExtraArgument(loc(1, 6)))
-    value("```width(2, 3)\n    a\n  ```", "  a", ExtraArgument(loc(1, 13)))
-    value("```width(n: 2, 3)\n    a\n  ```", "  a", PositionalAfterNamed(loc(1, 16)))
-    value("```width(two)\n    a\n  ```", "  a", InvalidArgument(loc(1, 10), "n"))
-    List("0", "-1", "-2147483648", "\"0\"", "\" 2\"", "'2.0'", "two", "2147483648", "9" * 1000).foreach { width =>
-      withClue(width) {
-        value(s"```width(n: $width)\n    a\n  ```", "  a", InvalidArgument(loc(1, 13), "n"))
-      }
-    }
-  }
-
-  it should "take arguments as a directive does: names in backticks, a trailing `,`" in {
-    value("```width(`n`: 2)\n    a\n```", "  a")
-    value("```width(n: 2,)\n    a\n```", "  a")
-    value("```width(2 , )\n    a\n```", "  a")
-    value("```<(`a\\`b`: 1)\n    a\n  ```", "  a", UnknownArgument(loc(1, 6), "a`b"))
-  }
-
-  it should
-    "report an empty argument, a value in backticks and a bad name in backticks, and read the block as with no marker" in {
-      value("```width(n: 2,,)\n    a\n  ```", "  a", EmptyElement(loc(1, 15)))
-      value("```<(,)\n    a\n  ```", "  a", EmptyElement(loc(1, 6)))
-      value("```width(`n`)\n    a\n  ```", "  a", BacktickedValue(loc(1, 10)))
-      value("```<(`a\\qb`: 1)\n    a\n  ```", "  a", InvalidEscape(loc(1, 8), "\\q"), UnknownArgument(loc(1, 6), "ab"))
-      value("```<(`a\n    a\n  ```", "  a", InvalidMarker(loc(1, 6)))
-    }
-
-  it should "report `=` after an argument's name, and a `:` with no space after it" in {
-    value("```width(n = 2)\n      a\n    ```", "  a", EqualsInArgument(loc(1, 12)))
-    value("```width(n:2)\n      a\n    ```", "  a", ColonWithoutSpace(loc(1, 11)))
-  }
-
-  it should "read strings in arguments with the escapes of their quotes, and no substitutions" in {
-    value("```<(x: \"\\t\")\n    a\n  ```", "  a", UnknownArgument(loc(1, 6), "x"))
-    value("```<(x: 'a\\'b\\\\c\\d')\n    a\n  ```", "  a", UnknownArgument(loc(1, 6), "x"))
-    value("```<(x: \"a\\qb\")\n    a\n  ```", "  a", InvalidEscape(loc(1, 11), "\\q"),
-      UnknownArgument(loc(1, 6), "x"))
-    value("```<(x: \"{$y}\")\n    a\n  ```", "  a", SubstitutionInArgument(loc(1, 10)),
-      UnknownArgument(loc(1, 6), "x"))
-    value("```<(x: \"{#y}\")\n    a\n  ```", "  a", CallInArgument(loc(1, 10)), UnknownArgument(loc(1, 6), "x"))
-    value("```<(x: \"a\\\n    a\n  ```", "  a", InvalidEscape(loc(1, 11), "\\"), InvalidMarker(loc(1, 9)))
-  }
 
   it should "report whitespace after the delimiter or the markers, and apply the markers" in {
     value("```  \n  a\n  ```", "a", WhitespaceAfterDelimiter(loc(1, 4)))
     value("```<\t\n    a\n  b\n  ```", "a\nb", WhitespaceAfterDelimiter(loc(1, 5)))
     value("``` >\n    a\n  ```", "    a", WhitespaceAfterDelimiter(loc(1, 4)))
+  }
+
+  "A triple-quoted block's formatter" should "follow the markers and a `;`, whitespace around it optional" in {
+    def join(column: Int): Option[Formatting] =
+      Some(Formatting(None, ::(Join(",", "join(\",\")", loc(1, column)), Nil), None))
+    block("```; join(\",\")\n  a\n  ```") shouldBe Lexed(List(Scalar(Vector(Text("a")), quoted = true, join(6))), Nil)
+    block("```<+;join(\",\")\n    a\n  b\n  ```") shouldBe
+      Lexed(List(Scalar(Vector(Text("a b")), quoted = true, join(7))), Nil)
+    block("```< ; join(\",\")\n    a\n  ```") shouldBe
+      Lexed(List(Scalar(Vector(Text("a")), quoted = true, join(8))), Nil)
+    lex("'''2 ;join(\",\")\n    a\n'''") shouldBe Lexed(List(Scalar(Vector(Text("  a")), quoted = true, join(7))), Nil)
+    block("```<; join(\",\") \n    a\n  ```") shouldBe
+      Lexed(List(Scalar(Vector(Text("a")), quoted = true, join(7))), List(WhitespaceAfterDelimiter(loc(1, 16))))
+  }
+
+  it should "take arguments as a directive does, reporting those it cannot, the block then taking no formatter" in {
+    def errors(arguments: String): List[PsiError] = block(s"```; join$arguments\n  a\n  ```").errors
+    def taken(arguments: String): Unit =
+      withClue(arguments) {
+        block(s"```; join$arguments\n  a\n  ```").read match {
+          case List(Scalar(_, true, Some(_))) => ()
+          case other => fail(other.toString)
+        }
+      }
+    List("(`separator`: \",\")", "(\",\",)", "(\",\" , )", "(\"\\t\")", "('a\\'b\\\\c\\d')", "(-0)", "(12)", "(x)")
+      .foreach(taken)
+    errors("(x: 1)") shouldBe List(UnknownArgument(loc(1, 11), "x"), MissingArgument(loc(1, 6), "separator"))
+    errors("()") shouldBe List(MissingArgument(loc(1, 6), "separator"))
+    errors("(\",\", separator: \".\")") shouldBe List(DuplicateArgument(loc(1, 16), "separator"))
+    errors("(separator: \",\", separator: \".\")") shouldBe List(DuplicateArgument(loc(1, 27), "separator"))
+    errors("(\",\", \".\")") shouldBe List(ExtraArgument(loc(1, 16)))
+    errors("(separator: \",\", \".\")") shouldBe List(PositionalAfterNamed(loc(1, 27)))
+    errors("(\",\",,)") shouldBe List(EmptyElement(loc(1, 15)))
+    errors("(,)") shouldBe List(EmptyElement(loc(1, 11)))
+    errors("(`separator`)") shouldBe List(BacktickedValue(loc(1, 11)))
+    errors("(`a\\qb`: 1)") shouldBe
+      List(InvalidEscape(loc(1, 13), "\\q"), UnknownArgument(loc(1, 11), "ab"), MissingArgument(loc(1, 6), "separator"))
+    errors("(`a\\`b`: 1)") shouldBe
+      List(UnknownArgument(loc(1, 11), "a`b"), MissingArgument(loc(1, 6), "separator"))
+    errors("(`a") shouldBe List(InvalidFormatter(loc(1, 11)))
+    errors("(separator = \",\")") shouldBe List(EqualsInArgument(loc(1, 21)))
+    errors("(separator:\",\")") shouldBe List(ColonWithoutSpace(loc(1, 20)))
+    errors("(\"a\\qb\")") shouldBe List(InvalidEscape(loc(1, 13), "\\q"))
+    errors("(\"a\\") shouldBe List(InvalidEscape(loc(1, 13), "\\"), InvalidFormatter(loc(1, 11)))
+    errors("(\"{#y}\")") shouldBe List(CallInArgument(loc(1, 12)))
+    errors("('a)") shouldBe List(InvalidFormatter(loc(1, 11)))
+    errors("(01)") shouldBe List(InvalidFormatter(loc(1, 12)))
+    errors("(-)") shouldBe List(InvalidFormatter(loc(1, 12)))
+    errors("(") shouldBe List(InvalidFormatter(loc(1, 11)))
+    errors("(x: )") shouldBe List(InvalidFormatter(loc(1, 14)))
+    errors("(x: 1 2)") shouldBe List(InvalidFormatter(loc(1, 16)))
+  }
+
+  it should "be read as a substitution's is, the block taking none when it is wrong, its markers applied" in {
+    value("```<;\n    a\n  ```", "a", InvalidFormatter(loc(1, 6)))
+    value("```<; \n    a\n  ```", "a", InvalidFormatter(loc(1, 7)))
+    value("```; nope\n  a\n  ```", "a", UnknownTransformer(loc(1, 6), "nope"))
+    value("```; join\n  a\n  ```", "a", MissingArgument(loc(1, 6), "separator"))
+    value("```; join(\",\") ; join(\",\")\n  a\n  ```", "a", SemicolonInChain(loc(1, 16)))
+    value("```; join(\",\") x\n  a\n  ```", "a", InvalidFormatter(loc(1, 16)))
+    value("```; join(\",\")}\n  a\n  ```", "a", InvalidFormatter(loc(1, 15)))
+    value("```; join(\"{$a}\")\n  a\n  ```", "a", SubstitutionInArgument(loc(1, 12)))
+    value("```+; join(\",\") ~> \n  a\n  b\n  ```", "a b", InvalidFormatter(loc(1, 20)))
   }
 
   it should "report a line break of another kind after the delimiter, and leave it out of the marker" in
@@ -601,8 +622,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
 
   it should "end the source when it is not closed" in {
     lex("'''a b") shouldBe
-      Lexed(
-        Nil, List(UnknownMarker(loc(1, 4), "a"), UnknownMarker(loc(1, 6), "b"), UnterminatedString(loc(1, 1), "'''")))
+      Lexed(Nil, List(TransformerAmongMarkers(loc(1, 4)), UnterminatedString(loc(1, 1), "'''")))
     lex("'''\n  a") shouldBe Lexed(Nil, List(UnterminatedString(loc(1, 1), "'''")))
   }
 
@@ -822,7 +842,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   "A directive's arguments" should "end an unquoted scalar at a `)`, which is text elsewhere" in {
-    val lexer = new Lexer(Source("s", "f(x) a)"), Map.empty, Transformers.builtIn, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", "f(x) a)"), Transformers.builtIn, PsiLoader.DefaultDepthLimit)
     lexer.next(ValueMode).kind shouldBe plain("f(x)")
     lexer.inArguments = true
     lexer.next(ValueMode).kind shouldBe plain("a")
@@ -831,7 +851,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   "reset" should "come back to a mark, forgetting the tokens read and the errors found since" in {
-    val lexer = new Lexer(Source("s", "a 1b\n\"x"), Map.empty, Transformers.builtIn, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", "a 1b\n\"x"), Transformers.builtIn, PsiLoader.DefaultDepthLimit)
     val mark = lexer.mark()
     lexer.next(KeyMode).kind shouldBe bare("a")
     lexer.next(KeyMode).kind shouldBe bare("1b")
@@ -846,7 +866,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   "settle" should "keep the first errors and add one after them, going on from where the lexer stands" in {
-    val lexer = new Lexer(Source("s", "1a 2b 3c d"), Map.empty, Transformers.builtIn, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", "1a 2b 3c d"), Transformers.builtIn, PsiLoader.DefaultDepthLimit)
     (1 to 3).foreach(_ => lexer.next(KeyMode))
     lexer.settle(1, Some(ExpectedColon(loc(1, 1), "'x'")))
     lexer.errors shouldBe List(InvalidKey(loc(1, 1), "1a"), ExpectedColon(loc(1, 1), "'x'"))
@@ -856,7 +876,7 @@ class LexerTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks 
   }
 
   it should "keep a fatal error, and keep it last" in {
-    val lexer = new Lexer(Source("s", "1a 2b \"x"), Map.empty, Transformers.builtIn, PsiLoader.DefaultDepthLimit)
+    val lexer = new Lexer(Source("s", "1a 2b \"x"), Transformers.builtIn, PsiLoader.DefaultDepthLimit)
     (1 to 3).foreach(_ => lexer.next(KeyMode))
     lexer.halted shouldBe true
     lexer.settle(1, Some(ExpectedColon(loc(1, 4), "'x'")))

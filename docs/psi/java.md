@@ -98,7 +98,7 @@ static <K, V> scala.collection.immutable.Map<K, V> scalaMap(java.util.Map<K, V> 
 
 PsiLoader loader = Psi.builder()
     .withDirective("hello", new Hello())
-    .withMarker("upper", new Upper())
+    .withTransformer("upper", new Upper())
     .withTransformer("brackets", new Brackets())
     .withSystemProperties(scalaMap(java.util.Map.of("user", "java")))
     .withReadLimit(1_000_000, new FiniteDuration(10, TimeUnit.SECONDS))
@@ -108,10 +108,10 @@ PsiLoader loader = Psi.builder()
 Either<PsiErrors, Node.IMap<Id.Root>> config = loader.apply(defaults, overrides);
 ```
 
-## Directives, markers and transformers
+## Directives and transformers
 
-`Directive`, `Marker` and `Transformer` are interfaces in Java, each with `parameters()` and `apply`; their errors,
-`DirectiveError`, `MarkerError` and `TransformerError`, have `hint()` given, `message()` to write. A handler
+`Directive` and `Transformer` are interfaces in Java, each with `parameters()` and `apply`; their errors,
+`DirectiveError` and `TransformerError`, have `hint()` given, `message()` to write. A handler
 gives its parameters as a Scala `Seq`, and its result as an `Either`, `new Right<>(…)` or `new Left<>(…)`:
 
 ```java
@@ -141,19 +141,7 @@ final class Hello implements Directive {
 }
 ```
 
-`Fragment.None` is a Scala `object`, `Fragment.None$.MODULE$` in Java. A marker gives the new value of its block:
-
-```java
-final class Upper implements Marker {
-  public Seq<Parameter> parameters() {
-    return scalaSeq();
-  }
-
-  public Either<MarkerError, String> apply(Node.IMap<Id.Root> arguments, String value) {
-    return new Right<>(value.toUpperCase(java.util.Locale.ROOT));
-  }
-}
-```
+`Fragment.None` is a Scala `object`, `Fragment.None$.MODULE$` in Java.
 
 A transformer, a link of a formatter, gives a Scala function, which a Java lambda is. It says what it takes and gives,
 `in()` and `out()`, as an `h8io.reflect.Type`, which only a Scala macro summons: Java has the two that
@@ -193,12 +181,36 @@ final class NotScalar implements TransformerError {
 }
 ```
 
+One between strings takes a scalar's text, the default decoder of `String` put before it, and a block's formatter,
+`"""; upper`, gives it the block's value:
+
+```java
+final class Upper implements Transformer<String, String> {
+  public Type<String> in() {
+    return Transformer.StringType();
+  }
+
+  public Type<String> out() {
+    return Transformer.StringType();
+  }
+
+  public Seq<Parameter> parameters() {
+    return scalaSeq();
+  }
+
+  public Either<TransformerError, Function1<String, Either<TransformerError, String>>> apply(
+      Node.IMap<Id.Root> arguments) {
+    return new Right<>(value -> new Right<>(value.toUpperCase(java.util.Locale.ROOT)));
+  }
+}
+```
+
 With these, the loader above loads
 
 ```
 #hello(name: world)*
 user: #prop(user)
-shout: """upper
+shout: """; upper
   hi
   """
 quoted: "{$shout; brackets()}"

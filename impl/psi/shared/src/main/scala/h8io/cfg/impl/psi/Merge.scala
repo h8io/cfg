@@ -87,7 +87,7 @@ private[psi] final class Merge {
       case AST.Substitution(path, optional, tag, location) => Tree.Substitution(path, optional, tag, location)
       case contents: AST.Contents => this.contents(contents)
       case AST.Concatenation(parts, tag, location) => Tree.Concatenation(parts, tag, location)
-      case AST.Marked(value, markers) => Tree.Marked(tree(value), markers)
+      case AST.FormattedBlock(value, formatting) => Tree.FormattedBlock(tree(value), formatting)
       case AST.DirectiveValue(call, tag) => Tree.Called(late(call), tag)
     }
 

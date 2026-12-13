@@ -1,19 +1,19 @@
 package h8io.cfg.impl.psi
 
 import h8io.cfg.impl.psi.Lexer.*
-import h8io.cfg.impl.psi.MarkerParser.*
+import h8io.cfg.impl.psi.CallReader.*
 import h8io.cfg.{Id, Node}
 
 import scala.annotation.tailrec
 import scala.collection.{immutable, mutable}
 
-/** Reads calls, a name and its arguments in parentheses, as the markers of a triple-quoted block and the formatter of a
-  * substitution are written, from `line`: the text to read, and `offsets`, the offset in the source of each of its
-  * characters and of the end after them. An error is reported where it stands; [[failed]] says whether any was.
+/** Reads calls, a name and its arguments in parentheses, as the links of a formatter are written, from `line`: the text
+  * to read, and `offsets`, the offset in the source of each of its characters and of the end after them. An error is
+  * reported where it stands; [[failed]] says whether any was.
   *
   * A directive's arguments follow the same rules but are read by [[Parser]] from tokens: they may span lines, newlines
-  * separating them as in a block, while markers and a formatter stand within one line, inside a string or a
-  * substitution, before there are tokens.
+  * separating them as in a block, while a formatter stands within one line, inside a substitution or on the opening
+  * line of a block, before there are tokens.
   */
 private[psi] abstract class CallReader(
     protected val line: CharSequence,
@@ -242,4 +242,17 @@ private[psi] abstract class CallReader(
     }
     immutable.ListMap(parameters.flatMap(name => bound.get(name).map(name -> _))*)
   }
+}
+
+private[psi] object CallReader {
+
+  def isDigit(c: Char): Boolean = c >= '0' && c <= '9'
+
+  final case class Call(name: String, at: Int, arguments: Vector[Argument])
+
+  /** An argument, named or positional, and its value as a handler gets it, whatever kind of literal was written: a
+    * string's text, an integer as written, `-0` included, or a bare name, `true` and `false` included. A literal has no
+    * type until a handler reads it.
+    */
+  final case class Argument(name: Option[String], at: Int, value: String, valueAt: Int)
 }

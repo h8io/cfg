@@ -140,14 +140,11 @@ class TransformerTest extends AnyFlatSpec with Matchers {
     value(root("c")) shouldBe "X"
   }
 
-  it should "be run in a block with the loader's markers" in {
-    val identity = new Marker {
-      def parameters: Seq[Parameter] = Nil
-      def apply(arguments: Node.IMap[Id.Root], value: String): Either[MarkerError, String] = Right(value + "!")
-    }
+  it should "be run in a block with a formatter of its own" in {
     val by =
-      Psi.builder.withMarker("bang", identity).withTransformer("upper", upper).build.fold(e => fail(e.toString), x => x)
-    value(loaded("a: x\nb: \"\"\"bang\n  {$a; upper}\n  \"\"\"", by)("b")) shouldBe "X!"
+      Psi.builder.withTransformer("bang", StringToString(value => Right(value + "!"))).withTransformer("upper", upper)
+        .build.fold(e => fail(e.toString), x => x)
+    value(loaded("a: x\nb: \"\"\"; bang\n  {$a; upper}\n  \"\"\"", by)("b")) shouldBe "X!"
   }
 
   "A transformer that fails" should "be reported at its name, for its arguments with the syntax's errors" in {

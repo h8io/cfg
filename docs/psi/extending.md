@@ -1,7 +1,7 @@
 # Psi: extending
 
-A loader [built](api.md#building-a-loader) with `withDirective`, `withMarker` and `withTransformer` reads directives,
-markers and the transformers of formatters of a program's own. Each is registered under the name the files call it by, which is the
+A loader [built](api.md#building-a-loader) with `withDirective` and `withTransformer` reads directives and the
+transformers of formatters of a program's own. Each is registered under the name the files call it by, which is the
 loader's to give, not the handler's: a handler's messages do not name it, the report putting the name it was called by
 in front.
 
@@ -59,37 +59,12 @@ An error is compared by value: a source included from two places is parsed twice
 equal at one call are reported once. One holding an exception, which equals only itself, would be reported twice, so
 the example keeps the exception's text instead.
 
-## Markers
-
-A marker stands after the opening quotes of a `"""…"""` or `'''…'''` block. A loader's markers run after the
-block's layout, escapes and substitutions, each on what the one before it gave: a handler gets the arguments as a
-directive does and the string, and gives back a new string or an error. A marker's name is a name, as a key's, or a
-run of symbols.
-
-```scala mdoc:silent
-import java.nio.charset.StandardCharsets
-import java.util.Base64
-
-final class NotBase64(cause: IllegalArgumentException) extends MarkerError {
-  def message: String = "not Base64: " + cause.getMessage
-
-  override def hint: Option[String] = Some("write the value in Base64, or leave out the marker")
-}
-
-object Base64Marker extends Marker {
-  def parameters: Seq[Parameter] = Nil
-
-  def apply(arguments: Node.IMap[Id.Root], value: String): Either[MarkerError, String] =
-    try Right(new String(Base64.getMimeDecoder.decode(value), StandardCharsets.UTF_8))
-    catch { case e: IllegalArgumentException => Left(new NotBase64(e)) }
-}
-```
-
 ## Transformers
 
 A formatter turns what a substitution finds into text, `{$path; name(arguments)}` in quotes
-([Substitutions](substitutions.md#formatters)), or what a call gives, `{#call(…); name(arguments)}`: a chain of
-transformers, each given what the one before gave. A `Transformer[I, O]` takes an `I` and gives an `O`, and says
+([Substitutions](substitutions.md#formatters)), what a call gives, `{#call(…); name(arguments)}`, or a block's value,
+`"""<; name(arguments)` on its opening line ([Syntax](syntax.md#text-over-several-lines)): a chain of transformers,
+each given what the one before gave. A `Transformer[I, O]` takes an `I` and gives an `O`, and says
 which, `in` and `out`, as an `h8io.reflect.Type`, which knows `List[Int]` from `List[String]` and is summoned by a macro,
 `Type[Int]`; on Scala 2.13 the macro needs the compiler's reflection API, `"org.scala-lang" % "scala-reflect" %
 scalaVersion.value % Provided` among a build's dependencies. `Decoder[O]` is one that takes a node, and `Encoder[I]` one
@@ -106,7 +81,7 @@ called: two ways to read one type, the default and one named.
 
 A transformer is called in two steps: with its arguments when the source is read, so that what it refuses is reported
 with the errors of the syntax, and then with its value, the node resolved at the position it is defined at, or at the
-root for what a call gave, or what the link before it gave. Each step gives an error of its own or what comes next: a
+root for what a call gave, the block itself, or what the link before it gave. Each step gives an error of its own or what comes next: a
 function, then the value.
 
 The first step runs whenever a source is read, a `check` included, which runs nothing else: it looks at its arguments
@@ -116,11 +91,13 @@ The position a node is at is where the path leads in the tree as written: a rela
 into an element takes the element's index as it stands among the others written, before what an injection among them
 brings in, and a node so found may stand further on in the sequence loaded.
 
-`pad` pads text, which the default decoder of `String` gives it from a scalar; `Number` reads a scalar as an `Int`, a
-default decoder, and `hex` writes one in hexadecimal:
+`pad` pads text, which the default decoder of `String` gives it from a scalar; `base64` decodes text, a block's for
+one; `Number` reads a scalar as an `Int`, a default decoder, and `hex` writes one in hexadecimal:
 
 ```scala mdoc:silent
 import h8io.reflect.Type
+
+import java.util.Base64
 
 final case class InvalidWidth(width: String) extends TransformerError {
   def message: String = "the width " + width + " is not a positive integer"
@@ -147,6 +124,24 @@ object Pad extends Transformer[String, String] {
         }
       // a required argument is always given, and as a scalar
       case _ => Left(InvalidWidth(""))
+    }
+}
+
+final class NotBase64(cause: IllegalArgumentException) extends TransformerError {
+  def message: String = "not Base64: " + cause.getMessage
+
+  override def hint: Option[String] = Some("write the value in Base64, or leave out the transformer")
+}
+
+object Base64Text extends Transformer[String, String] {
+  def in: Type[String] = Type[String]
+  def out: Type[String] = Type[String]
+  def parameters: Seq[Parameter] = Nil
+
+  def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, String => Either[TransformerError, String]] =
+    Right { value =>
+      try Right(new String(Base64.getMimeDecoder.decode(value), StandardCharsets.UTF_8))
+      catch { case e: IllegalArgumentException => Left(new NotBase64(e)) }
     }
 }
 
@@ -178,7 +173,7 @@ object Hex extends Transformer[Int, String] {
 val loader =
   Psi.builder
     .withDirective("text", Text)
-    .withMarker("base64", Base64Marker)
+    .withTransformer("base64", Base64Text)
     .withTransformer("pad", Pad)
     .withTransformer("hex", Hex)
     .withDefaultDecoder(Number)
@@ -196,7 +191,7 @@ val app = {
     "app.psi",
     "motd: #text(file: motd)\nport: 5432\npadded: \"{$port; pad(8, with: 0)}\"\n" +
       "address: \"0x{$port; hex ~> pad(8, with: 0)}\"\n" +
-      "greeting: \"\"\"base64\n  aGVsbG8sIHdvcmxk\n  \"\"\"\n")
+      "greeting: \"\"\"; base64\n  aGVsbG8sIHdvcmxk\n  \"\"\"\n")
   dir.resolve("app.psi").toUri.toURL
 }
 ```
@@ -208,7 +203,7 @@ motd: #text(file: motd)
 port: 5432
 padded: "{$port; pad(8, with: 0)}"
 address: "0x{$port; hex ~> pad(8, with: 0)}"
-greeting: """base64
+greeting: """; base64
   aGVsbG8sIHdvcmxk
   """
 ```
@@ -217,18 +212,14 @@ greeting: """base64
 println(loader(app).fold(_.message, _.toString))
 ```
 
-A marker that fails is reported at its block, with its handler's message and hint:
+A transformer that fails is reported at its name, with its handler's message and hint, whichever step it fails at,
+on a block too, and so is a chain whose types do not meet. Arguments it refuses are reported with the errors of the
+syntax, before any substitution is resolved, so the second error waits for the first to be fixed; a default decoder
+fails at the substitution, saying where what it decodes is:
 
 ```scala mdoc
 // a Scala string cannot hold three double quotes: QQQ stands for them
-println(loader.parse("app.psi", "key: QQQbase64\n  not base64!\n  QQQ".replace("QQQ", "\"\"\"")).fold(_.message, _.toString))
-```
-
-So is a transformer, at its name, whichever step it fails at, and a chain whose types do not meet. Arguments it refuses
-are reported with the errors of the syntax, before any substitution is resolved, so the second error waits for the
-first to be fixed; a default decoder fails at the substitution, saying where what it decodes is:
-
-```scala mdoc
+println(loader.parse("app.psi", "key: QQQ; base64\n  not base64!\n  QQQ".replace("QQQ", "\"\"\"")).fold(_.message, _.toString))
 println(loader.parse("app.psi", "a: \"{$b; pad(-1)}\"\nb: x\nc: \"{$d; pad(3)}\"\nd: [x]").fold(_.message, _.toString))
 println(loader.parse("app.psi", "b: x\nc: \"{$d; pad(3)}\"\nd: [x]").fold(_.message, _.toString))
 println(loader.parse("app.psi", "a: \"{$b; pad(3) ~> hex}\"\nb: x").fold(_.message, _.toString))
@@ -241,7 +232,8 @@ A builder reports every error of its configuration at once:
 Psi.builder
   .withDirective("text", Text)
   .withDirective("text", Text)
-  .withMarker("base64", Base64Marker)
+  .withTransformer("base64", Base64Text)
+  .withTransformer("base64", Base64Text)
   .withTransformer("join", Pad)
   .withDefaultDecoder(Number)
   .withDefaultDecoder(Number)

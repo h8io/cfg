@@ -55,11 +55,9 @@ private[psi] object Token {
 
   /** A scalar in value position, as text and the substitutions and calls inside it, in order: unquoted, or `quoted` in
     * any of `"…"`, `"""…"""`, `'…'` and `'''…'''`, its escapes interpreted and the layout of a block applied.
-    * Consecutive text is one part; `""` has no parts. `markers` are the loader's markers on a block, to run over its
-    * value.
+    * Consecutive text is one part; `""` has no parts. `formatting` is a block's formatter, to run over its value.
     */
-  final case class Scalar(parts: Vector[Part], quoted: Boolean, markers: Vector[MarkerParser.MarkerCall] = Vector.empty)
-      extends Kind
+  final case class Scalar(parts: Vector[Part], quoted: Boolean, formatting: Option[Formatting] = None) extends Kind
 
   sealed trait Part
 

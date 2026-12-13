@@ -123,16 +123,27 @@ public final class JavaTest {
     }
   }
 
-  /** {@code upper}: a block in upper case. */
-  private static final class Upper implements Marker {
+  /** {@code upper}: text in upper case, a transformer from a string to a string, the types given as values. */
+  private static final class Upper implements Transformer<String, String> {
+    @Override
+    public Type<String> in() {
+      return Transformer.StringType();
+    }
+
+    @Override
+    public Type<String> out() {
+      return Transformer.StringType();
+    }
+
     @Override
     public Seq<Parameter> parameters() {
       return scalaSeq();
     }
 
     @Override
-    public Either<MarkerError, String> apply(Node.IMap<Id.Root> arguments, String value) {
-      return new Right<>(value.toUpperCase(Locale.ROOT));
+    public Either<TransformerError, Function1<String, Either<TransformerError, String>>> apply(
+        Node.IMap<Id.Root> arguments) {
+      return new Right<>(value -> new Right<>(value.toUpperCase(Locale.ROOT)));
     }
   }
 
@@ -175,7 +186,7 @@ public final class JavaTest {
   private final PsiLoader loader =
       Psi.builder()
           .withDirective("hello", new Hello())
-          .withMarker("upper", new Upper())
+          .withTransformer("upper", new Upper())
           .withTransformer("brackets", new Brackets())
           .withSystemProperties(scalaMap(Map.of("user", "java")))
           .withReadLimit(1_000_000, new FiniteDuration(10, TimeUnit.SECONDS))
@@ -237,9 +248,9 @@ public final class JavaTest {
   }
 
   @Test
-  public void markerAndTransformer() {
+  public void transformers() {
     Either<PsiErrors, Node.IMap<Id.Root>> loaded =
-        loader.apply(source("a: \"\"\"upper\n  hi\n  \"\"\""), source("b: \"{$a; brackets()}\""));
+        loader.apply(source("a: \"\"\"; upper\n  hi\n  \"\"\""), source("b: \"{$a; brackets()}\""));
     assertEquals("HI", scalar(loaded, "a"));
     assertEquals("[HI]", scalar(loaded, "b"));
     assertTrue(
@@ -255,7 +266,7 @@ public final class JavaTest {
                 source(
                     "#hello(name: world)*\n"
                         + "user: #prop(user)\n"
-                        + "shout: \"\"\"upper\n"
+                        + "shout: \"\"\"; upper\n"
                         + "  hi\n"
                         + "  \"\"\"\n"
                         + "quoted: \"{$shout; brackets()}\"\n")));

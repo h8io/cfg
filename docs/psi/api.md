@@ -1,7 +1,7 @@
 # Psi: loading
 
 How a program loads [Psi](README.md), reads what it loaded or what went wrong, and builds a loader of its own. Adding
-directives, markers and transformers is [Extending](extending.md).
+directives and transformers is [Extending](extending.md).
 
 ```scala
 libraryDependencies += "io.h8" %% "cfg-psi" % "@VERSION@"
@@ -25,7 +25,7 @@ val loaded = Psi.parse("app.psi", "server { host: localhost, port: 8080 }")
 ### In JavaScript
 
 `cfg-psi` is built for Scala.js too (`"io.h8" %%% "cfg-psi"`), where no URL is read: `Psi.parse`, `Psi.check` and
-`Psi.builder` are there, with directives, markers and transformers of a program's own; `Psi(urls*)`, `Psi.standard()`,
+`Psi.builder` are there, with directives and transformers of a program's own; `Psi(urls*)`, `Psi.standard()`,
 `Psi.withReferences`, the URL methods of `DirectiveContext` and `Target` are not. Neither is `#include`: a call to it
 is an unknown directive, and the name stays reserved, so that a source means the same wherever it is loaded. `#prop`
 and `#env` read what `withSystemProperties` and `withEnvironment` give, JavaScript having almost no system properties
@@ -33,12 +33,12 @@ and no environment of its own. A character an error points at is written by its 
 
 A program in JavaScript itself takes the npm package `@h8io/psi`, of the same version, with its declarations for
 TypeScript: `parse` gives plain JavaScript, `parseNode` nodes with their tags and locations, a load throws `PsiErrors`,
-and `loader({ directives, markers, transformers, … })` takes handlers written in JavaScript. Its README is the guide.
+and `loader({ directives, transformers, … })` takes handlers written in JavaScript. Its README is the guide.
 
 ### In Java
 
 There is no Java edition: a Java program calls `cfg-psi` itself, `Psi(urls*)` taking Java's varargs. How Scala's
-types look from Java, and a directive, a marker and a transformer written in it, is [From Java](java.md).
+types look from Java, and a directive and a transformer written in it, is [From Java](java.md).
 
 ### From the class path
 
@@ -92,10 +92,10 @@ Psi.parse("app.psi", "a = 1").left.foreach(errors => println(errors.message))
 it, in the order of their lines and columns, and nothing when there are none: a check of a source as it is being
 written, for an editor or a linter. Nothing is read, no directive runs and no substitution is resolved, so it is cheap
 and safe on any input, and the errors those would find, a missing include or a substitution that finds nothing, are
-left to `parse`. A loader's own `check` knows its markers and transformers, calls each transformer with its
+left to `parse`. A loader's own `check` knows its transformers, calls each transformer with its
 arguments, the first of its two steps ([Extending](extending.md#transformers)), which reports what it refuses with the
-errors of the syntax, and checks the types of each formatter's chain; `Psi`'s reports them as `UnknownMarker` and
-`UnknownTransformer`, which a tool that does not know the loader may pass over.
+errors of the syntax, and checks the types of each formatter's chain; `Psi`'s reports them as `UnknownTransformer`,
+which a tool that does not know the loader may pass over.
 
 ```scala mdoc
 Psi.check("app.psi", "a: 1\nb:c\nd: $nowhere")
@@ -114,16 +114,15 @@ Psi.check("app.psi", "a: 1\nb:c\nd: $nowhere")
 | `withReadLimit(bytes, time)` | limits reading the sources of a load, every read counted, rather than to 10 000 000 bytes and 60 seconds; `time` a `FiniteDuration` |
 | `withSizeLimit(nodes, characters)` | limits what a load adds to its sources, the nodes grafts copy and directives' fragments bring and the characters concatenations build, rather than to 1 000 000 and 10 000 000: about 350 000 nodes fill a 64 MB heap |
 | `withDirective(name, directive)` | adds a directive of its own, called `#name` ([Extending](extending.md#directives)) |
-| `withMarker(name, marker)` | adds a marker of its own, written `name` ([Extending](extending.md#markers)) |
-| `withTransformer(name, transformer)` | adds a transformer of its own, a link of a formatter, called `{$path; name(…)}` or `{#call(…); name(…)}` in quotes ([Extending](extending.md#transformers)) |
+| `withTransformer(name, transformer)` | adds a transformer of its own, a link of a formatter, called `{$path; name(…)}` or `{#call(…); name(…)}` in quotes, or `"""; name(…)` on a block ([Extending](extending.md#transformers)) |
 | `withDefaultDecoder(decoder)` | adds the default decoder of the type it gives, put before a formatter whose first link takes that type ([Extending](extending.md#transformers)) |
 | `withDefaultEncoder(encoder)` | adds the default encoder of the type it takes, put after a formatter whose last link gives that type ([Extending](extending.md#transformers)) |
 
 `build` gives the `PsiLoader`, with `apply(urls*)`, `parse(name, text)` and `check(name, text)` as `Psi` has, or every error of its
-configuration at once: a name registered twice, the built-in directives `include`, `prop` and `env`, the built-in
-markers `<`, `>`, `width` and `+` and the built-in transformer `join` included,
+configuration at once: a name registered twice, the built-in directives `include`, `prop` and `env` and the built-in
+transformer `join` included,
 a disabled name registered, a parameter declared twice, a second default of a type, the built-in decoder of `String`
-included, a default declaring a parameter or refusing to be called with none, a marker named as no marker can be written, a depth limit
+included, a default declaring a parameter or refusing to be called with none, a depth limit
 below 1, a size or read limit below 0.
 
 ```scala mdoc:silent

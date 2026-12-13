@@ -34,13 +34,14 @@ import h8io.cfg.{Id, Node}
   * Psi source where the call stands, on the JVM alone, and `#prop` and `#env` a value set at launch. `cfg-psi-yaml` and
   * `cfg-psi-hocon` give handlers that import a YAML or a HOCON file.
   *
-  * ==Markers==
-  * A triple-quoted block's built-in markers shape its lines; a loader's own markers, registered through the
-  * [[builder]], are functions of the block's finished value, run left to right after its substitutions are resolved.
+  * ==Blocks==
+  * A triple-quoted block's markers, `<`, `>`, `+` and a width, shape its lines; a formatter after them,
+  * `"""<; t1 ~> t2`, runs the loader's transformers over the block's finished value once its substitutions are
+  * resolved, as it does in a substitution.
   */
 object Psi extends PsiPlatform {
 
-  /** A builder of a loader with directives, markers, transformers or limits of its own. */
+  /** A builder of a loader with directives, transformers or limits of its own. */
   def builder: PsiBuilder = PsiBuilder.empty
 
   /** Loads a source held as `text`, named `name` in locations. */

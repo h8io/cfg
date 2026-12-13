@@ -124,7 +124,7 @@ private[psi] final class Resolve(
       case Tree.Kept(kept) =>
         kept match {
           case concatenation: Tree.Concatenation => this.concatenation(id, concatenation).map(Some(_))
-          case Tree.Marked(value, markers) => this.markers(id, value, markers)
+          case Tree.FormattedBlock(value, formatting) => block(id, value, formatting)
           // its elements resolved after the layers, as a sequence the layers give
           case sequence: Tree.Sequence => Right(Some(sequence))
           case other => resolve(id, other)
@@ -135,33 +135,34 @@ private[psi] final class Resolve(
             _.fold[Resolution](Right(None))(grafted(id, _, at, path, tag))))
       case concatenation: Tree.Concatenation =>
         once(id, first(concatenation))(this.concatenation(id, concatenation).map(Some(_)))
-      case Tree.Marked(value, markers) =>
+      case Tree.FormattedBlock(value, formatting) =>
         // resolved inside `once`, so that a cycle through the block is caught and the block resolved only once
         once(id, Some(value).collect { case concatenation: Tree.Concatenation => concatenation }.flatMap(first))(
-          this.markers(id, value, markers))
+          block(id, value, formatting))
     }
 
-  /** A block's `value`, a scalar or a concatenation, with the loader's `markers` run over it. */
-  private def markers(id: Id, value: Tree.Value, markers: Vector[MarkerParser.MarkerCall]): Resolution = {
+  /** A block's `value`, a scalar or a concatenation, with its `formatting` run over it: given the node the block stands
+    * for at `id`, its text and its tag, what it gives is the block's text. A failure of the decoder is reported at the
+    * first link's name, and a `join` at the end counts the text it builds, as it does in a substitution.
+    */
+  private def block(id: Id, value: Tree.Value, formatting: Token.Formatting): Resolution = {
     val text = value match {
       case concatenation: Tree.Concatenation => this.concatenation(id, concatenation)
       case scalar: Tree.Scalar => Right(scalar)
-      // the parser marks quoted blocks only, which are scalars or concatenations
-      case other => throw new IllegalStateException("Markers on a non-scalar at " + other.location.description)
+      // the parser gives a formatter to quoted blocks only, which are scalars or concatenations
+      case other => throw new IllegalStateException("A formatter on a non-scalar at " + other.location.description)
     }
-    text.map(scalar => Some(marked(scalar, markers)))
+    text.flatMap { scalar =>
+      format(formatting, scalar, id, formatting.links.head.location).flatMap { pieces =>
+        val counted = formatting.links.last match {
+          case join: Token.Join =>
+            grow(0, pieces.foldLeft(0L)(_ + _.length), ConcatenationTooLong(join.location, limits.characterLimit))
+          case _: Token.Handled => Right(())
+        }
+        counted.map(_ => Some(scalar.copy(value = pieces.mkString)))
+      }
+    }
   }
-
-  /** `scalar` with the loader's markers run over its value in turn; with none of them when one fails. */
-  private def marked(scalar: Tree.Scalar, markers: Vector[MarkerParser.MarkerCall]): Tree.Scalar =
-    markers.foldLeft[Either[PsiError, String]](Right(scalar.value)) { (text, call) =>
-      text.flatMap(text => call.marker(call.arguments, text).left.map(MarkerFailed(call.location, call.name, _)))
-    } match {
-      case Right(text) => scalar.copy(value = text)
-      case Left(error) =>
-        errors += error
-        scalar
-    }
 
   private def map(id: Id, map: Tree.Map): Either[Failure, Tree.Map] = {
     val entries = map.keys.map(key => key -> resolve(Id.Key(key, id), map.entries(key)))
@@ -679,7 +680,7 @@ private[psi] final class Resolve(
       case Nil => resolve(id, value)
       case next :: rest =>
         val here = value match {
-          case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.Marked => resolve(id, value)
+          case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.FormattedBlock => resolve(id, value)
           // what they merge to, its children looked into one at a time
           case contents: Tree.Contents => gathered(id, contents)
           case called: Tree.Called => calling(id, called)
@@ -1064,7 +1065,7 @@ private[psi] object Resolve {
           val entries = map.entries.map { case (key, child) => key -> moved(child, Id.Key(key, id), None) }
           map.copy(entries = entries, tag = tag.orElse(map.tag), location = location)
         // a node is resolved whole before it is grafted
-        case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.Marked | _: Tree.Injection | _: Tree.Contents |
+        case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.FormattedBlock | _: Tree.Injection | _: Tree.Contents |
             _: Tree.Layers | _: Tree.Kept | _: Tree.Called | _: Tree.CalledElements =>
           throw new IllegalStateException("An unresolved substitution at " + value.location.description + " grafted")
       }

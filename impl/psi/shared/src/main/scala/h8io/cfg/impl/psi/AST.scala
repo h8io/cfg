@@ -122,10 +122,10 @@ private[psi] object AST {
     */
   final case class Concatenation(parts: Vector[Token.Part], tag: Option[Tag], location: SourceLocation) extends Value
 
-  /** A block, a scalar or a concatenation, with the loader's markers to run over its value once its substitutions are
+  /** A block, a scalar or a concatenation, with the formatter to run over its value once its substitutions are
     * resolved.
     */
-  final case class Marked(value: Value, markers: Vector[MarkerParser.MarkerCall]) extends Value {
+  final case class FormattedBlock(value: Value, formatting: Token.Formatting) extends Value {
     def tag: Option[Tag] = value.tag
     def location: PsiLocation = value.location
   }

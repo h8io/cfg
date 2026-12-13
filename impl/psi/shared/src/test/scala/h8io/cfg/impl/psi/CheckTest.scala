@@ -29,19 +29,15 @@ class CheckTest extends AnyFlatSpec with Matchers {
     Psi.check("s", "#include(file: \"missing\")*\na: $nowhere\nb: #env(name: NO_SUCH_VARIABLE_HERE)\n") shouldBe Nil
   }
 
-  it should "report a marker and a transformer the loader does not know" in {
-    val errors = Psi.check("s", "a: x\nb: \"\"\"bang\n  {$a; upper}\n  \"\"\"\n")
+  it should "report a marker that is none, and a transformer the loader does not know" in {
+    val errors = Psi.check("s", "a: x\nb: \"\"\"|; bang\n  {$a; upper}\n  \"\"\"\n")
     errors.collect {
       case UnknownMarker(location, name) => (location.line, name)
       case UnknownTransformer(location, name) => (location.line, name)
-    } shouldBe List(2 -> "bang", 3 -> "upper")
+    } shouldBe List(2 -> "|", 2 -> "bang", 3 -> "upper")
   }
 
-  it should "know the markers and transformers of its loader" in {
-    val marker = new Marker {
-      def parameters: Seq[Parameter] = Nil
-      def apply(arguments: Node.IMap[Id.Root], value: String): Either[MarkerError, String] = Right(value)
-    }
+  it should "know the transformers of its loader, on a block too" in {
     val transformer = new NodeToString {
       def parameters: Seq[Parameter] = Nil
       def apply(
@@ -49,9 +45,9 @@ class CheckTest extends AnyFlatSpec with Matchers {
         Right(_ => Right(""))
     }
     val loader =
-      Psi.builder.withMarker("bang", marker).withTransformer("upper", transformer).build.fold(
+      Psi.builder.withTransformer("bang", StringToString.keeps).withTransformer("upper", transformer).build.fold(
         e => fail(e.toString), x => x)
-    loader.check("s", "a: x\nb: \"\"\"bang\n  {$a; upper}\n  \"\"\"\n") shouldBe Nil
+    loader.check("s", "a: x\nb: \"\"\"; bang\n  {$a; upper}\n  \"\"\"\n") shouldBe Nil
   }
 
   it should "hold the tree to the loader's depth limit" in {

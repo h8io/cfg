@@ -1,167 +1,132 @@
 package h8io.cfg.impl.psi
 
+import h8io.cfg.impl.psi.CallReader.isDigit
 import h8io.cfg.impl.psi.Lexer.*
-import h8io.cfg.{Id, Node}
 
 import scala.annotation.tailrec
 
-/** Reads the markers of a triple-quoted block — what stands between the opening delimiter and the end of its line —
-  * into the layout stages they pick.
+/** Reads the opening line of a triple-quoted block — what stands between the opening delimiter and the end of its line
+  * — into the layout stages its markers pick and the formatter after a `;`, if any.
   *
-  * `line` is that text with the forbidden characters already reported and left out, and `offsets` the offset in the
-  * source of each of its characters, and of the end of the line after them. A syntax error is reported where it stands,
-  * once, and nothing else of the line; any error leaves the block to be read as with no marker.
+  * A marker is `<`, `>`, `+` or a width in digits, whitespace between markers optional. `line` is that text with the
+  * forbidden characters already reported and left out, and `offsets` the offset in the source of each of its
+  * characters, and of the end of the line after them. An error of the markers is reported where it stands and leaves
+  * the block to be read as with no marker; one that cannot be read leaves the rest of the line unread.
   */
 private[psi] final class MarkerParser(
     text: CharSequence,
     positions: IndexedSeq[Int],
     reporter: (SourceLocation => PsiError, Int) => Unit,
     locator: Int => SourceLocation,
-    markers: Map[String, Marker])
+    transformers: Transformers)
     extends CallReader(text, positions, reporter, locator) {
   import MarkerParser.*
 
   protected val invalidCall: SourceLocation => PsiError = InvalidMarker.apply
 
-  /** The stages to apply, in order, Java's rule first when no marker sets the indent, and the loader's markers to run
-    * over the value after them; none of the latter when any marker is wrong.
+  /** The stages to apply, in order, Java's rule first when no marker sets the indent, none but it when any marker is
+    * wrong; and the formatter to run over the block's value, none when it is wrong.
     */
-  def stages(): (Vector[Stage], Vector[MarkerCall]) = {
-    val read = chain().map(check)
-    read match {
-      case Some((stages, calls)) if !failed =>
-        (if (stages.exists(_.isInstanceOf[Indent])) stages else CommonIndent +: stages, calls)
-      case _ => (Vector(CommonIndent), Vector.empty)
-    }
-  }
-
-  /** Markers separated by whitespace; whitespace before the first or after the last is an error of its own. */
-  private def chain(): Option[Vector[Call]] = {
+  def stages(): (Vector[Stage], Option[Token.Formatting]) = {
     if (has(0) && isSpace(line.charAt(0))) {
       report(WhitespaceAfterDelimiter.apply, offsets(0))
       skipSpaces()
     }
-    val calls = Vector.newBuilder[Call]
-    @tailrec def loop(): Option[Vector[Call]] =
-      if (!has(i)) Some(calls.result())
-      else call() match {
-        case Some(read) =>
-          calls += read
-          if (has(i))
-            if (isSpace(line.charAt(i))) {
-              val spaces = i
-              skipSpaces()
-              if (!has(i)) report(WhitespaceAfterDelimiter.apply, offsets(spaces))
-              loop()
-            } else {
-              syntaxError()
-              None
-            }
-          else loop()
-        case None => None
+    val stages = markers()
+    val formatting = if (at(i, ';')) formatter() else None
+    val picked =
+      if (failed) Vector(CommonIndent)
+      else if (stages.exists(_.isInstanceOf[Indent])) stages
+      else CommonIndent +: stages
+    (picked, formatting)
+  }
+
+  /** The markers up to the end of the line or a `;`, every one that is wrong reported; past one that cannot be read,
+    * nothing more is read.
+    */
+  private def markers(): Vector[Stage] = {
+    val stages = Vector.newBuilder[Stage]
+    var indent: Option[String] = None
+    var folded = false
+    def picked(stage: Stage, written: String, at: Int): Unit =
+      stage match {
+        case Fold =>
+          if (folded) error(MarkerTwice(_, written), at)
+          folded = true
+          stages += stage
+          ()
+        case _: Indent =>
+          indent match {
+            case Some(before) if before == written => error(MarkerTwice(_, written), at)
+            case Some(_) => error(ConflictingIndent(_, written), at)
+            case None => ()
+          }
+          indent = Some(written)
+          stages += stage
+          ()
+      }
+    @tailrec def loop(): Unit =
+      if (has(i) && !at(i, ';')) {
+        val start = i
+        val c = line.charAt(i)
+        if (isSpace(c)) {
+          skipSpaces()
+          if (!has(i)) report(WhitespaceAfterDelimiter.apply, offsets(start))
+          loop()
+        } else if (c == '~' && at(i + 1, '>')) {
+          error(TransformerAmongMarkers.apply, i)
+          i = line.length
+        } else if (c == '<' || c == '>' || c == '+') {
+          i += 1
+          picked(if (c == '<') StripIndent else if (c == '>') KeepIndent else Fold, c.toString, start)
+          loop()
+        } else if (isDigit(c)) {
+          i = after(i)(isDigit)
+          val written = line.subSequence(start, i).toString
+          if (written.length > 1 && written.charAt(0) == '0') error(LeadingZeroWidth(_, written), start)
+          // more digits than an `Int` holds is wider than any line
+          picked(WidthIndent(written.toIntOption.getOrElse(Int.MaxValue)), written, start)
+          loop()
+        } else if (isSymbol(c)) {
+          i = (i until line.length)
+            .find(j => !isSymbol(line.charAt(j)) || isMarker(line.charAt(j)) || at(j, '~') && at(j + 1, '>'))
+            .getOrElse(line.length)
+          error(UnknownMarker(_, line.subSequence(start, i).toString), start)
+          loop()
+        } else if (isNameStart(Character.codePointAt(line, i)) || c == '`') {
+          error(TransformerAmongMarkers.apply, i)
+          i = line.length
+        } else {
+          syntaxError()
+          i = line.length
+        }
       }
     loop()
+    stages.result()
   }
 
-  /** A marker: its name, and its arguments in parentheses if any. */
-  private def call(): Option[Call] = {
-    val start = i
-    name() match {
-      case Some(name) if at(i, '(') => arguments().map(Call(name, start, _))
-      case Some(name) => Some(Call(name, start, Vector.empty))
-      case None => invalid
-    }
-  }
+  /** Where the run of characters `p` takes from `from` on ends. */
+  private def after(from: Int)(
+      p: Char => Boolean): Int = (from until line.length).find(j => !p(line.charAt(j))).getOrElse(line.length)
 
-  /** A run of symbol characters, or a name by the key rule. */
-  private def name(): Option[String] = {
-    val start = i
-    if (has(i) && isSymbol(line.charAt(i))) while (has(i) && isSymbol(line.charAt(i))) i += 1
-    else identifier()
-    if (i > start) Some(line.subSequence(start, i).toString) else None
-  }
-
-  /** The stages the markers pick; every unknown marker, bad argument and second indent is reported. */
-  private def check(calls: Vector[Call]): (Vector[Stage], Vector[MarkerCall]) = {
-    var indented = false
-    val stages = Vector.newBuilder[Stage]
-    val loaders = Vector.newBuilder[MarkerCall]
-    var loaderSeen = false
-    calls.foreach { call =>
-      builtIns.get(call.name) match {
-        case Some(BuiltIn(parameters, stage)) =>
-          if (loaderSeen) error(BuiltInMarkerAfterLoaders(_, call.name), call.at)
-          stage(call, bind(call, parameters.map(Parameter(_, required = false)))).foreach { stage =>
-            stage match {
-              case _: Indent =>
-                if (indented) error(ConflictingIndent(_, call.name), call.at)
-                indented = true
-              case Fold => ()
-            }
-            stages += stage
-            ()
-          }
-        case None =>
-          markers.get(call.name) match {
-            case Some(marker) =>
-              loaderSeen = true
-              loaders +=
-                MarkerCall(
-                  call.name,
-                  marker,
-                  handed(call, bind(call, marker.parameters.toVector)),
-                  locate(offsets(call.at)))
-              ()
-            case None => error(UnknownMarker(_, call.name), call.at)
-          }
-      }
-    }
-    (stages.result(), loaders.result())
-  }
-
-  /** The built-in markers every loader knows, each with its parameters. */
-  private val builtIns: Map[String, BuiltIn] =
-    Map(
-      "<" -> BuiltIn(Vector.empty, (_, _) => Some(StripIndent)),
-      ">" -> BuiltIn(Vector.empty, (_, _) => Some(KeepIndent)),
-      "+" -> BuiltIn(Vector.empty, (_, _) => Some(Fold)),
-      "width" -> BuiltIn(Vector("n"), width)
-    )
-
-  private def width(call: Call, arguments: Map[String, Argument]): Option[Stage] = {
-    val n = arguments.get("n")
-    if (n.isEmpty) error(MissingArgument(_, "n"), call.at)
-    n.map { argument =>
-      argument.value.toIntOption.filter(_ >= 1).fold {
-        error(InvalidArgument(_, "n"), argument.valueAt)
-        WidthIndent(1)
-      }(WidthIndent(_))
-    }
-  }
-
+  /** The formatter after the `;` at `i`, read by [[FormatterParser]] up to the end of the line. */
+  private def formatter(): Option[Token.Formatting] =
+    new FormatterParser(
+      line.subSequence(i + 1, line.length),
+      offsets.drop(i + 1),
+      report,
+      locate,
+      transformers,
+      block = true).formatter()._1
 }
 
 private object MarkerParser {
 
-  /** A character of a symbolic marker name: ASCII punctuation but brackets, quotes, `,`, `\`, `_` and `/`, which is
-    * kept for a comment after the markers.
+  /** A character an unknown marker is written in: ASCII punctuation but brackets, quotes, `,`, `\`, `_`, `/`, which is
+    * kept for a comment after the markers, and `;`, which starts the formatter.
     */
-  def isSymbol(c: Char): Boolean = "!#$%&*+-.:;<=>?@^|~".indexOf(c.toInt) >= 0
+  def isSymbol(c: Char): Boolean = "!#$%&*+-.:<=>?@^|~".indexOf(c.toInt) >= 0
 
-  def isDigit(c: Char): Boolean = c >= '0' && c <= '9'
-
-  final case class Call(name: String, at: Int, arguments: Vector[Argument])
-
-  /** An argument, named or positional, and its value as a handler gets it, whatever kind of literal was written: a
-    * string's text, an integer as written, `-0` included, or a bare name, `true` and `false` included. A literal has no
-    * type until a handler reads it, the built-in markers' alike.
-    */
-  final case class Argument(name: Option[String], at: Int, value: String, valueAt: Int)
-
-  /** A loader's marker called on a block by `name`, with its arguments, at `location`, run over the block's value.
-    */
-  final case class MarkerCall(name: String, marker: Marker, arguments: Node.IMap[Id.Root], location: SourceLocation)
-
-  /** A built-in marker: its parameters, in order, and the stage it picks from its arguments by parameter. */
-  final case class BuiltIn(parameters: Vector[String], stage: (Call, Map[String, Argument]) => Option[Stage])
+  /** A marker of one character. */
+  def isMarker(c: Char): Boolean = c == '<' || c == '>' || c == '+'
 }

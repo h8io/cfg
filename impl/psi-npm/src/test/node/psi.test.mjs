@@ -79,8 +79,8 @@ test("check gives the errors of the syntax alone", () => {
   assert.equal(errors[0].line, 2);
 });
 
-test("an error's kind is its type in cfg-psi, which tells a marker the loader may not know from a broken source", () => {
-  assert.deepEqual(check("c", "b: \"\"\"bang\n  x\n  \"\"\"\n").map((e) => e.kind), ["UnknownMarker"]);
+test("an error's kind is its type in cfg-psi, which tells a marker that is none from a broken source", () => {
+  assert.deepEqual(check("c", "b: \"\"\"|\n  x\n  \"\"\"\n").map((e) => e.kind), ["UnknownMarker"]);
   assert.deepEqual(check("c", "a: 1\nb:c\n").map((e) => e.kind), ["ColonWithoutSpace"]);
 });
 
@@ -168,15 +168,15 @@ test("a value that holds one object many times is converted once, the node limit
   assert.deepEqual(load.parse("g", "x: #shared()"), { x: { p: { x: "1" }, q: [{ x: "1" }] } });
 });
 
-test("markers and transformers run over values and nodes", () => {
+test("transformers run over blocks, values and nodes", () => {
   const load = loader({
-    markers: { up: { apply: (args, value) => value.toUpperCase() } },
     transformers: {
+      up: { from: "string", apply: () => value => value.toUpperCase() },
       count: { parameters: [{ name: "plus", required: false }],
         apply: args => node => String(node.length + Number(args.plus ?? 0)) },
     },
   });
-  assert.deepEqual(load.parse("m", 'a: """up\n  hi\n  """\nz: [1, 2]\nc: "{$z; count(plus: 1)}"'),
+  assert.deepEqual(load.parse("m", 'a: """<; up\n  hi\n  """\nz: [1, 2]\nc: "{$z; count(plus: 1)}"'),
     { a: "HI", z: ["1", "2"], c: "3" });
 });
 
@@ -218,13 +218,16 @@ test("a value of the wrong type is a TypeError", () => {
   assert.ok(errorsOf(() => parse(1, "x")) instanceof TypeError);
   assert.ok(errorsOf(() => loader({ depthLimit: 1.5 })) instanceof TypeError);
   assert.ok(errorsOf(() => loader({ directives: { d: {} } })) instanceof TypeError);
-  const load = loader({ directives: { d: { apply: () => () => 1 } }, markers: { m: { apply: () => 1 } } });
+  const load = loader({
+    directives: { d: { apply: () => () => 1 } },
+    transformers: { m: { from: "string", apply: () => () => 1 } },
+  });
   assert.ok(errorsOf(() => load.parse("t", "x: #d()")) instanceof TypeError);
-  assert.ok(errorsOf(() => load.parse("t", 'x: """m\n  a\n  """')) instanceof TypeError);
+  assert.ok(errorsOf(() => load.parse("t", 'x: """; m\n  a\n  """')) instanceof TypeError);
 });
 
 test("loader reports every error of its options at once", () => {
-  const e = errorsOf(() => loader({ depthLimit: 0, nodeLimit: -1, markers: { "a b": { apply: v => v } } }));
+  const e = errorsOf(() => loader({ depthLimit: 0, nodeLimit: -1, transformers: { join: { apply: () => v => v } } }));
   assert.ok(e instanceof PsiBuildErrors);
   assert.equal(e.errors.length, 3);
   assert.match(e.message, /^3 errors in the loader's configuration\n/);

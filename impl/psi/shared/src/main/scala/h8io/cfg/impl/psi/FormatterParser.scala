@@ -1,18 +1,18 @@
 package h8io.cfg.impl.psi
 
 import h8io.cfg.impl.psi.Lexer.*
-import h8io.cfg.impl.psi.MarkerParser.Call
+import h8io.cfg.impl.psi.CallReader.Call
 import h8io.reflect.Type
 
 import scala.annotation.tailrec
 
 import FormatterParser.Typed
 
-/** Reads the formatter of a substitution or a call in quotes from just after its `;`: a chain of links, each a call
-  * written as a marker's is, its name by the key rule, the first after whitespace if any, each next after a `~>`,
-  * whitespace if any on either side of it; then the `}` that closes the substitution. `line` is the rest of the
-  * source's line, up to a forbidden character, and `offsets` the offset in the source of each of its characters and of
-  * the end after them; a `"` or a `}` inside an argument's literal closes nothing.
+/** Reads the formatter of a substitution or a call in quotes, or of a block when `block`, from just after its `;`: a
+  * chain of links, each a call, its name by the key rule, the first after whitespace if any, each next after a `~>`,
+  * whitespace if any on either side of it; then the `}` that closes the substitution, or the end of a block's opening
+  * line. `line` is the rest of the source's line, up to a forbidden character, and `offsets` the offset in the source
+  * of each of its characters and of the end after them; a `"` or a `}` inside an argument's literal closes nothing.
   *
   * Each call is bound to its arguments as it is read, the built-in `join` or a loader's transformer, whose handler is
   * called with them; then the types of the chain are checked, where the links meet and at its ends, a default decoder
@@ -23,13 +23,14 @@ private[psi] final class FormatterParser(
     positions: IndexedSeq[Int],
     reporter: (SourceLocation => PsiError, Int) => Unit,
     locator: Int => SourceLocation,
-    transformers: Transformers)
+    transformers: Transformers,
+    block: Boolean = false)
     extends CallReader(text, positions, reporter, locator) {
 
   protected val invalidCall: SourceLocation => PsiError = InvalidFormatter.apply
 
   /** The formatter bound to its arguments, or none once an error has been reported; and where reading stopped in
-    * `line`: at the `}` when there is a formatter.
+    * `line`: at the `}` when there is a formatter, or at the end of a block's line.
     */
   def formatter(): (Option[Token.Formatting], Int) = {
     val read = Vector.newBuilder[(Call, String)]
@@ -40,7 +41,7 @@ private[psi] final class FormatterParser(
         if (at(i, '(')) arguments().map(Call(name, start, _)) else Some(Call(name, start, Vector.empty))) match {
         case Some(call) =>
           read += call -> line.subSequence(start, i).toString
-          if (at(i, '}')) true
+          if (ends()) true
           else if (arrowAhead()) {
             skipSpaces()
             i += 2
@@ -61,6 +62,18 @@ private[psi] final class FormatterParser(
     (formatting, i)
   }
 
+  /** Whether the formatter ends at `i`: at the `}`, or at the end of a block's line, whitespace before it reported, the
+    * formatter read all the same.
+    */
+  private def ends(): Boolean =
+    if (!block) at(i, '}')
+    else {
+      val ended = (i until line.length).forall(j => isSpace(line.charAt(j)))
+      if (ended && has(i)) report(WhitespaceAfterDelimiter.apply, offsets(i))
+      if (ended) i = line.length
+      ended
+    }
+
   /** Whether a `~>` stands at `i`, whitespace before it if any. */
   private def arrowAhead(): Boolean = {
     var j = i
@@ -77,11 +90,14 @@ private[psi] final class FormatterParser(
       if (i > start) Some(line.subSequence(start, i).toString) else invalid
     }
 
-  /** What stands after a call where neither the `}` nor a `~>` does, reported: whitespace before the `}`, a `;`, which
+  /** What stands after a call where neither its end nor a `~>` does, reported: whitespace before the `}`, a `;`, which
     * starts a formatter and links none, or anything else.
     */
   private def closed(): Unit =
-    if (has(i) && isSpace(line.charAt(i))) error(WhitespaceInSubstitution.apply, i)
+    if (block) {
+      skipSpaces()
+      if (at(i, ';')) error(SemicolonInChain.apply, i) else syntaxError()
+    } else if (has(i) && isSpace(line.charAt(i))) error(WhitespaceInSubstitution.apply, i)
     else if (at(i, ';')) error(SemicolonInChain.apply, i)
     else syntaxError()
 
