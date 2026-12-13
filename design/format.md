@@ -380,38 +380,41 @@ key: """
 
 The layout of a block is picked by **markers** between the opening delimiter and the end of its
 line, and its value can then go through a **formatter**, after a `;`, as a substitution's does
-(§9, below): `"""< + ; trim ~> upper`. A marker is a run of the symbols
-`! # $ % & * + - . : < = > ? @ ^ | ~`, and `=` may have its width touching it, a positive integer:
-`=2`.
-Markers are separated by whitespace; none may stand before the first, nor after the last unless a
-`;` follows. `/` is not a symbol, being kept for a comment after the markers, which v1 does not
-allow; `;` is not one either, starting the formatter.
+(§9, below): `"""<+; trim ~> upper`. A marker is one of the symbols `<`, `>` and `+`, or a width,
+an integer: `"""2+`. Whitespace between markers is optional, as each is one character or a run of
+digits, read greedily: `"""<+` and `"""< +` are one, `"""2+` and `"""+2` two markers each. None may
+stand before the first marker, whitespace after the delimiter being an error, nor after the last
+unless a `;` follows.
 
 | Marker | Effect |
 |---|---|
 | none | the common indent is stripped, Java's rule (below) |
 | `<` | all of the indent is stripped |
 | `>` | the indent is kept as written |
-| `=N` | the opening line's indent and N more are stripped (below); `=` alone, that indent only |
+| `N` | the opening line's indent and N more are stripped (below); `0`, that indent only |
 | `+` | lines are folded (below) |
 
 **Markers are applied left to right**, each to the lines the one before it left, once trailing
-whitespace is stripped and the closing delimiter's line set aside: `"""< +` strips the indent and
-then folds, while `"""+ <` folds lines that still carry their indent — which leaves them as they
-are — and then strips it. `<`, `>` and `=` set the indent, and a block takes at most one of
-them; with none, Java's rule comes first, so `"""+` folds what that rule left.
+whitespace is stripped and the closing delimiter's line set aside: `"""<+` strips the indent and
+then folds, while `"""+<` folds lines that still carry their indent — which leaves them as they
+are — and then strips it. `<`, `>` and a width set the indent, and a block takes at most one of
+them; with none, Java's rule comes first, so `"""+` folds what that rule left. A block takes each
+marker once, so a block holds two markers at most, one setting the indent and `+`.
 
 **The set of markers is closed** (session 59): the four above are the format's, every loader has
 them, and none can add, replace or remove one, so `"""<` means the same whatever loader reads the
 file, and the layout rules — one marker that sets the indent, Java's rule first when none does —
 know every marker that sets it. What a loader adds to a block is a formatter's transformers (below).
-Reported, none of them fatal, the block then read as with no marker: a marker that is none of the
-four, `"""|` or `"""<+`; a width with a leading zero, `"""=02`, or of `0`, `"""=0`, which is
-written `"""=`; and a second marker that sets the indent. A name, `"""upper`, is markers that
-cannot be read, its hint saying that a transformer goes after a `;`, and so is a `~>` among the
-markers. Markers that cannot be read at all — `"""2`, `"""<x`, `"""abc"""` — are one error,
-where they stop fitting, and the rest of the line is not looked at. Whitespace after the delimiter,
-or after the last marker where no `;` follows, is an error as well, but the markers are applied.
+Reported, none of them fatal, the block then read as with no marker: a run of the symbols
+`! # $ % & * + - . : < = > ? @ ^ | ~` that are no marker, an unknown marker, `"""|` or the `|` of
+`"""<|`; a width with a leading zero, `"""02`; a second marker that sets the indent, `"""<>` or
+`"""<2`; and a marker given twice, `"""++` or `"""+ +`, which would fold twice. A `~>` among the
+markers is one error, with a hint that a transformer goes after a `;`. Anything else — a letter,
+`"""<x`, `"""abc"""` — is markers that cannot be read, one error where they stop fitting, the rest
+of the line not looked at; a name, `"""upper`, gets the hint `~>` gets. `/` is not a symbol, being
+kept for a comment after the markers, which v1 does not allow; `;` is not one either, starting the
+formatter. Whitespace after the last marker, where no `;` follows, is an error as well, but the
+markers are applied.
 
 `<` and `>` are a pair: the text pushed to the left edge, or left where it stands.
 
@@ -420,16 +423,16 @@ space, an empty line becomes a newline,
 and a line indented deeper is not folded — neither it nor the newlines around it — so a list or a
 code sample inside prose survives.
 
-**An explicit width** is `=N`, N a positive integer, digits touching the `=`, no leading zero
-(session 59). As in YAML it counts from the indent of the line holding the opening delimiter: that
-indent and then N whitespace characters are stripped from every non-blank line, and a line that
-does not start with them is an error; `=` alone strips that indent and no more, the lines keeping
-whatever they have past it. The closing delimiter's column does not count then. Counting from that
-line keeps the value when a formatter shifts the whole block:
+**An explicit width** is `N`, an integer written in digits, no leading zero (session 59). As in
+YAML it counts from the indent of the line holding the opening delimiter: that indent and then N
+whitespace characters are stripped from every non-blank line, and a line that does not start with
+them is an error; `0` strips that indent and no more, the lines keeping whatever they have past it.
+The closing delimiter's column does not count then. Counting from that line keeps the value when a
+formatter shifts the whole block:
 
 ```
 server {
-  banner: """=2
+  banner: """2
       abc
     """
 }
@@ -3642,7 +3645,7 @@ Fixed on a fifth review, put to the user with the fixes:
   substitution has: one mechanism, `;` beginning a chain wherever it stands, and session 19's rule
   that a built-in marker after a loader's is an error now the order of the syntax. `withMarker`,
   `Marker` and `MarkerError` go, a break accepted before 1.0.
-- Mine, proposed with it:
+- Mine, taken by the user with it:
   - **The formatter takes the node the block stands for**, not its string, so that a chain on a
     block starts as one in a substitution: the default decoder of the first link's input before it
     when a node does not conform, `String`'s built-in one for a transformer of text, and the
@@ -3655,25 +3658,34 @@ Fixed on a fifth review, put to the user with the fixes:
     a `~>`, among the markers is reported with a hint that a transformer goes after the `;`.
   - **Session 19's "a value overridden at launch replaces the block, its markers included"** is
     dropped from §5: nothing overrides a value since session 25.
-- **The width is `=N`** (§5), the user's call: with the loader's markers gone, `width` was the one
-  marker with a name and arguments, and the four are now symbols alone, so the call syntax leaves
-  markers altogether, a run of symbols and the width's digits all there is. The digits touch the
-  `=`, no leading zero, as session 10's `"""2` once did; what session 10 held against a number
-  glued to a name, no room for an argument that is not a number, no longer applies, no marker
-  taking any other. `=` was freed in session 9. Session 46's rule, that `width` reads its
-  argument as text, goes with the argument.
-- **`=` alone strips the opening line's indent and no more** (§5), the user's call between 1 and 0:
-  a width of 0, which `width` could not take. Mine: 0 rather than 1, a choice none of `<`, `>` and
-  Java's rule gives, keeping what the lines have past the indent of their key, where `=` as `=1`
-  would, under the usual two-space indent, leave a space in the value with no sign of it. `"""=0`
-  is an error with a hint to write `"""=`, one spelling per rule (session 9).
+- **The width is a number, `"""2`** (§5), the user's call, by way of `=N`, which the user proposed
+  first and then found the `=` needless: with the loader's markers gone, `width` was the one marker
+  with a name and arguments, and the call syntax leaves markers altogether. As in YAML's `|2`, and
+  as session 9's `"""N`, but any integer, not one digit; what session 10 held against a number
+  standing for a marker, no room for an argument that is not a number, no longer applies, no
+  marker taking any. Session 46's rule, that `width` reads its argument as text, goes with the
+  argument. A number is the width's for good: no other marker can be written in digits.
+- **A width of `0` strips the opening line's indent and no more** (§5), which `width` could not
+  take. Settled on the way, for `=` alone, between 1 and 0, the user's two candidates: 0, mine, a
+  choice none of `<`, `>` and Java's rule gives, keeping what the lines have past the indent of
+  their key, where 1 would, under the usual two-space indent, leave a space in the value with no
+  sign of it. With digits it is written `"""0`, as any other width.
+- **Whitespace between markers is optional** (§5), the user's call: each is one character or a run
+  of digits, so `"""<+` reads one way only, reversing session 10's rule that a run of symbols is one
+  marker, `<+` one unknown. Mine, taken by the user: an unknown symbol is an error of its own,
+  `"""<|` a `<` and an unknown `|`; a `~>` among the markers is caught as a pair, for its hint; a
+  marker cannot be longer than a character, `<<` being two `<`, a cost for later only, the set
+  being closed; and **a marker given twice is an error**, `"""++` reading as a typo with no space
+  and folding twice, which is not folding once: `"a\n\nb"` folds to `"a\nb"`, then to `"a b"`. With
+  one marker setting the indent, a block holds two at most. Whitespace around the `;` is optional
+  too, as in `{$at;iso~>x}`.
 - **What follows**:
   - `impl/psi`: the parser of the opening line, the `Marker` API and its errors, `Resolve`'s run
     of the markers, the examples and `LimitsTest`'s matrix where they hold markers;
   - `@h8io/psi`: `loader({ markers })` goes, and `index.d.ts` with it;
   - the docs: `syntax.md`, `extending.md`, `api.md`, `java.md`, `caveats.md` where they show markers;
   - the editor plugins: each reads the markers after the opening quotes and highlights them; they
-    are to read `=N` in place of `width(…)`, then the `;` and a chain linked by `~>`, as in a
-    substitution, highlighting every link. A marker that is none of the four becomes an error in
-    them rather than a warning, no loader being able to register one; a transformer they do not
-    know stays a warning.
+    are to read a number in place of `width(…)`, markers with or without whitespace between them,
+    then the `;` and a chain linked by `~>`, as in a substitution, highlighting every link. A
+    marker that is none of the four becomes an error in them rather than a warning, no loader
+    being able to register one; a transformer they do not know stays a warning.
