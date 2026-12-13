@@ -19,11 +19,14 @@ private[psi] final class ReadBudget(bytes: Int, time: FiniteDuration) {
 
   def exhausted: Boolean = exceeded.nonEmpty
 
+  /** The time left, in nanoseconds; not positive once it is gone. */
+  def left: Long = time.toNanos - (System.nanoTime - started)
+
   /** How long the next wait of reading `source` may be, in milliseconds: at most `timeout`, and at least 1, 0 meaning
     * no timeout at all; past the time, the read fails.
     */
   def timeout(source: String, timeout: Int): Int = {
-    val left = time.toNanos - (System.nanoTime - started)
+    val left = this.left
     if (left <= 0) exceed(ReadTimeExceeded(source, time))
     // a millisecond more than what is left, so that the wait ends after the time, and is never 0
     else math.min(timeout.toLong, left / 1000000 + 1).toInt

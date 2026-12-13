@@ -1577,6 +1577,9 @@ mistake is worse than stopping.
   timeouts once, when it is made (measured: a read timeout set later is not applied), so a wait
   already begun runs its course and the time may be outrun by one wait, the read timeout at most;
   the read then fails all the same, the time looked at once more after the wait that found the end.
+  An HTTP connection is cut when the time is gone (session 59): it waits for its headers inside
+  one call, each byte within the read timeout, so a server sending them a byte at a time held the
+  load as long as it liked.
   A source that blocks without a timeout, a named pipe, the time does not stop. The first read to
   go past either is reported, as `ReadLimitExceeded` or `ReadTimeExceeded`, at the source being
   read; every read after it gives nothing and is not reported, and the load fails. The error is
@@ -3689,3 +3692,9 @@ Fixed on a fifth review, put to the user with the fixes:
     then the `;` and a chain linked by `~>`, as in a substitution, highlighting every link. A
     marker that is none of the four becomes an error in them rather than a warning, no loader
     being able to register one; a transformer they do not know stays a warning.
+- **An HTTP connection is cut when the time of the load is gone** (§11), on an external review: a
+  connection waits for its headers inside `getInputStream`, every wait within the read timeout,
+  so a server sending them a byte at a time held a load with 200 ms of time for 1.5 s, and longer
+  as it liked; the bound of one wait past the time held for the body alone. A timer disconnects
+  the connection when the time is gone, measured to end the wait on Java 17 and 25; any other
+  connection keeps the bound of one wait.
