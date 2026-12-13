@@ -3,6 +3,8 @@ package h8io.cfg.impl.psi
 import h8io.cfg.{Id, Location, Node}
 import h8io.reflect.Type
 
+import scala.annotation.tailrec
+
 /** A transformer, a link of the formatter of a substitution or a call in quotes, `{\$path; t1 ~> t2(…)}`: it takes a
   * value of type `I`, given by the link before it or the node found, and gives one of type `O`, to the next link or as
   * the text the formatter gives. One is registered with a loader under a name through [[PsiBuilder.withTransformer]],
@@ -83,19 +85,38 @@ case object NotScalar extends TransformerError {
 private[psi] object BuiltIn {
 
   /** What `join(separator)` gives for `node`, the elements of a sequence of scalars one after another with `separator`
-    * between them, in pieces not joined yet, so that they can be counted first.
+    * between them, measured and not built yet, so that it can be counted first; nothing is held but the sequence.
     */
-  def joined(separator: String, node: Node.Some): Either[TransformerError, Vector[String]] =
+  def measured(separator: String, node: Node.Some): Either[TransformerError, Joining] =
     node match {
       case sequence: Node.ISeq[?] =>
-        val elements = sequence.toVector
-        elements.zipWithIndex.collectFirst { case (element, i) if !element.isInstanceOf[Node.IScalar[?]] => i } match {
-          case Some(i) => Left(JoinElementNotScalar(i, elements(i).location))
-          case None =>
-            Right(elements.collect { case scalar: Node.IScalar[?] => Vector(separator, scalar.value) }.flatten.drop(1))
-        }
+        @tailrec def loop(elements: Iterator[Node.ISome[?]], i: Int, length: Long): Either[TransformerError, Joining] =
+          if (!elements.hasNext) Right(Joining(sequence, separator, length))
+          else
+            elements.next() match {
+              case scalar: Node.IScalar[?] =>
+                loop(elements, i + 1, length + scalar.value.length + (if (i == 0) 0 else separator.length))
+              case other => Left(JoinElementNotScalar(i, other.location))
+            }
+        loop(sequence.iterator, 0, 0L)
       case other => Left(JoinNotSequence(other.location))
     }
+
+  /** A sequence of scalars to join with `separator`, its text `length` characters long once built. */
+  final case class Joining(sequence: Node.Seq, separator: String, length: Long) {
+
+    /** The text, built at once to its length: the elements one after another with the separator between them. */
+    def text: String = {
+      val built = new java.lang.StringBuilder(length.toInt)
+      // measured first, every element a scalar
+      sequence.iterator.collect { case scalar: Node.IScalar[?] => scalar.value }.zipWithIndex.foreach {
+        case (value, i) =>
+          if (i > 0) { val _ = built.append(separator) }
+          built.append(value)
+      }
+      built.toString
+    }
+  }
 
   /** The default decoder of `String`: a scalar's text. */
   val decodeString: Any => Either[TransformerError, Any] = {

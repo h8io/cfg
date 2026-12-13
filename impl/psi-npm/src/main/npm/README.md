@@ -16,8 +16,9 @@ parse("app.psi", "server { host: localhost, port: 8080 }");
   `location` it was written at), `location`, `path`, and the keys of a map in the order they first appeared, which a
   plain object loses for a key such as `"1"`.
 - **Errors are collected.** A load throws `PsiErrors`: `message` is the whole report, `errors` each error with its
-  `kind`, `source`, `line`, `column`, `message` and `hint`. **`check`** gives the errors of the syntax alone, running nothing,
-  for an editor.
+  `kind`, `source`, `line`, `column`, `message` and `hint`. **`check`** gives the errors of the syntax alone, for an
+  editor: it runs no directive and resolves no substitution, but each transformer's `apply` is called with its
+  arguments, as reading a source calls it, so that what it refuses is reported; the function it gives is not.
 - **Nothing is read.** A source is given as text; there is no `#include`, and its name is reserved, so that a source
   means the same on the JVM. `#prop` and `#env` read the `properties` and `environment` given to `loader`, nothing by
   default.

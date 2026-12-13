@@ -168,6 +168,21 @@ class ChainTest extends AnyFlatSpec with Matchers {
     errors(text, limited(4)) shouldBe List(ConcatenationTooLong(at(2, 10), 4))
   }
 
+  "A join at the end of a formatter" should
+    "count its text before it builds it, each part of a string as it is found" in {
+      // a sequence of a million scalars, by grafts, joined a hundred times in one string: built before being counted,
+      // a hundred texts of a million characters would be held at once
+      val levels = (2 to 6).map(n => s"s$n: [" + List.fill(10)(s"$$s${n - 1}*").mkString(", ") + "]")
+      val first = "s1: [" + List.fill(10)("a").mkString(", ") + "]"
+      val joins = "x: \"" + List.fill(100)("{$s6; join(\"\")}").mkString + "\""
+      val text = ((first +: levels) :+ joins).mkString("\n")
+      val loader = built(Psi.builder.withSizeLimit(10000000, 1).withSystemProperties(Map.empty))
+      errors(text, loader) shouldBe List(ConcatenationTooLong(at(7, 4), 1))
+      val parts = built(Psi.builder.withSizeLimit(100, 5).withSystemProperties(Map.empty))
+      errors("a: abc\nb: [x, y]\nx: \"{$a}{$b; join(\",\")}\"", parts) shouldBe List(ConcatenationTooLong(at(3, 4), 5))
+      value("a: ab\nb: [x, y]\nx: \"{$a}{$b; join(\"\")}\"", parts) shouldBe "abxy"
+    }
+
   "A default" should "be one a type, take no arguments, and be called once with none when the loader is built" in {
     var calls = 0
     val counted = new Transformer[Node.Some, Int] {
