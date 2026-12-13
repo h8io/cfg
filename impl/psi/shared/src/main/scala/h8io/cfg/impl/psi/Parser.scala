@@ -556,9 +556,9 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case Tag(name) =>
         if (tag.isDefined) record(SecondTag(token.location))
         value(next(ValueMode), tag.orElse(Some(cfg.Tag(name, token.location))))
-      case Scalar(parts, quoted, markers) =>
+      case Scalar(parts, quoted, formatting) =>
         val value = scalar(token, parts, quoted, tag)
-        if (markers.isEmpty) value else AST.Marked(value, markers)
+        formatting.fold(value)(AST.FormattedBlock(value, _))
       case Spread(reference) =>
         ended()
         AST.Contents(AST.Injected.Referring(reference), tag, token.location)
@@ -796,7 +796,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case v: AST.Substitution => v.copy(tag = v.tag.orElse(tag))
       case v: AST.Contents => v.copy(tag = v.tag.orElse(tag))
       case v: AST.Concatenation => v.copy(tag = v.tag.orElse(tag))
-      case AST.Marked(inner, markers) => AST.Marked(lone(inner, tag), markers)
+      case AST.FormattedBlock(inner, formatting) => AST.FormattedBlock(lone(inner, tag), formatting)
     }
 
   /** An element after its `- `, `dash`: a value on the dash's line, the lines of a block it opens aligned under its
@@ -1031,11 +1031,11 @@ private[psi] object Parser {
     */
   def parse(
       source: Source,
-      markers: Map[String, Marker],
+
       base: Int,
       limit: Int,
       transformers: Transformers): Result[AST.Document] =
-    new Parser(new Lexer(source, markers, transformers, limit), base, limit).document()
+    new Parser(new Lexer(source, transformers, limit), base, limit).document()
 
   /** The lines of a block, which start at `width`, unknown in a `{…}` until a line starts in it; `indented` for a block
     * opened by indentation, which a line further left ends.

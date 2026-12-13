@@ -9,7 +9,6 @@ import {
   type Loader,
   type Location,
   type MapNode,
-  type Marker,
   type Node,
   type Options,
   parse,
@@ -73,8 +72,6 @@ const version: Directive = {
   },
 };
 
-const upper: Marker = { apply: (_, value) => value.toUpperCase() };
-
 const count: Transformer = {
   apply: () => node => (node.kind === "seq" ? node.length : 1).toString(),
 };
@@ -91,7 +88,6 @@ const unlisted: Transformer = { apply: () => node => [node.kind] };
 
 const options: Options = {
   directives: { version },
-  markers: { upper },
   transformers: { count, shout, listed },
   disabledDirectives: ["env"],
   properties: { "app.port": "80" },
@@ -134,6 +130,6 @@ loader({
 });
 
 loader({
-  // @ts-expect-error a marker gives a string
-  markers: { bad: { apply: () => 1 } },
+  // @ts-expect-error a loader has no markers of its own
+  markers: { bad: { apply: () => "" } },
 });

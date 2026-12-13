@@ -19,7 +19,7 @@ import scala.collection.mutable
   */
 private[psi] final class Lexer(
     source: Source,
-    markers: Map[String, Marker],
+
     transformers: Transformers,
     limit: Int,
     start: Int = 0,
@@ -487,20 +487,21 @@ private[psi] final class Lexer(
     } else None
 
   /** A triple-quoted string from its opening delimiter, `"""` or `'''`: always a block, and what stands between the
-    * delimiter and the end of its line are its markers, read by [[MarkerParser]].
+    * delimiter and the end of its line are its markers and its formatter, read by [[MarkerParser]].
     */
   private def triple(start: Int, quote: Char): Kind = {
     offset = start + 3
-    val (stages, calls) = blockMarkers()
+    val (stages, formatting) = blockMarkers()
     if (has(offset)) {
       offset += (if (at(offset, '\r')) 2 else 1)
-      content(start, quote).fold[Kind](End)(lines => scalar(arrange(lines, stages, start), calls))
+      content(start, quote).fold[Kind](End)(lines => scalar(arrange(lines, stages, start), formatting))
     } else fail(UnterminatedString(_, quote.toString * 3), start)
   }
 
-  /** The layout stages the markers on the rest of this line pick; a forbidden character there is reported and left out.
+  /** The layout stages the markers on the rest of this line pick, and the formatter after them; a forbidden character
+    * there is reported and left out.
     */
-  private def blockMarkers(): (Vector[Stage], Vector[MarkerParser.MarkerCall]) = {
+  private def blockMarkers(): (Vector[Stage], Option[Formatting]) = {
     val line = new StringBuilder
     val offsets = Vector.newBuilder[Int]
     while (has(offset) && !isNewline(offset))
@@ -510,7 +511,7 @@ private[psi] final class Lexer(
         offset += 1
       }
     offsets += offset
-    new MarkerParser(line.result(), offsets.result(), (error, at) => report(error, at), source.location, markers)
+    new MarkerParser(line.result(), offsets.result(), (error, at) => report(error, at), source.location, transformers)
       .stages()
   }
 
@@ -667,8 +668,8 @@ private[psi] final class Lexer(
   private def join(lines: Vector[Line]): Vector[Piece] =
     lines.map(_.pieces).reduceOption((a, b) => (a :+ Escaped("\n")) ++ b).getOrElse(Vector.empty)
 
-  /** A quoted scalar of `pieces`, the loader's markers to run over its value. */
-  private def scalar(pieces: Vector[Piece], calls: Vector[MarkerParser.MarkerCall]): Kind = {
+  /** A quoted scalar of `pieces`, a block's formatter to run over its value. */
+  private def scalar(pieces: Vector[Piece], formatting: Option[Formatting]): Kind = {
     val parts = new Parts
     pieces.foreach {
       case Written(c) =>
@@ -679,7 +680,7 @@ private[psi] final class Lexer(
         ()
       case Substituted(reference) => parts.reference(reference)
     }
-    Scalar(parts.result(), quoted = true, calls)
+    Scalar(parts.result(), quoted = true, formatting)
   }
 
   /** `{\$path}` or `{\$?path}` in quotes from its `{`, its path written as `Id.path` renders one, and a formatter after
@@ -730,7 +731,7 @@ private[psi] final class Lexer(
     */
   private def call(): Option[Part] = {
     val start = offset
-    val lexer = new Lexer(source, markers, transformers, limit, offset + 1, lineStop(offset + 2))
+    val lexer = new Lexer(source, transformers, limit, offset + 1, lineStop(offset + 2))
     new Parser(lexer, depth, limit).quoted(source.location(start)) match {
       case Right(call) =>
         offset = lexer.position

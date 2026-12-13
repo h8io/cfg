@@ -89,8 +89,14 @@ Markers after the opening quotes pick another layout:
 |---|---|
 | `<` | all of the indent is stripped |
 | `>` | the indent is kept |
-| `width(n: 2)` | the indent of the opening line and two more are stripped |
+| `2` | the indent of the opening line and two more are stripped, as YAML's `\|2` does; `0`, that indent alone |
 | `+` | lines are folded into one, as YAML's `>` does |
+
+They apply left to right, whitespace between them optional: `"""<+` strips the indent and then folds. A block takes
+one marker that sets the indent, `<`, `>` or a width, and each marker once. After them, and a `;`, a block may take a
+[formatter](substitutions.md#formatters), as a substitution does, its chain given the block's value once its escapes
+are read and its substitutions resolved: `"""<; base64`, `base64` a transformer of the loader's
+([Extending](extending.md#transformers)).
 
 ```scala mdoc:passthrough
 Example.psi("""

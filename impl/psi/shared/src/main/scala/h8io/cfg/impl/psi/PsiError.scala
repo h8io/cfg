@@ -136,32 +136,57 @@ final case class UnterminatedString(location: SourceLocation, delimiter: String)
       else "close it with " + delimiter)
 }
 
-/** Whitespace right after the opening delimiter of a triple-quoted block, or at the end of its line after the markers;
-  * the error points at the first whitespace character. The markers are applied all the same.
+/** Whitespace right after the opening delimiter of a triple-quoted block, or at the end of its line after the markers
+  * or the formatter; the error points at the first whitespace character. They are applied all the same.
   */
 final case class WhitespaceAfterDelimiter(location: SourceLocation) extends PsiError {
-  def message: String = "whitespace on the opening line of a block, which holds only its markers"
+  def message: String = "whitespace on the opening line of a block, which holds only its markers and its formatter"
 
   override def hint: Option[String] = Some("remove it")
 }
 
-/** The markers after the opening delimiter of a triple-quoted block cannot be read: names separated by whitespace, each
-  * with arguments in parentheses or none. The error points at the first character that does not fit, the rest of the
-  * line is not looked at, and the block is read as with no marker. A string meant to be one line and not closed on it
-  * gives this error, or an [[UnknownMarker]]: a block starts on the line after the delimiter.
+/** The markers after the opening delimiter of a triple-quoted block cannot be read: `<`, `>`, `+` and a width in
+  * digits, then a `;` and a formatter, if any. The error points at the first character that does not fit, the rest of
+  * the line is not looked at, and the block is read as with no marker. A string meant to be one line and not closed on
+  * it gives this error, or an [[UnknownMarker]]: a block starts on the line after the delimiter.
   */
 final case class InvalidMarker(location: SourceLocation) extends PsiError {
   def message: String = "the markers of a block cannot be read from here; the block is read with no marker"
 
   override def hint: Option[String] =
-    Some(
-      "markers are names separated by spaces, each with its arguments in parentheses or none; " +
-        "the block itself starts on the next line")
+    Some("markers are '<', '>', '+' and a width in digits; the block itself starts on the next line")
 }
 
-/** A marker the loader has no handler for; `name` is its name. The block is read as with no marker. */
+/** A run of symbols among the markers of a block that is none of them; `name` is the run. The block is read as with no
+  * marker.
+  */
 final case class UnknownMarker(location: SourceLocation, name: String) extends PsiError {
   def message: String = "unknown marker " + Message.quote(name) + "; the block is read with no marker"
+
+  override def hint: Option[String] = Some("markers are '<', '>', '+' and a width in digits")
+}
+
+/** A name or a `~>` among the markers of a block, where a formatter's transformer is meant: it goes after a `;`. The
+  * rest of the line is not looked at, and the block is read as with no marker.
+  */
+final case class TransformerAmongMarkers(location: SourceLocation) extends PsiError {
+  def message: String = "a transformer among the markers of a block; the block is read with no marker"
+
+  override def hint: Option[String] = Some("put a formatter after a ';', as in '\"\"\"<; name'")
+}
+
+/** A marker given twice, `marker`, such as `+` in `++`; the block is read as with no marker. */
+final case class MarkerTwice(location: SourceLocation, marker: String) extends PsiError {
+  def message: String = "marker " + Message.quote(marker) + " is given twice; the block is read with no marker"
+
+  override def hint: Option[String] = Some("keep one")
+}
+
+/** A width written with a leading zero, `written`, such as `02`; the block is read as with no marker. */
+final case class LeadingZeroWidth(location: SourceLocation, written: String) extends PsiError {
+  def message: String = "width " + Message.quote(written) + " has a leading zero; the block is read with no marker"
+
+  override def hint: Option[String] = Some("write it as " + Message.quote(BigInt(written).toString))
 }
 
 /** A second marker that sets the indent, `marker`, such as `>` after `<`; the block is read as with no marker. */
@@ -172,7 +197,7 @@ final case class ConflictingIndent(location: SourceLocation, marker: String) ext
   override def hint: Option[String] = Some("keep one marker that sets the indent")
 }
 
-/** A named argument the marker or directive does not take; `argument` is its name. */
+/** A named argument the transformer or directive does not take; `argument` is its name. */
 final case class UnknownArgument(location: SourceLocation, argument: String) extends PsiError {
   def message: String = "no argument named " + Message.quote(argument) + " is taken here"
 }
@@ -194,32 +219,21 @@ final case class DuplicateArgument(location: SourceLocation, argument: String) e
   def message: String = "argument " + Message.quote(argument) + " is given twice"
 }
 
-/** An argument the marker or directive requires and was not given; the error points at the call. */
+/** An argument the transformer or directive requires and was not given; the error points at the call. */
 final case class MissingArgument(location: SourceLocation, argument: String) extends PsiError {
   def message: String = "argument " + Message.quote(argument) + " is required and not given"
 }
 
-/** An argument whose value the marker cannot take, such as a width that is not a positive integer; the error points at
-  * the value.
-  */
-final case class InvalidArgument(location: SourceLocation, argument: String) extends PsiError {
-  def message: String = "the value of argument " + Message.quote(argument) + " cannot be taken"
-}
-
-/** A substitution in an argument of a marker or a formatter, `{\$a}` in a string, which is literal; escaped, it is
-  * text.
-  */
+/** A substitution in an argument of a formatter, `{\$a}` in a string, which is literal; escaped, it is text. */
 final case class SubstitutionInArgument(location: SourceLocation) extends PsiError {
-  def message: String = "a substitution in an argument of a marker or a formatter, which is taken as written"
+  def message: String = "a substitution in an argument of a formatter, which is taken as written"
 
   override def hint: Option[String] = Some("to mean the text, quote it, and write '\\{$' for '{$'")
 }
 
-/** `{#` in a string argument of a marker or a formatter, a call, which such an argument cannot hold; escaped, it is
-  * text.
-  */
+/** `{#` in a string argument of a formatter, a call, which such an argument cannot hold; escaped, it is text. */
 final case class CallInArgument(location: SourceLocation) extends PsiError {
-  def message: String = "a call in an argument of a marker or a formatter, which is taken as written"
+  def message: String = "a call in an argument of a formatter, which is taken as written"
 
   override def hint: Option[String] = Some("to mean the text, write '\\{#' for '{#'")
 }
@@ -365,7 +379,7 @@ final case class DetachedArguments(location: SourceLocation) extends PsiError {
   override def hint: Option[String] = Some("write it touching the name, as in '#name(…)'")
 }
 
-/** `name = value` in the arguments of a directive or a marker: a named argument is written as a field is,
+/** `name = value` in the arguments of a directive or a transformer: a named argument is written as a field is,
   * `name: value`. The error points at the `=`.
   */
 final case class EqualsInArgument(location: SourceLocation) extends PsiError {
@@ -737,31 +751,12 @@ final case class InjectionNotMap(location: SourceLocation, path: String, found: 
     "'$" + Message.cut(path) + "' injected among fields is not a map; it is defined at " + found.description
 }
 
-/** A loader's marker that failed on a block's value, with its handler's error; the block stands for its value with none
-  * of the loader's markers.
-  */
-final case class MarkerFailed(location: SourceLocation, name: String, error: MarkerError) extends PsiError {
-  def message: String = "marker " + Message.quote(name) + ": " + error.message
-
-  override def hint: Option[String] = error.hint
-}
-
-/** A built-in marker after one of the loader's: the built-in ones shape the lines, before the loader's run over the
-  * value; the block is read as with no marker.
-  */
-final case class BuiltInMarkerAfterLoaders(location: SourceLocation, name: String) extends PsiError {
-  def message: String =
-    "built-in marker " + Message.quote(name) + " after one of the loader's; the block is read with no marker"
-
-  override def hint: Option[String] = Some("put the built-in markers first")
-}
-
-/** The formatter after a substitution or a call cannot be read: after a `;`, links, each a name by the key rule with
-  * arguments in parentheses or none, each next after a `~>`, then the `}`. The error points at the first character that
-  * does not fit, and the substitution is skipped.
+/** The formatter after a substitution or a call, or on a block's opening line, cannot be read: after a `;`, links, each
+  * a name by the key rule with arguments in parentheses or none, each next after a `~>`, then the `}` or the end of the
+  * line. The error points at the first character that does not fit, and the substitution is skipped.
   */
 final case class InvalidFormatter(location: SourceLocation) extends PsiError {
-  def message: String = "the formatter of a substitution cannot be read from here"
+  def message: String = "the formatter cannot be read from here"
 
   override def hint: Option[String] =
     Some("a formatter is a ';', then a chain of names with their arguments in parentheses or none, linked by '~>'")

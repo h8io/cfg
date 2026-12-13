@@ -54,11 +54,6 @@ private[npm] object PsiBuildErrorsJS {
       case DisabledDirectiveRegistered(name) => "directive " + quoted(name) + " is registered and disabled"
       case DuplicateParameter(directive, parameter) =>
         "directive " + quoted(directive) + " declares parameter " + quoted(parameter) + " twice"
-      case InvalidMarkerName(name) => "marker name " + quoted(name) + " is neither a run of symbols nor a name"
-      case DuplicateMarker(name) => "marker " + quoted(name) +
-          " is taken already, by a built-in one or another registered"
-      case DuplicateMarkerParameter(marker, parameter) =>
-        "marker " + quoted(marker) + " declares parameter " + quoted(parameter) + " twice"
       case DuplicateTransformer(name) =>
         "transformer " + quoted(name) + " is taken already, by a built-in one or another registered"
       case DuplicateTransformerParameter(transformer, parameter) =>
@@ -86,7 +81,7 @@ final class HandlerErrorJS(text: String, val hint: js.UndefOr[String] = js.undef
 
 /** A handler's failure, as the loader reports it. */
 private[npm] final case class HandlerFailure(message: String, hinted: Option[String])
-    extends DirectiveError with MarkerError with TransformerError {
+    extends DirectiveError with TransformerError {
   override def hint: Option[String] = hinted
 }
 

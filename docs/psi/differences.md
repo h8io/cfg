@@ -49,7 +49,7 @@ format is [imported](directives.md#importing-yaml-and-hocon) as it is.
 - **`'…'` escapes with a backslash**: `'it\'s'`, where YAML writes `'it''s'`. A `\` in YAML's single quotes is text,
   in Psi's an escape only before `'` or `\`.
 - **Block scalars are triple quotes**: YAML's `|` is `"""…"""` or `'''…'''`, its `>` the marker `+`, and its
-  indentation indicator `width(n)` ([text over several lines](syntax.md#text-over-several-lines)).
+  indentation indicator a number as well, `"""2` for `|2` ([text over several lines](syntax.md#text-over-several-lines)).
 - **Anchors and aliases are substitutions**: `&base` needs nothing, `*base` is `$base`, and the merge key
   `<<: *base` is the injection `$base*`, its fields overridden by those written after it. Unlike an alias, a
   substitution sees the tree as every source left it ([caveats](caveats.md#substitutions-see-the-end)).

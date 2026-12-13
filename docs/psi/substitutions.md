@@ -178,7 +178,10 @@ is the one every loader has.
   whatever it gives formatted.
 - `{$?path; …}` with nothing at `path` calls no transformer, and reads as the empty string. A field left out when the
   substitution finds nothing has no spelling with a formatter: `"{$?hosts; join(",")}"` is `""`.
-- A formatter is written in quotes only, on one line. It follows a `;` with no whitespace before it, as there is none
+- A [block](syntax.md#text-over-several-lines) takes a formatter too, on its opening line after its markers and a
+  `;`, `"""<; upper`: its chain is given the block's value, as a substitution's is given the node found, and what it
+  gives is the block's value. A link that fails fails the block, and with it whatever refers to it.
+- In a string, a formatter is written in quotes only, on one line. It follows a `;` with no whitespace before it, as there is none
   in a path, and whitespace after it is optional; so is whitespace on either side of a `~>`,
   `"{$at;instant~>iso}"` and `"{$at; instant ~> iso}"` being the same. None stands before the `}`. A `~>` right
   after the path, where the `;` belongs, is an error, with a hint, and so is a `;` between two links.

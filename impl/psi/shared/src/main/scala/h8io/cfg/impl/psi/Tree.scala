@@ -96,8 +96,8 @@ private[psi] object Tree {
   /** A scalar with substitutions or calls inside it, each call as what it gave. */
   final case class Concatenation(parts: Vector[Token.Part], tag: Option[Tag], location: SourceLocation) extends Value
 
-  /** A block with the loader's markers to run over its value, a scalar or a concatenation, once resolved. */
-  final case class Marked(value: Value, markers: Vector[MarkerParser.MarkerCall]) extends Value {
+  /** A block with the formatter to run over its value, a scalar or a concatenation, once resolved. */
+  final case class FormattedBlock(value: Value, formatting: Token.Formatting) extends Value {
     def tag: Option[Tag] = value.tag
     def location: PsiLocation = value.location
   }

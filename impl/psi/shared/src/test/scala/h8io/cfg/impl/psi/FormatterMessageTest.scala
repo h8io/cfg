@@ -11,7 +11,7 @@ class FormatterMessageTest extends AnyFlatSpec with Matchers {
   "A formatter" should "be read, after a ';', its links linked by '~>'" in {
     text(InvalidFormatter(at)) shouldBe
       ((
-        "the formatter of a substitution cannot be read from here",
+        "the formatter cannot be read from here",
         Some(
           "a formatter is a ';', then a chain of names with their arguments in parentheses or none, linked by '~>'")))
     text(ArrowBeforeFormatter(at)) shouldBe

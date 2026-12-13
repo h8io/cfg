@@ -97,11 +97,11 @@ class SyntaxMessageTest extends AnyFlatSpec with Matchers {
         Some("remove the '*' to pass the node itself, or put it in brackets, as in '[$a*]', to pass its elements")))
     text(SubstitutionInArgument(at)) shouldBe
       ((
-        "a substitution in an argument of a marker or a formatter, which is taken as written",
+        "a substitution in an argument of a formatter, which is taken as written",
         Some("to mean the text, quote it, and write '\\{$' for '{$'")))
     text(CallInArgument(at)) shouldBe
       ((
-        "a call in an argument of a marker or a formatter, which is taken as written",
+        "a call in an argument of a formatter, which is taken as written",
         Some("to mean the text, write '\\{#' for '{#'")))
     text(PositionalAfterNamed(at)) shouldBe
       (("a positional argument after a named one", Some("put positional arguments first, as in Scala")))
@@ -109,6 +109,5 @@ class SyntaxMessageTest extends AnyFlatSpec with Matchers {
     text(ExtraArgument(at)) shouldBe (("an argument past the last parameter", None))
     text(DuplicateArgument(at, "n")) shouldBe (("argument 'n' is given twice", None))
     text(MissingArgument(at, "n")) shouldBe (("argument 'n' is required and not given", None))
-    text(InvalidArgument(at, "n")) shouldBe (("the value of argument 'n' cannot be taken", None))
   }
 }

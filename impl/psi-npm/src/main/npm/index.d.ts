@@ -130,16 +130,10 @@ export interface Directive {
   apply(args: Record<string, Node>, context: DirectiveContext): Fragment;
 }
 
-/** A marker of a triple-quoted block, run over its value once its substitutions are resolved. */
-export interface Marker {
-  readonly parameters?: Parameter[];
-  apply(args: Record<string, string>, value: string): string;
-}
-
 /**
- * A link of a formatter, `{$path; name(…) ~> …}` or `{#call(…); name(…)}`, in quotes: called with its arguments
- * when the source is read, the function it gives, when the substitution is resolved, with what the link before it gave,
- * or the node found, or the node the call gave. It takes a node unless `from` says a string, and gives a string unless
+ * A link of a formatter, `{$path; name(…) ~> …}` or `{#call(…); name(…)}` in quotes, or `"""<; name(…)` on a block:
+ * called with its arguments when the source is read, the function it gives, when the substitution is resolved, with
+ * what the link before it gave, or the node found, the node the call gave or the block. It takes a node unless `from` says a string, and gives a string unless
  * `to` says a node; a chain starts from a node and ends in a string, and a string between links is a scalar's text
  * where a node is taken from the start.
  */
@@ -172,7 +166,6 @@ export interface Linked {
 
 export interface Options {
   directives?: Record<string, Directive>;
-  markers?: Record<string, Marker>;
   transformers?: Record<string, Transformer>;
   /** Directives turned off for good, a built-in one among them. */
   disabledDirectives?: string[];

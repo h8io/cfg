@@ -58,13 +58,6 @@ private[npm] object Handlers {
       }
   }
 
-  final class MarkerJS(handler: js.Dictionary[Any], what: String) extends Marker {
-    val parameters: Seq[Parameter] = Handlers.parameters(handler, what)
-
-    def apply(arguments: Node.IMap[Id.Root], value: String): Either[MarkerError, String] =
-      HandlerFailure.caught(Checks.string(call(handler, Values.arguments(arguments), value), what + "'s value"))
-  }
-
   /** A link of a formatter, taking a node or a string, `from`, a node unless said, and giving a node or a string, `to`,
     * a string unless said: the two types JavaScript can name.
     */
@@ -112,11 +105,6 @@ private[npm] object Handlers {
   def directive(name: String, handler: Any, limit: Int): Directive = {
     val what = "directive '" + name + "'"
     new DirectiveJS(checked(handler, what), what, limit)
-  }
-
-  def marker(name: String, handler: Any): Marker = {
-    val what = "marker '" + name + "'"
-    new MarkerJS(checked(handler, what), what)
   }
 
   def transformer(name: String, handler: Any, limit: Int): Transformer[Any, Any] = {

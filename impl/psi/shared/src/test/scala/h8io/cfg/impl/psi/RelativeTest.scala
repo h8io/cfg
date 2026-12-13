@@ -33,17 +33,11 @@ class RelativeTest extends AnyFlatSpec with Matchers {
       Right(node => Right(Message.path(node.id) + "=" + node.toString.trim.replace("\n", ";")))
   }
 
-  private object Keeps extends Marker {
-    val parameters: Seq[Parameter] = Nil
-
-    def apply(arguments: Node.IMap[Id.Root], value: String): Either[MarkerError, String] = Right(value)
-  }
-
   private val loader: PsiLoader =
     Psi.builder
       .withDirectives("echo" -> Echo, "source" -> Source)
       .withTransformer("shows", Shows)
-      .withMarker("keeps", Keeps)
+      .withTransformer("keeps", StringToString.keeps)
       .build
       .fold(e => fail(e.toString), identity)
 
@@ -86,7 +80,7 @@ class RelativeTest extends AnyFlatSpec with Matchers {
 
   it should "build a string, quoted or not, formatted too, its node at the path it led to" in {
     shown("a {\n  h: db\n  s: [x, y]\n  u: jdbc:$.h/x\n  v: \"{$.h}:{$?.p}\"\n  w: \"{$.s; join(\",\")}\"\n" +
-      "  f: \"{$..a.s; shows}\"\n  g: \"\"\"keeps\n    {$.h}\n    \"\"\"\n}") shouldBe
+      "  f: \"{$..a.s; shows}\"\n  g: \"\"\"; keeps\n    {$.h}\n    \"\"\"\n}") shouldBe
       "a:\n  h: db\n  s:\n    - x\n    - y\n  u: jdbc:db/x\n  v: db:\n  w: \"x,y\"\n  f: \"a.s=- x;- y\"\n  g: db\n"
   }
 
@@ -163,7 +157,7 @@ class RelativeTest extends AnyFlatSpec with Matchers {
     errors("a: #echo($..x)\nb: #echo($..x)*\nc { #echo($...x)* }\nd: \"{#echo($..x)}\"") shouldBe
       List(
         PastRoot(at(1, 10), "..x"), PastRoot(at(2, 10), "..x"), PastRoot(at(3, 11), "...x"), PastRoot(at(4, 12), "..x"))
-    errors("a: #echo(a { b: $...x })\nb: \"\"\"keeps\n  {$..x}\n  \"\"\"") shouldBe
+    errors("a: #echo(a { b: $...x })\nb: \"\"\"; keeps\n  {$..x}\n  \"\"\"") shouldBe
       List(PastRoot(at(1, 17), "...x"), PastRoot(at(3, 3), "..x"))
   }
 

@@ -55,10 +55,7 @@ object Exports {
     val withDirectives = handlers("directives").foldLeft(disabled.foldLeft(builder)(_.disableDirective(_))) {
       case (built, (name, handler)) => built.withDirective(name, Handlers.directive(name, handler, depth))
     }
-    val withMarkers = handlers("markers").foldLeft(withDirectives) { case (built, (name, handler)) =>
-      built.withMarker(name, Handlers.marker(name, handler))
-    }
-    val withTransformers = handlers("transformers").foldLeft(withMarkers) { case (built, (name, handler)) =>
+    val withTransformers = handlers("transformers").foldLeft(withDirectives) { case (built, (name, handler)) =>
       built.withTransformer(name, Handlers.transformer(name, handler, depth))
     }
     withTransformers.build.fold(errors => throw js.JavaScriptException(PsiBuildErrorsJS(errors)), new LoaderJS(_))

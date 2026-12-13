@@ -4,7 +4,6 @@ import h8io.cfg.{Id, Node}
 import h8io.reflect.Type
 
 import scala.concurrent.duration.FiniteDuration
-import scala.annotation.tailrec
 import scala.collection.mutable
 
 /** Builds a [[PsiLoader]]: every method gives a new builder. */
@@ -20,12 +19,8 @@ final class PsiBuilder private (settings: Settings) {
     */
   def disableDirective(name: String): PsiBuilder = new PsiBuilder(settings.copy(disabled = settings.disabled :+ name))
 
-  /** Adds `marker`, written `name`, to those registered, the built-in `<`, `>`, `width` and `+` among them. */
-  def withMarker(name: String, marker: Marker): PsiBuilder =
-    new PsiBuilder(settings.copy(markers = settings.markers :+ (name -> marker)))
-
-  /** Adds `transformer`, called by `name` in a formatter, `{\$path; name(…)}`, to those registered, the built-in `join`
-    * among them.
+  /** Adds `transformer`, called by `name` in a formatter, `{\$path; name(…)}` or `"""; name(…)` on a block, to those
+    * registered, the built-in `join` among them.
     */
   def withTransformer(name: String, transformer: Transformer[?, ?]): PsiBuilder =
     new PsiBuilder(settings.copy(transformers = settings.transformers :+ (name -> transformer)))
@@ -70,8 +65,8 @@ final class PsiBuilder private (settings: Settings) {
   def withReadLimit(bytes: Int, time: FiniteDuration): PsiBuilder =
     new PsiBuilder(settings.copy(readBytes = bytes, readTime = time))
 
-  /** The loader, or every error of its configuration: the directives' first, then the markers', the transformers', the
-    * default decoders' and encoders', and the limits'. Each default is called with no arguments here, once.
+  /** The loader, or every error of its configuration: the directives' first, then the transformers', the default
+    * decoders' and encoders', and the limits'. Each default is called with no arguments here, once.
     */
   def build: Either[PsiBuildErrors, PsiLoader] = {
     val errors = Vector.newBuilder[PsiBuildError]
@@ -89,12 +84,6 @@ final class PsiBuilder private (settings: Settings) {
       if (!directiveNames.add(name)) report(DuplicateDirective(name))
       if (disabled.contains(name)) report(DisabledDirectiveRegistered(name))
       parameters(directive.parameters, DuplicateParameter(name, _))
-    }
-    val markerNames = mutable.Set(PsiBuilder.BuiltInMarkers*)
-    markers.foreach { case (name, marker) =>
-      if (!PsiBuilder.isMarkerName(name)) report(InvalidMarkerName(name))
-      if (!markerNames.add(name)) report(DuplicateMarker(name))
-      parameters(marker.parameters, DuplicateMarkerParameter(name, _))
     }
     val transformerNames = mutable.Set(PsiLoader.BuiltInTransformers*)
     transformers.foreach { case (name, transformer) =>
@@ -155,19 +144,6 @@ private[psi] object PsiBuilder {
 
   /** The arguments of a call with none. */
   private val NoArguments: Node.IMap[Id.Root] = MapImpl(Id.Root, Tree.Map.empty(None, NoSourceLocation))
-  private val BuiltInMarkers: Seq[String] = Seq("<", ">", "width", "+")
-
-  /** A run of the marker symbols, or a name by the key rule, as the syntax reads a marker's name. */
-  private def isMarkerName(name: String): Boolean =
-    name.nonEmpty &&
-      (name.forall(MarkerParser.isSymbol) || Lexer.isNameStart(name.codePointAt(0)) && namePartsFrom(name, 0))
-
-  /** Whether every code point of `name` from the offset `i` on is a name's part. */
-  @tailrec private def namePartsFrom(name: String, i: Int): Boolean =
-    i >= name.length || {
-      val c = name.codePointAt(i)
-      Lexer.isNamePart(c) && namePartsFrom(name, i + Character.charCount(c))
-    }
 
   private[psi] val empty: PsiBuilder = new PsiBuilder(Settings())
 }
@@ -183,16 +159,6 @@ final case class DisabledDirectiveRegistered(name: String) extends PsiBuildError
 
 /** A directive declaring a parameter twice. */
 final case class DuplicateParameter(directive: String, parameter: String) extends PsiBuildError
-
-/** A marker registered under a name no marker can be written by: neither a run of symbols nor a name by the key rule.
-  */
-final case class InvalidMarkerName(name: String) extends PsiBuildError
-
-/** A marker registered under a name already taken, a built-in one's included. */
-final case class DuplicateMarker(name: String) extends PsiBuildError
-
-/** A marker declaring a parameter twice. */
-final case class DuplicateMarkerParameter(marker: String, parameter: String) extends PsiBuildError
 
 /** A transformer registered under a name already taken, the built-in `join`'s included. */
 final case class DuplicateTransformer(name: String) extends PsiBuildError

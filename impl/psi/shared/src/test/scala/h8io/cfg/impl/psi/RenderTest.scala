@@ -17,7 +17,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
 
   /** The merged tree of `text`, with no error. */
   private def tree(text: String): Tree.Map = {
-    val parsed = Parser.parse(Source("s", text), Map.empty, 0, PsiLoader.DefaultDepthLimit, Transformers.builtIn)
+    val parsed = Parser.parse(Source("s", text), 0, PsiLoader.DefaultDepthLimit, Transformers.builtIn)
     parsed.errors shouldBe Nil
     val merged = Merge(::((parsed.value, nowhere), Nil))
     merged.errors shouldBe Nil
@@ -59,8 +59,9 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
           case (_, step) => fail(step.toString)
         }
         Tree.Map(map.keys, map.entries.map { case (k, v) => k -> located(v) }, unplaced(map.tag), nowhere)
-      // no loader's marker, and no call, in these trees
-      case other @ (_: Tree.Marked | _: Tree.Contents | _: Tree.Called | _: Tree.CalledElements) => fail(other.toString)
+      // no block's formatter, and no call, in these trees
+      case other @ (_: Tree.FormattedBlock | _: Tree.Contents | _: Tree.Called | _: Tree.CalledElements) =>
+        fail(other.toString)
     }
 
   private def reference(reference: Reference): Reference = reference.copy(location = nowhere)
@@ -287,7 +288,7 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
       val source = Source.decode("s", java.util.Arrays.copyOfRange(bytes.array, 0, bytes.limit))
       val parsed =
         Parser.parse(
-          source.fold(e => fail(e.toString), identity), Map.empty, 0, PsiLoader.DefaultDepthLimit, Transformers.builtIn)
+          source.fold(e => fail(e.toString), identity), 0, PsiLoader.DefaultDepthLimit, Transformers.builtIn)
       withClue(written) {
         parsed.errors shouldBe Nil
         val merged = Merge(::((parsed.value, nowhere), Nil))

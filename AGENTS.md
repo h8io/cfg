@@ -181,8 +181,9 @@ loader's, would infer.
 `Psi.check(name, text)` gives a source's syntax errors alone, nothing read and no directive run (each transformer given
 its arguments and each formatter's chain checked, as reading a source does), for an editor; `Psi.standard()` loads every
 `reference` on the class path and the first `application`, and `withReferences(urls*)` the references and the URLs given
-(`format.md` §8); `Psi.builder` builds a `PsiLoader` (from a `Settings`) with directives, markers and transformers,
-links of a formatter (`{$path; t1 ~> t2(…)}`, in quotes), of its own, each registered under the name the files call it
+(`format.md` §8); `Psi.builder` builds a `PsiLoader` (from a `Settings`) with directives and transformers, links
+of a formatter (`{$path; t1 ~> t2(…)}` in quotes, or on a block's opening line after its markers, `"""<; t`, read by
+`MarkerParser`), of its own, each registered under the name the files call it
 by (`withDirective(name, handler)`), default decoders and encoders closing the ends of a chain by their type
 (`withDefaultDecoder`, `withDefaultEncoder`; `Transformers`, `FormatterParser`), a built-in one disabled, the system
 properties and the environment `#prop` and `#env` read from maps rather than `sys.props` and `sys.env`, or other limits,

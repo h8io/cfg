@@ -53,22 +53,10 @@ class LateCallTest extends AnyFlatSpec with Matchers {
       }
   }
 
-  private object Fails extends Marker {
-    val parameters: Seq[Parameter] = Nil
-
-    def apply(arguments: Node.IMap[Id.Root], value: String): Either[MarkerError, String] = Left(Problem("no"))
-  }
-
-  private object Keeps extends Marker {
-    val parameters: Seq[Parameter] = Nil
-
-    def apply(arguments: Node.IMap[Id.Root], value: String): Either[MarkerError, String] = Right(value)
-  }
-
   private def builder: PsiBuilder =
     Psi.builder
       .withDirectives("echo" -> Echo, "cat" -> Cat, "source" -> Source, "same" -> Same)
-      .withMarkers("fails" -> Fails, "keeps" -> Keeps)
+      .withTransformers("fails" -> StringToString(_ => Left(Problem("no"))), "keeps" -> StringToString.keeps)
 
   private val loader: PsiLoader =
     builder
@@ -192,8 +180,9 @@ class LateCallTest extends AnyFlatSpec with Matchers {
     shown("t: '#echo($h)*'\nh: x\nk { #source($t)* }") shouldBe "t: \"#echo($h)*\"\nh: x\nk:\n  a: x\n"
   }
 
-  it should "report a marker that fails in an argument of an early call" in {
-    errors("k: #echo(\"\"\"fails\n  v\n  \"\"\")") shouldBe List(MarkerFailed(at(1, 13), "fails", Problem("no")))
+  it should "report a block's formatter that fails in an argument of an early call" in {
+    errors("k: #echo(\"\"\"; fails\n  v\n  \"\"\")") shouldBe
+      List(TransformerFailed(at(1, 15), "fails", Problem("no")))
   }
 
   it should "count what it gives against the node limit" in {
@@ -204,7 +193,7 @@ class LateCallTest extends AnyFlatSpec with Matchers {
   }
 
   it should "take a marked argument as late as what it marks" in {
-    shown("h: x\nk: #cat(\"\"\"keeps\n  {$h}\n  \"\"\")") shouldBe "h: x\nk: x\n"
+    shown("h: x\nk: #cat(\"\"\"; keeps\n  {$h}\n  \"\"\")") shouldBe "h: x\nk: x\n"
   }
 
   it should "report a null given as text, and at the root, say why" in {
