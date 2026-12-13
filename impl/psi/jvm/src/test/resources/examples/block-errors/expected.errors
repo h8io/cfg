@@ -1,0 +1,14 @@
+6 errors in 1 source
+source.psi
+  2:13: unknown marker '|'; the block is read with no marker
+        hint: markers are '<', '>', '+' and a width in digits
+  7:18: marker '>' sets the indent a second time; the block is read with no marker
+        hint: keep one marker that sets the indent
+  10:12: marker '+' is given twice; the block is read with no marker
+         hint: keep one
+  15:10: width '02' has a leading zero; the block is read with no marker
+         hint: write it as '2'
+  20:13: a transformer among the markers of a block; the block is read with no marker
+         hint: put a formatter after a ';', as in '"""<; name'
+  25:12: the formatter cannot be read from here
+         hint: a formatter is a ';', then a chain of names with their arguments in parentheses or none, linked by '~>'
