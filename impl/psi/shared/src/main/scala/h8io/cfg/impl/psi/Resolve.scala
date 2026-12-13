@@ -143,7 +143,8 @@ private[psi] final class Resolve(
 
   /** A block's `value`, a scalar or a concatenation, with its `formatting` run over it: given the node the block stands
     * for at `id`, its text and its tag, what it gives is the block's text. A failure of the decoder is reported at the
-    * first link's name, and a `join` at the end counts the text it builds, as it does in a substitution.
+    * first link's name, and a `join` at the end counts the text it builds before it builds it, failing past the limit
+    * at its name.
     */
   private def block(id: Id, value: Tree.Value, formatting: Token.Formatting): Resolution = {
     val text = value match {
@@ -153,13 +154,8 @@ private[psi] final class Resolve(
       case other => throw new IllegalStateException("A formatter on a non-scalar at " + other.location.description)
     }
     text.flatMap { scalar =>
-      format(formatting, scalar, id, formatting.links.head.location).flatMap { pieces =>
-        val counted = formatting.links.last match {
-          case join: Token.Join =>
-            grow(0, pieces.foldLeft(0L)(_ + _.length), ConcatenationTooLong(join.location, limits.characterLimit))
-          case _: Token.Handled => Right(())
-        }
-        counted.map(_ => Some(scalar.copy(value = pieces.mkString)))
+      format(formatting, scalar, id, formatting.links.head.location, formatting.links.last.location).map {
+        case (formatted, _) => Some(scalar.copy(value = formatted))
       }
     }
   }
@@ -794,98 +790,103 @@ private[psi] final class Resolve(
     }
 
   /** A scalar of text, substitutions, each referring to a scalar or formatting what it refers to, and what calls gave;
-    * an optional substitution with nothing to refer to is empty.
+    * an optional substitution with nothing to refer to is empty. Each part is counted against the limit as it is found,
+    * a `join` at the end of a formatter before it builds its text, so that no more than the limit is ever held.
     */
   private def concatenation(id: Id, concatenation: Tree.Concatenation): Either[Failure, Tree.Scalar] = {
-    val parts = concatenation.parts.map[Either[Failure, (Vector[String], Option[PsiLocation])]] {
-      case Token.Text(text) => Right(Vector(text) -> None)
-      case Token.Called(text, location) => Right(Vector(text) -> Some(location))
-      // a late call: nothing reads as the empty string
-      case Token.Calling(late, None) =>
-        call(id, around(id), late)(_.text(late, _, depth(id))).map(_.fold(
-          Vector.empty[String] -> Option.empty[PsiLocation])(called => Vector(called.value) -> Some(called.location)))
-      case part: Token.Reference =>
-        val (path, optional, at) = (part.path, part.optional, part.location)
-        reference(path, optional, at, around(id)).flatMap {
-          case Some(Tree.Scalar(text, _, origin)) =>
-            Right(Vector(text) -> Some(ReferenceLocation(at, path.written, origin)))
-          case Some(other) => failed(NonScalarInConcatenation(at, path.written, other.location))
-          case None => Right(Vector.empty -> None)
-        }
-      case Token.Formatted(Token.Reference(path, optional, at), formatting) =>
-        aimed(path, optional, at, around(id)).flatMap {
-          case Some((target, found)) =>
-            format(formatting, found, target, at).map(_ -> Some(ReferenceLocation(at, path.written, found.location)))
-          case None => Right(Vector.empty -> None)
-        }
-      case Token.Calling(late, Some(formatting)) =>
-        call(id, around(id), late)(_.value(late, _, None, depth(id))).flatMap(
-          formatted(id, late, _, formatting))
-      case Token.Gave(call, value, formatting) => formatted(id, call, Some(value), formatting)
+    val at = concatenation.location
+    val parts = concatenation.parts.map[Either[Failure, (String, Option[PsiLocation])]] { part =>
+      val found: Either[Failure, (String, Boolean, Option[PsiLocation])] = part match {
+        case Token.Text(text) => Right((text, false, None))
+        case Token.Called(text, location) => Right((text, false, Some(location)))
+        // a late call: nothing reads as the empty string
+        case Token.Calling(late, None) =>
+          call(id, around(id), late)(_.text(late, _, depth(id))).map(
+            _.fold(("", false, Option.empty[PsiLocation]))(called => (called.value, false, Some(called.location))))
+        case part: Token.Reference =>
+          val (path, optional, location) = (part.path, part.optional, part.location)
+          reference(path, optional, location, around(id)).flatMap {
+            case Some(Tree.Scalar(text, _, origin)) =>
+              Right((text, false, Some(ReferenceLocation(location, path.written, origin))))
+            case Some(other) => failed(NonScalarInConcatenation(location, path.written, other.location))
+            case None => Right(("", false, None))
+          }
+        case Token.Formatted(Token.Reference(path, optional, location), formatting) =>
+          aimed(path, optional, location, around(id)).flatMap {
+            case Some((target, found)) =>
+              format(formatting, found, target, location, at).map { case (text, counted) =>
+                (text, counted, Some(ReferenceLocation(location, path.written, found.location)))
+              }
+            case None => Right(("", false, None))
+          }
+        case Token.Calling(late, Some(formatting)) =>
+          call(id, around(id), late)(_.value(late, _, None, depth(id))).flatMap(formatted(id, late, _, formatting, at))
+        case Token.Gave(call, value, formatting) => formatted(id, call, Some(value), formatting, at)
+      }
+      found.flatMap { case (text, counted, location) =>
+        (if (counted) Right(()) else grow(0, text.length, ConcatenationTooLong(at, limits.characterLimit)))
+          .map(_ => text -> location)
+      }
     }
-    failure(parts).toLeft(parts.collect { case Right(part) => part }).flatMap { parts =>
+    failure(parts).toLeft(parts.collect { case Right(part) => part }).map { parts =>
       val (texts, references) = parts.unzip
-      built(texts.flatten, concatenation.tag, concatenation.location, references.flatten.toList)
+      val location = references.flatten.toList match {
+        case Nil => at
+        case first :: rest => ConcatenationLocation(at, ::(first, rest))
+      }
+      Tree.Scalar(texts.mkString, concatenation.tag, location)
     }
   }
 
-  /** A scalar of `texts`, joined once their characters are counted against the limit, located at `location` with the
-    * substitutions and calls that gave them.
+  /** What `call` in a string at `id` gave, `value`, resolved below it and formatted by `formatting`, a `join` at its
+    * end failing past the limit at `at`; nothing, which calls no formatter, the empty string. Whether its text is
+    * counted already comes with it.
     */
-  private def built(
-      texts: Vector[String],
-      tag: Option[Tag],
-      location: SourceLocation,
-      references: List[PsiLocation]): Either[Failure, Tree.Scalar] =
-    grow(0, texts.foldLeft(0L)(_ + _.length), ConcatenationTooLong(location, limits.characterLimit)).map {
-      _ =>
-        val at = references match {
-          case Nil => location
-          case first :: rest => ConcatenationLocation(location, ::(first, rest))
-        }
-        Tree.Scalar(texts.mkString, tag, at)
-    }
-
-  /** What `call` in a string at `id` gave, `value`, resolved below it and formatted by `formatting`; nothing, which
-    * calls no formatter, the empty string.
-    */
-  private def formatted(id: Id, call: AST.Call, value: Option[AST.Value], formatting: Token.Formatting)
-      : Either[Failure, (Vector[String], Option[PsiLocation])] =
-    value.fold[Either[Failure, (Vector[String], Option[PsiLocation])]](Right(Vector.empty -> None)) { value =>
+  private def formatted(
+      id: Id,
+      call: AST.Call,
+      value: Option[AST.Value],
+      formatting: Token.Formatting,
+      at: SourceLocation): Either[Failure, (String, Boolean, Option[PsiLocation])] =
+    value.fold[Either[Failure, (String, Boolean, Option[PsiLocation])]](Right(("", false, None))) { value =>
       // what a call gives is a block, a sequence or a node built, never a substitution that could find nothing
       val position = Id.Key(Gave + call.location.toString, id)
       val tree = merging.tree(value)
       standing(position) = tree
       formattedAt += position
       resolve(position, tree).map(_.get).flatMap { found =>
-        format(formatting, found, Id.Root, call.location)
-          .map(_ -> Some(DirectiveLocation(call.location, call.name, found.location)))
+        format(formatting, found, Id.Root, call.location, at).map { case (text, counted) =>
+          (text, counted, Some(DirectiveLocation(call.location, call.name, found.location)))
+        }
       }
     }
 
-  /** The text `formatting` gives for `found`, the node at `id`, which the substitution or the call at `at` found, in
-    * pieces not joined yet, so that what they add is counted before it is built: each link given what the one before
-    * gave, the default decoder put before them and the default encoder after them if any, a `join` at the end giving
-    * its pieces. A failure of a link is reported at its name, of the decoder at `at`, and of the encoder at the last
-    * link's name; the types were checked along the chain when it was read.
+  /** The text `formatting` gives for `found`, the node at `id`, which the substitution or the call at `at` found, and
+    * whether it is counted against the limit already: each link given what the one before gave, the default decoder put
+    * before them and the default encoder after them if any. A `join` at the end counts its text before it builds it,
+    * failing past the limit at `tooLong`; any other text is the caller's to count. A failure of a link is reported at
+    * its name, of the decoder at `at`, and of the encoder at the last link's name; the types were checked along the
+    * chain when it was read.
     */
-  private def format(formatting: Token.Formatting, found: Tree.Value, id: Id, at: SourceLocation)
-      : Either[Failure, Vector[String]] = {
+  private def format(formatting: Token.Formatting, found: Tree.Value, id: Id, at: SourceLocation,
+      tooLong: SourceLocation)
+      : Either[Failure, (String, Boolean)] = {
     val node = wrap(id, found)
     val decoded = formatting.decoder.fold[Either[Failure, Any]](Right(node)) { case Token.Coding(tpe, decode) =>
       decode(node).fold(error => failed(DecoderFailed(at, tpe.toString, found.location, error)), Right(_))
     }
     val links = formatting.links
     links.last match {
-      case join: Token.Join => links.init.foldLeft(decoded)(_ flatMap transformed(_)).flatMap(joined(join, _))
+      case join: Token.Join =>
+        links.init.foldLeft(decoded)(_ flatMap transformed(_)).flatMap(joined(join, _, tooLong)).map(_ -> true)
       case last =>
         links.foldLeft(decoded)(_ flatMap transformed(_)).flatMap { value =>
           formatting.encoder match {
             case Some(Token.Coding(tpe, encode)) =>
               encode(value).fold(
                 error => failed(EncoderFailed(last.location, tpe.toString, error)),
-                text => Right(Vector(text.asInstanceOf[String])))
-            case None => Right(Vector(value.asInstanceOf[String]))
+                text => Right(text.asInstanceOf[String] -> false))
+            case None => Right(value.asInstanceOf[String] -> false)
           }
         }
     }
@@ -896,20 +897,22 @@ private[psi] final class Resolve(
     */
   private def transformed(link: Token.Link)(value: Any): Either[Failure, Any] =
     link match {
-      case join: Token.Join =>
-        joined(join, value).flatMap { pieces =>
-          grow(0, pieces.foldLeft(0L)(_ + _.length), ConcatenationTooLong(join.location, limits.characterLimit))
-            .map(_ => pieces.mkString)
-        }
+      case join: Token.Join => joined(join, value, join.location)
       case Token.Handled(name, _, location, function) =>
         function(value).fold(error => failed(TransformerFailed(location, name, error)), Right(_))
     }
 
-  /** What `join` gives for `value`, a node, in pieces not joined yet; its failure reported at its name. */
-  private def joined(join: Token.Join, value: Any): Either[Failure, Vector[String]] =
+  /** What `join` gives for `value`, a node, its length counted against the limit before it is built, and past the limit
+    * failing at `tooLong`; its failure reported at its name.
+    */
+  private def joined(join: Token.Join, value: Any, tooLong: SourceLocation): Either[Failure, String] =
     BuiltIn
-      .joined(join.separator, value.asInstanceOf[Node.Some])
-      .fold(error => failed(TransformerFailed(join.location, join.name, error)), Right(_))
+      .measured(join.separator, value.asInstanceOf[Node.Some])
+      .fold(
+        error => failed(TransformerFailed(join.location, join.name, error)),
+        joining =>
+          grow(0, joining.length, ConcatenationTooLong(tooLong, limits.characterLimit)).map(_ => joining.text)
+      )
 
   /** Counts `nodes` and `characters` more added to the tree, before they are built; past either limit the load fails,
     * with `error` the first time and silently after, nothing more being built.
