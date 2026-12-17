@@ -606,10 +606,10 @@ key: !'C:\keys\k1'
   own, `ISecret`, because a secret is read as any scalar is: a program's `case s: Node.IScalar[?]`
   goes on reading a value a file has since marked, where a sibling of `IScalar` would turn it into
   "not a scalar" and add a case to every exhaustive match over `ISome`; and `IScalar`, a final case
-  class, cannot be extended. Last and with a default, a node is still built as
-  `IScalar(id, tag, value, location)`; its extractor takes five, a break of every pattern
-  `IScalar(_, _, value, _)`. `copy` keeps the flag, equality counts it, a secret and the same text
-  in the clear being two values, and `toString` is overridden to show `***`. Only `impl/psi` sets it for now; `impl/yaml`
+  class, cannot be extended. Last and with a default, a node is still built as `IScalar(id, tag,
+  value, location)`; its extractor takes five, a break of every pattern `IScalar(_, _, value, _)`.
+  `copy` keeps the flag, equality counts it, a secret and the same text in the clear being two
+  values, and `toString` is overridden to show `***`. Only `impl/psi` sets it for now; `impl/yaml`
   and `impl/hocon` have no spelling for it (§13 item 17). A handler gives a secret scalar by setting
   it, as it gives a tag; in JavaScript, by a helper as `tagged(…)` is.
 - **Errors** do not quote a secret (§11).
