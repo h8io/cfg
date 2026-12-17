@@ -288,4 +288,31 @@ class MergeTest extends AnyFlatSpec with Matchers {
     Tree.Secret(sub).location shouldBe at
     AST.Secret(AST.Scalar("x", Some(Tag("t", at)), at)).location shouldBe at
   }
+
+  "Merge.secretAt" should "find a secret written as one wherever it stands, and Merge.site its place" in {
+    val at = loc(1, 1)
+    val call = AST.Call("d", Vector.empty, at)
+    val x = Path(0, Id.Key("x", Id.Root))
+    def stepped(statement: AST.Statement): Tree.Map =
+      Tree.Map(Vector.empty, immutable.Map.empty, None, at,
+        Vector(Tree.Step.Statements(Vector(statement))))
+    Merge.secretAt(Tree.Injection(x, optional = false, at, secret = true)) shouldBe Some(at)
+    Merge.secretAt(Tree.Injection(x, optional = false, at)) shouldBe None
+    Merge.secretAt(Tree.CalledElements(call, secret = true)) shouldBe Some(at)
+    Merge.secretAt(Tree.Secret(Tree.Substitution(x, optional = false, None, at))) shouldBe Some(at)
+    Merge.secretAt(stepped(AST.InjectionStatement(x, optional = false, at, None, secret = true))) shouldBe Some(at)
+    Merge.secretAt(stepped(AST.DirectiveStatement(call, None, secret = true))) shouldBe Some(at)
+    Merge.secretAt(stepped(AST.DirectiveStatement(call, None))) shouldBe None
+    val sub = Tree.Substitution(x, optional = false, None, at)
+    Merge.hides(Tree.Null(None, at)) shouldBe true
+    Merge.hides(Tree.Secret(sub)) shouldBe true
+    Merge.hides(sub) shouldBe false
+    Merge.hides(Tree.Sequence(Vector(Scalar("a", None, at, secret = true)), None, at)) shouldBe true
+    Merge.hides(Tree.Sequence(Vector(Scalar("a", None, at)), None, at)) shouldBe false
+    Merge.hides(Tree.Concatenation(Vector(Text("a")), None, at, secret = true)) shouldBe true
+    Merge.site(ConcatenationLocation(at, ::(loc(2, 2), Nil))) shouldBe at
+    Merge.site(MergedLocation(ReferenceLocation(at, "x", loc(2, 2)), ::(loc(3, 3), Nil))) shouldBe at
+    for (nowhere <- List(NoSourceLocation, SystemPropertyLocation("p"), EnvironmentLocation("e")))
+      Merge.site(nowhere) shouldBe SourceLocation("", 1, 1)
+  }
 }

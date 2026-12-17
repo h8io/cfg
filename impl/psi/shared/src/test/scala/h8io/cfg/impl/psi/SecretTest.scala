@@ -269,4 +269,63 @@ class SecretTest extends AnyFlatSpec with Matchers {
     errors("b { !#plain(x) }") shouldBe List(UnmarkedInjection(at(1, 6)))
     errors("b:\n  !\"x\"\n  v: y") shouldBe List(ValueAmongFields(at(2, 3)))
   }
+
+  "A secret replaced" should "be replaced by a value marked secret, or null" in {
+    secrets("p: !\"a\"\np: !\"b\"") shouldBe List("p")
+    loaded("p: !\"a\"\np: null")("p") shouldBe a[Node.INull[?]]
+    secrets("p: !\"a\"\np := !\"b\"\nq: ![1]\nq: ![2]\nr: !{ s: 1 }\nr: !{ s: 2 }") shouldBe List("p", "q[0]", "r.s")
+    errors("p: !\"a\"\np: \"b\"") shouldBe List(SecretOverridden(at(2, 4), at(1, 5)))
+    errors("p: !\"a\"\np := b") shouldBe List(SecretOverridden(at(2, 6), at(1, 5)))
+    errors("p: ![a]\np: [b]") shouldBe List(SecretOverridden(at(2, 4), at(1, 6)))
+    errors("x: 1\np: !\"a{$x}\"\np: b") shouldBe List(SecretOverridden(at(3, 4), at(2, 5)))
+  }
+
+  it should "be checked key by key in a map merged into a map, and as a whole otherwise" in {
+    secrets("db: !{ u: x, p: y }\ndb { h: z }") shouldBe List("db.u", "db.p")
+    errors("db: !{ u: x, p: y }\ndb { p: w }") shouldBe List(SecretOverridden(at(2, 9), at(1, 17)))
+    errors("db: !{ u: x }\ndb := { h: z }") shouldBe List(SecretOverridden(at(2, 7), at(1, 11)))
+    errors("db: !{ u: x }\ndb: [1]") shouldBe List(SecretOverridden(at(2, 5), at(1, 11)))
+    errors("a { b { c: !\"x\" } }\na: y") shouldBe List(SecretOverridden(at(2, 4), at(1, 13)))
+    errors("a { b: [1, !\"x\"] }\na: y") shouldBe List(SecretOverridden(at(2, 4), at(1, 13)))
+    errors("x { q: 1 }\na { $x*, b: !\"s\" }\na: y") shouldBe List(SecretOverridden(at(3, 4), at(2, 14)))
+    errors("x { q: 1 }\na { $x*, b { c: !\"s\" } }\na: y") shouldBe List(SecretOverridden(at(3, 4), at(2, 18)))
+    errors("x { q: 1 }\na { $x*, b: [!\"s\"] }\na: y") shouldBe List(SecretOverridden(at(3, 4), at(2, 15)))
+    errors("x { q: 1 }\na { $x*, !$x* }\na: y") shouldBe List(SecretOverridden(at(3, 4), at(2, 11)))
+    errors("x { q: 1 }\na { $x*, !#echo(a: 1)* }\na: y") shouldBe
+      List(SecretOverridden(at(3, 4), DirectiveLocation(at(2, 11), "echo", at(2, 20))))
+    errors("x { q: 1 }\na { $x*, b: #echo(a: !'1')* }\na: y") shouldBe
+      List(SecretOverridden(at(3, 4), DirectiveLocation(at(2, 13), "echo", at(2, 13))))
+    secrets("x { q: 1 }\na { $x*, b: x }\na: y") shouldBe Nil
+  }
+
+  it should "be checked as written, not by what a substitution finds" in {
+    errors("x: !\"s\"\np: !\"a\"\np: $x") shouldBe List(SecretOverridden(at(3, 4), at(2, 5)))
+    secrets("x: !\"s\"\np: !\"a\"\np: !$x") shouldBe List("x", "p")
+    // a secret only by what it found is not checked
+    secrets("x: !\"s\"\np: $x\np: y") shouldBe List("x")
+  }
+
+  it should "be checked once a substitution, an injection or a call after it is resolved" in {
+    secrets("p: !\"a\"\np: $?missing") shouldBe List("p")
+    errors("y: v\np: !\"a\"\np: $?y") shouldBe List(SecretOverridden(at(3, 4), at(2, 5)))
+    loaded("y: null\np: !\"a\"\np: $?y")("p") shouldBe a[Node.INull[?]]
+    // what it finds secret, written with no '!'
+    errors("y: !\"v\"\np: !\"a\"\np: $?y") shouldBe List(SecretOverridden(at(3, 4), at(2, 5)))
+    errors("x { p: w }\ndb: !{ p: y }\ndb: $x") shouldBe List(SecretOverridden(at(3, 5), at(2, 11)))
+    secrets("x { p: w }\ndb: !{ p: y }\ndb: !$x") shouldBe List("db.p")
+    errors("x: v\ndb: !{ p: y }\ndb: $x") shouldBe List(SecretOverridden(at(3, 5), at(2, 11)))
+    errors("x: s\ny { u: 1 }\na: !$x\na: $y") shouldBe List(SecretOverridden(at(4, 4), at(3, 5)))
+    secrets("x: s\ny { u: 1 }\na: !$x\na: !$y") shouldBe List("a.u")
+    secrets("a: !\"s\"\na: $?y*") shouldBe List("a")
+    errors("y: [1]\na: !\"s\"\na: $?y*") shouldBe List(SecretOverridden(at(3, 4), at(2, 5)))
+    errors("y: v\na: !\"s\"\na: #plain($y)") shouldBe List(SecretOverridden(at(3, 4), at(2, 5)))
+    secrets("y: v\na: !\"s\"\na: !#plain($y)") shouldBe List("a")
+    errors("x { p: w }\ndb: !{ p: y }\ndb { $x* }") shouldBe List(SecretOverridden(at(3, 6), at(2, 11)))
+    secrets("x { p: w }\ndb: !{ p: y }\ndb { !$x* }") shouldBe List("x.p", "db.p").tail
+  }
+
+  it should "be checked wherever values merge, in an argument and in what follows an injection" in {
+    errors("a: #echo(a: { p: !\"x\", p: y })") shouldBe List(SecretOverridden(at(1, 27), at(1, 19)))
+    errors("x { q: 1 }\ndb { $x*, p: !\"s\", p: t }") shouldBe List(SecretOverridden(at(2, 23), at(2, 15)))
+  }
 }

@@ -58,13 +58,13 @@ final class PsiLoader private[psi] (settings: Settings, transformers: Transforme
           val located = rest.map { case (document, name, _) => (document, SourceLocation(name, 1, 1)) }
           val calls =
             new Expand.Calls(handlers, disabled, transformers, limits)
-          val tree = Merge(::((document, SourceLocation(name, 1, 1)), located)).value
-          val (merged, late) = Resolve.within(tree, limits, calls)
+          val tree = Merge(::((document, SourceLocation(name, 1, 1)), located))
+          val (merged, late) = Resolve.within(tree.value, limits, calls)
           // merging and resolving go by key, not by source: the errors are put back in the order of the sources,
           // those directives parsed right after the one that parsed them, and those late calls parsed last
           val sources = (name :: included) ++ rest.flatMap { case (_, name, included) => name :: included } ++ late
           // a late call's read past the read limit is the load's error, as any read's is
-          val errors = PsiLoader.distinct(merged.errors) ++ limits.read.error
+          val errors = PsiLoader.distinct(tree.errors ++ merged.errors) ++ limits.read.error
           Result(MapImpl(Id.Root, merged.value), errors.sortBy(_.location.order(sources)))
         case Nil => Result.pure(MapImpl(Id.Root, Tree.Map.empty(None, NoSourceLocation)))
       }).toEither

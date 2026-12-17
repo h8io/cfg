@@ -26,6 +26,10 @@ class SyntaxMessageTest extends AnyFlatSpec with Matchers {
       (("a tag after '!', which goes before it", Some("write the tag first, as in '@tag !\"value\"'")))
     text(SecretBareValue(at, "'!x'")) shouldBe
       (("'!' before '!x', a bare value it cannot mark", Some("quote the value, as in '!\"value\"'")))
+    text(SecretOverridden(at, SourceLocation("s", 2, 3))) shouldBe
+      ((
+        "a secret replaced by a value not marked secret; the secret is defined at s:2:3",
+        Some("write '!' before the value, as in '!\"value\"', or null to drop the secret")))
     text(SecretAmongFields(at)) shouldBe
       ((
         "'!' among fields, where it marks only an injection",

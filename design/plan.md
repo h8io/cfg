@@ -396,7 +396,8 @@ belongs: the format in `format.md`, the build and the conventions in `AGENTS.md`
    - **8b** Psi: `!` read by the lexer and the parser, its errors; marked values carried through
      `Expand`, `Merge` and `Resolve`, spreading as `format.md` §5 says; `wrap` building
      `ISecretScalar`, `Render` writing `!"***"`. Done.
-   - **8c** Psi: a secret stays one, `SecretOverridden`, in `Merge` and in `Resolve`'s layers.
+   - **8c** Psi: a secret stays one, `SecretOverridden`, in `Merge` and in `Resolve`'s layers,
+     as far as what is written tells. Done.
    - **8d** Psi: errors that quote no secret, a handler's error given one reported by name.
    - **8e** `@h8io/psi`, the docs and the examples; what the editor plugins follow named in the PR.
 

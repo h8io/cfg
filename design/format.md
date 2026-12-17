@@ -1024,9 +1024,15 @@ password: null            // allowed: null hides nothing
   sequence, a scalar over a map, anything after `:=`, is marked as a whole, even when it drops the
   secret rather than replaces it: the property belongs to the key until a marked value takes it on.
 - `null` is allowed unmarked, the one exception, and `$?x` finding nothing replaces nothing.
-- An earlier value secret by what it took, `a: $pw` with `pw` secret, is a secret as any; the check
-  then waits for it, as a merge with a substitution waits (below). The rule is one wherever the
-  merge happens, in phase 3 or in phase 4.
+- What is checked of the earlier value is what is written too: a `!` in it, at any depth, or what a
+  `!` marked once resolved. A value secret only by what a substitution or a call found, `a: $pw`
+  with `pw` secret, is no secret to this rule when a value replaces it outright: that value is
+  dropped as the sources merge, before anything is resolved, and resolving it only to look would
+  report its errors, count against the limits and make its calls (session 60). Where a substitution,
+  an injection or a call replaces a secret, the check waits for what it finds, as a merge with one
+  waits (below), and what it finds is checked by its own `!`, as written; inside a map merged key by
+  key a value found secret keeps a secret one, there being no `!` to write at its key. The rule is
+  one wherever the merge happens, in phase 3 or in phase 4.
 
 **Explicit replacement — `:=`.** A field written with `:=` discards whatever the key held before and
 takes the new value as is, with its own tag:
@@ -3870,3 +3876,13 @@ Fixed on a fifth review, put to the user with the fixes:
     `extending.md`, `java.md`;
   - the editor plugins: they read `!` before a value, highlight it, and fold and outline a marked
     block as any; the errors come with a bump to the release.
+- **A secret replaced, as far as what is written tells** (session 60, while coding step 8c). §7 had
+  an earlier value secret by what it took, `a: $pw`, checked as any once resolved. But a value
+  replaced outright, `a: "y"` over it, is dropped by the merge before anything is resolved: keeping
+  it to resolve apart would report the errors of a value nobody uses, count it against the limits,
+  and make its late calls, reading files or the network for a value thrown away; resolving it with
+  its calls left out leaves a call given a secret unchecked anyway. Decided with the user: what is
+  checked is what is written, of the earlier value as of the later, a `!` at any depth in it; a
+  secret only taken through a substitution and replaced outright is not checked, its `!` standing
+  where it was taken from. Where layers wait anyway, a substitution, an injection or a call
+  replacing a secret, the check waits with them. To `caveats.md` in step 8e.
