@@ -341,3 +341,54 @@ below are settled when it starts. The rest of this section is the step as first 
 - `CLAUDE.md` (module layout and a loader section) and `README.md`.
 - `format.md`: status block says what is implemented; §1's note on `impl/yaml` is out of date.
 - Remove `publish / skip`.
+
+## Towards 1.0
+
+Drawn up in session 60 (2026-12-17), the steps above long done and the format changing only point
+by point: what separates the project from 1.0. sbt-dynver gives every artifact one version, so
+`cfg`, `cfg-hocon`, `cfg-yaml`, `cfg-psi`, its companions and `@h8io/psi` reach it together. Items
+1–4 are the user's to decide; 5–7 follow from them. An item's status turns to `done`, with its PR,
+once it is done or decided, and a decision is recorded where it belongs: the format in `format.md`,
+the build and the conventions in `AGENTS.md`.
+
+| # | Item | Status |
+|---|---|---|
+| 1 | A real consumer: xi on cfg | open |
+| 2 | `h8io.reflect` at 1.0 | open |
+| 3 | Scala 3 idioms before or never | open |
+| 4 | Compatibility of the errors | open |
+| 5 | MiMa and tasty-mima | open |
+| 6 | Which artifacts 1.0 promises for | open |
+| 7 | What the contract covers | open |
+
+1. **A real consumer.** The API — `PsiBuilder`, `Directive`, `Transformer`, the errors, `Node` —
+   has been used by no code but this repository's; the editor plugins call `Psi.check` alone, and
+   xi, the consumer it was made for, is still on cfg-schema 0.0.12. After 1.0 every awkwardness
+   found in use is a 2.0 or lived with, so xi moves to cfg 0.x first, and what it runs into is
+   fixed here. Its answer may change those of items 3 and 4, so it comes first.
+2. **`h8io.reflect` at 1.0.** `Transformer` exposes `in: Type[I]` and `out: Type[O]`, so a binary
+   break in reflect, at 0.2.2, breaks cfg's users. Reflect reaches 1.0 before cfg or with it, or
+   its `Type` leaves cfg's public API.
+3. **Scala 3 idioms before 1.0 or never in the API.** `AGENTS.md` plans idiomatic Scala 3 —
+   `enum`, `extension`, no package objects — with sources by version. A public `sealed trait` that
+   becomes an `enum` on Scala 3 breaks its users, so either it is done before 1.0, or the public
+   types stay as they are and only the implementation moves.
+4. **Compatibility of the errors** (`format.md` §12). The errors are case classes and `PsiError`
+   is sealed: after 1.0 a field added to an error breaks its `apply`, `unapply` and `copy`, and a
+   new error breaks an exhaustive match. To decide: unseal `PsiError` (new errors compatible, no
+   exhaustive check), promise only `message`, `hint` and `location`, or take the public errors off
+   case classes.
+5. **MiMa and tasty-mima.** Deferred to 1.0 in session 23; neither is set up. Which modules they
+   check follows from item 6; `pages`, `cfg-all` and `psiNpm` are not on Maven Central. The
+   declarations of `@h8io/psi`, `index.d.ts`, are written by hand and have no such check.
+6. **Which artifacts 1.0 promises for.** `cfg-hocon` is for trusted input only, with no depth
+   limit (`format.md` §13 item 10), and reaches 1.0 with the rest; whether it is held to the same
+   promise, and whether `@h8io/psi`'s declarations are, is to be said.
+7. **What the contract covers** besides the API. The texts of the messages are no contract
+   (`format.md` §11); nothing says whether the default limits (128 levels, 1 000 000 nodes, …),
+   what `Render` and the views' `toString` write, and what `Psi.check` reports are.
+
+Not in the way: the parked items of `format.md` §13 (1, 6, 15, 16). What they wait for is an
+error or reserved in the syntax today (`@-name`, `^`), so each can come after 1.0 without breaking
+a file. Nor is a version marker in a file needed while every change after 1.0 only lifts a
+restriction.
