@@ -104,7 +104,7 @@ private[psi] object Render {
         val _ = out += ' '
         contents(out, element, level + 1, onDash = true)
       // a scalar that would read as a field after a `- ` is quoted
-      case Tree.Scalar(text, _, _) if bare(text) && field(text) =>
+      case Tree.Scalar(text, _, _, false) if bare(text) && field(text) =>
         tag(out, element)
         val _ = out += ' '
         quoted(out, Vector(Text(text)))
@@ -125,19 +125,28 @@ private[psi] object Render {
   /** A value on one line: a scalar, `null`, a substitution, or an empty map or sequence. */
   private def oneLine(out: StringBuilder, value: Tree.Value): Unit = {
     value match {
-      case Tree.Scalar(text, _, _) => if (bare(text)) out ++= text else quoted(out, Vector(Text(text)))
+      // its text never written out
+      case Tree.Scalar(_, _, _, true) => out ++= "!\"***\""
+      case Tree.Scalar(text, _, _, false) => if (bare(text)) out ++= text else quoted(out, Vector(Text(text)))
       case Tree.Null(_, _) => out ++= "null"
       case _: Tree.Map => out ++= "{}"
       case _: Tree.Sequence => out ++= "[]"
       case Tree.Substitution(path, optional, _, _) => reference(out, path, optional)
-      case Tree.Injection(path, optional, _) => reference(out, path, optional, marked = true)
+      case Tree.Injection(path, optional, _, secret) =>
+        if (secret) out += '!'
+        reference(out, path, optional, marked = true)
+      case Tree.Secret(marked) =>
+        out += '!'
+        oneLine(out, marked)
       case Tree.Contents(AST.Injected.Referring(r), _, _) => reference(out, r.path, r.optional, marked = true)
       // what a call gives, or will give, has no source to write it as
       case called @ (_: Tree.Contents | _: Tree.Called | _: Tree.CalledElements) =>
         throw new IllegalStateException("A call's node at " + called.location.description + " with no source")
       case layers @ (_: Tree.Layers | _: Tree.Kept) =>
         throw new IllegalStateException("Layers at " + layers.location.description + " with no key to write again")
-      case Tree.Concatenation(parts, _, _) => quoted(out, parts)
+      case Tree.Concatenation(parts, _, _, secret) =>
+        if (secret) out += '!'
+        quoted(out, parts)
       // a block's formatter runs as the tree is resolved, and only a resolved tree is shown
       case formatted: Tree.FormattedBlock =>
         throw new IllegalStateException("An unresolved block's formatter at " + formatted.location.description)
@@ -170,7 +179,7 @@ private[psi] object Render {
     out += '"'
     parts.foreach {
       case Text(text) => escape(out, text)
-      case Called(text, _) => escape(out, text)
+      case Called(text, _, _) => escape(out, text)
       case Reference(path, optional, _) =>
         val _ = out ++= (if (optional) "{$?" else "{$") ++= path.written += '}'
       case Formatted(Reference(path, optional, _), formatting) =>

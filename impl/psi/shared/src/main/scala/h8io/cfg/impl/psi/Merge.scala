@@ -30,9 +30,10 @@ private[psi] final class Merge {
     statements.foldLeft(map) {
       case (map, statement) if map.steps.nonEmpty => map.copy(steps = Merge.step(map.steps, statement))
       case (map, AST.Field(keys, operator, value, _)) => field(map, keys, operator, value)
-      case (map, AST.InjectionStatement(path, optional, location, _)) =>
-        map.copy(steps = Vector(Tree.Step.Injection(path, optional, location)))
-      case (map, AST.DirectiveStatement(call, _)) => map.copy(steps = Vector(Tree.Step.Call(late(call))))
+      case (map, AST.InjectionStatement(path, optional, location, _, secret)) =>
+        map.copy(steps = Vector(Tree.Step.Injection(path, optional, location, secret)))
+      case (map, AST.DirectiveStatement(call, _, secret)) =>
+        map.copy(steps = Vector(Tree.Step.Call(late(call), secret)))
     }
 
   /** `keys: value`, the operator applying to the last key, every key before it a block at its key. */
@@ -57,6 +58,11 @@ private[psi] final class Merge {
     */
   private def merged(earlier: Tree.Value, value: AST.Value): Tree.Value =
     (earlier, value) match {
+      case (earlier, AST.Secret(marked)) =>
+        Merge.pushed(marked) match {
+          case AST.Secret(leaf) => Merge.secretly(merged(earlier, leaf))
+          case pushed => merged(earlier, pushed)
+        }
       case (map: Tree.Map, AST.Block(statements, tag, location)) =>
         block(map.copy(tag = tag.orElse(map.tag), location = Merge.again(location, map.location)), statements)
       case (earlier: Tree.Layer, AST.Substitution(path, optional, tag, location)) =>
@@ -80,6 +86,11 @@ private[psi] final class Merge {
   /** A value with nothing before it to merge with. */
   private[psi] def tree(value: AST.Value): Tree.Value =
     value match {
+      case AST.Secret(marked) =>
+        Merge.pushed(marked) match {
+          case AST.Secret(leaf) => Merge.secretly(tree(leaf))
+          case pushed => tree(pushed)
+        }
       case AST.Scalar(text, tag, location) => Tree.Scalar(text, tag, location)
       case AST.Null(tag, location) => Tree.Null(tag, location)
       case AST.Block(statements, tag, location) => block(Tree.Map.empty(tag, location), statements)
@@ -105,6 +116,9 @@ private[psi] final class Merge {
   /** An element of a sequence, where a substitution may be an injection. */
   private def element(element: AST.Element): Tree.Value =
     (element.value, element.put) match {
+      case (AST.Secret(AST.Substitution(path, optional, _, location)), AST.Put.Elements) =>
+        Tree.Injection(path, optional, location, secret = true)
+      case (AST.Secret(AST.DirectiveValue(call, _)), AST.Put.Elements) => Tree.CalledElements(late(call), secret = true)
       case (AST.Substitution(path, optional, _, location), AST.Put.Elements) => Tree.Injection(path, optional, location)
       case (AST.DirectiveValue(call, _), AST.Put.Elements) => Tree.CalledElements(late(call))
       case (value, _) => tree(value)
@@ -132,9 +146,9 @@ private[psi] object Merge {
   private[psi] def steps(statements: Vector[AST.Statement]): Vector[Tree.Step] =
     statements.foldLeft(Vector.empty[Tree.Step]) {
       case (steps, statement) if steps.nonEmpty => step(steps, statement)
-      case (_, AST.InjectionStatement(path, optional, location, _)) =>
-        Vector(Tree.Step.Injection(path, optional, location))
-      case (_, AST.DirectiveStatement(call, _)) => Vector(Tree.Step.Call(call))
+      case (_, AST.InjectionStatement(path, optional, location, _, secret)) =>
+        Vector(Tree.Step.Injection(path, optional, location, secret))
+      case (_, AST.DirectiveStatement(call, _, secret)) => Vector(Tree.Step.Call(call, secret))
       case (_, statement) => Vector(Tree.Step.Statements(Vector(statement)))
     }
 
@@ -143,12 +157,83 @@ private[psi] object Merge {
     */
   private def step(steps: Vector[Tree.Step], statement: AST.Statement): Vector[Tree.Step] =
     (statement, steps.last) match {
-      case (AST.InjectionStatement(path, optional, location, _), _) =>
-        steps :+ Tree.Step.Injection(path, optional, location)
-      case (AST.DirectiveStatement(call, _), _) => steps :+ Tree.Step.Call(call)
+      case (AST.InjectionStatement(path, optional, location, _, secret), _) =>
+        steps :+ Tree.Step.Injection(path, optional, location, secret)
+      case (AST.DirectiveStatement(call, _, secret), _) => steps :+ Tree.Step.Call(call, secret)
       case (_, Tree.Step.Statements(statements)) => steps.init :+ Tree.Step.Statements(statements :+ statement)
       case _ => steps :+ Tree.Step.Statements(Vector(statement))
     }
+
+  /** `marked`, written after a `!`, with the mark pushed down to its scalars: a block whose fields are each marked, its
+    * injections and late calls among them; a sequence whose elements are; `null`, which hides nothing, as it is; and
+    * what is known only once resolved, or a scalar, marked itself.
+    */
+  private[psi] def pushed(marked: AST.Value): AST.Value =
+    marked match {
+      case block: AST.Block => block.copy(statements = block.statements.map(secret))
+      case sequence: AST.Sequence =>
+        sequence.copy(elements = sequence.elements.map(e => e.copy(value = AST.Secret(e.value))))
+      case nul: AST.Null => nul
+      case leaf => AST.Secret(leaf)
+    }
+
+  /** A statement of a block written after a `!`, or given by a call one of whose arguments held a secret. */
+  private[psi] def secret(statement: AST.Statement): AST.Statement =
+    statement match {
+      case field: AST.Field => field.copy(value = AST.Secret(field.value))
+      case injection: AST.InjectionStatement => injection.copy(secret = true)
+      case call: AST.DirectiveStatement => call.copy(secret = true)
+    }
+
+  /** What a value written after a `!`, `merged`, comes to: a scalar secret, and what is known only once resolved
+    * marked, the last of layers when it was merged over others.
+    */
+  private[psi] def secretly(merged: Tree.Value): Tree.Value =
+    merged match {
+      case Tree.Layers(layers) => Tree.Layers(layers.init :+ hidden(layers.last))
+      case other => hidden(other)
+    }
+
+  /** `value` with every scalar it holds or will hold secret, at any depth: a scalar or a string marked, and what is
+    * known only once resolved marked to be, or wrapped in a [[Tree.Secret]]; `null` as it is.
+    */
+  private[psi] def hidden(value: Tree.Value): Tree.Value =
+    value match {
+      case scalar: Tree.Scalar => scalar.copy(secret = true)
+      case concatenation: Tree.Concatenation => concatenation.copy(secret = true)
+      case Tree.FormattedBlock(inner, formatting) => Tree.FormattedBlock(hidden(inner), formatting)
+      case sequence: Tree.Sequence => hidden(sequence)
+      case injection: Tree.Injection => injection.copy(secret = true)
+      case called: Tree.CalledElements => called.copy(secret = true)
+      case layer: Tree.Layer => hidden(layer)
+      case nul: Tree.Null => nul
+    }
+
+  /** A layer with every scalar it holds or will hold secret, as [[hidden]] says. */
+  private def hidden(layer: Tree.Layer): Tree.Layer =
+    layer match {
+      case map: Tree.Map => hidden(map)
+      case Tree.Layers(layers) => Tree.Layers(layers.map(hidden(_: Tree.Layer)))
+      case Tree.Kept(kept) => Tree.Kept(hidden(kept))
+      case marked: Tree.Secret => marked
+      case other => Tree.Secret(other)
+    }
+
+  /** A map with every scalar it holds or will hold secret, what its steps bring among them, as [[hidden]] says. */
+  private[psi] def hidden(map: Tree.Map): Tree.Map =
+    map.copy(
+      entries = map.entries.map { case (key, value) => key -> hidden(value) },
+      steps = map.steps.map {
+        case injection: Tree.Step.Injection => injection.copy(secret = true)
+        case call: Tree.Step.Call => call.copy(secret = true)
+        case Tree.Step.Statements(statements) => Tree.Step.Statements(statements.map(secret))
+        case Tree.Step.Graft(content) => Tree.Step.Graft(hidden(content))
+      }
+    )
+
+  /** A sequence with every scalar it holds or will hold secret, as [[hidden]] says. */
+  private[psi] def hidden(sequence: Tree.Sequence): Tree.Sequence =
+    sequence.copy(elements = sequence.elements.map(hidden(_: Tree.Value)))
 
   /** The location of a map written at `earlier` and again at `site`. */
   private[psi] def again(site: PsiLocation, earlier: PsiLocation): MergedLocation =

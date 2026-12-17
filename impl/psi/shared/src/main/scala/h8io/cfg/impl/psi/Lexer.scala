@@ -296,6 +296,7 @@ private[psi] final class Lexer(
         offset += 1
         name(MissingDirectiveName.apply, start).fold[Kind](End)(Directive.apply)
       case '@' => tag(start)
+      case '!' if marks(offset + 1) => advance(1, Secret)
       case '-' if (atLineStart || afterDash) && (!has(offset + 1) || isBreak(offset + 1)) => advance(1, Dash)
       case c =>
         mode match {
@@ -304,6 +305,18 @@ private[psi] final class Lexer(
         }
     }
   }
+
+  /** Whether a `!` before `i` marks what follows it secret: a value in quotes, a substitution, a call, a block or a
+    * sequence touching it, a block below it at the end of its line, or a second `!` or a tag, which the parser reports.
+    * Before anything else it is text, as in `!hunter2`.
+    */
+  private def marks(i: Int): Boolean =
+    !has(i) || isNewline(i) ||
+      (text.charAt(i) match {
+        case '"' | '\'' | '#' | '{' | '[' | '!' | '@' => true
+        case '$' => text.startsWith("${", i) || startsBare(i)
+        case _ => false
+      })
 
   private def advance(by: Int, kind: Kind): Kind = {
     offset += by

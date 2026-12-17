@@ -1,0 +1,272 @@
+package h8io.cfg.impl.psi
+
+import h8io.cfg.impl.psi.Registering.*
+import h8io.cfg.{Id, Node, Tag}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+
+class SecretTest extends AnyFlatSpec with Matchers {
+  private def at(line: Int, column: Int): SourceLocation = SourceLocation("s", line, column)
+
+  /** Gives its arguments as a map, `a` and `b`, both optional. */
+  private object Echo extends Directive {
+    val parameters: Seq[Parameter] = Seq(Parameter("a", required = false), Parameter("b", required = false))
+
+    def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
+      Right(Fragment(arguments))
+  }
+
+  /** Gives the text of its argument `a`, plain. */
+  private object Plain extends Directive {
+    val parameters: Seq[Parameter] = Seq(Parameter("a", required = true))
+
+    def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
+      Directive.text(arguments, "a").map(a => Fragment(Node.IPlainScalar(Id.Root, None, a.mkString, context.location)))
+  }
+
+  /** Gives a secret scalar of its own, whatever it is given. */
+  private object Hidden extends Directive {
+    val parameters: Seq[Parameter] = Seq.empty
+
+    def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
+      Right(Fragment(Node.ISecretScalar(Id.Root, None, "s3cr3t", context.location)))
+  }
+
+  /** Gives its argument `a`, a sequence, as it is. */
+  private object Elements extends Directive {
+    val parameters: Seq[Parameter] = Seq(Parameter("a", required = true))
+
+    def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
+      Right(Fragment(arguments("a").asInstanceOf[Node.ISome[Id]]))
+  }
+
+  /** Parses its argument `text` as a source. */
+  private object Parse extends Directive {
+    val parameters: Seq[Parameter] = Seq(Parameter("text", required = true))
+
+    def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
+      Directive.text(arguments, "text").map(text => context.parse("t", text.mkString))
+  }
+
+  private val loader: PsiLoader =
+    Psi.builder
+      .withDirectives("echo" -> Echo, "plain" -> Plain, "hidden" -> Hidden, "elements" -> Elements, "parse" -> Parse)
+      .withEnvironment(Map("USER" -> "admin"))
+      .build
+      .fold(e => fail(e.toString), identity)
+
+  private def loaded(text: String): Node.IMap[Id.Root] = loader.parse("s", text).fold(e => fail(e.toString), identity)
+
+  private def errors(text: String): List[PsiError] = loader.parse("s", text).fold(_.errors, root => fail(root.toString))
+
+  /** The paths of the scalars of `node`, each with its text and whether it is secret, in order. */
+  private def scalars(node: h8io.cfg.INode[?]): List[(String, String, Boolean)] =
+    node match {
+      case scalar: Node.IScalar[?] => List((scalar.id.path, scalar.value, scalar.isInstanceOf[Node.ISecretScalar[?]]))
+      case map: Node.IMap[?] => map.iterator.toList.flatMap(scalars)
+      case seq: Node.ISeq[?] => seq.iterator.toList.flatMap(scalars)
+      case _ => Nil
+    }
+
+  /** The paths of the secret scalars of `text`, loaded. */
+  private def secrets(text: String): List[String] = scalars(loaded(text)).collect { case (path, _, true) => path }
+
+  "A value written after a '!'" should "be a secret scalar, its text kept and never written out" in {
+    loaded("a: !\"p@ss\"")("a") shouldBe Node.ISecretScalar(Id.Key("a", Id.Root), None, "p@ss", at(1, 5))
+    loaded("a: !\"p@ss\"\nb: x").toString shouldBe "a: !\"***\"\nb: x\n"
+    loaded("a: [!\"p@ss\"]")("a").toString shouldBe "- !\"***\""
+  }
+
+  it should "be in quotes of any kind" in {
+    for (value <- List("!\"x\"", "!'x'", "!\"\"\"\n  x\n  \"\"\"", "!'''\n  x\n  '''"))
+      scalars(loaded("a: " + value)) shouldBe List(("a", "x", true))
+  }
+
+  it should "take the tag written before the '!'" in {
+    val a = loaded("a: @t !\"x\"")("a")
+    a shouldBe Node.ISecretScalar(Id.Key("a", Id.Root), Some(Tag("t", at(1, 4))), "x", at(1, 8))
+    loaded("a: @t !\"x\"").toString shouldBe "a: @t !\"***\"\n"
+  }
+
+  it should "leave a bare value, which it touches, as text" in {
+    scalars(loaded("a: !hunter2\nb: x!y\nc: [!]")) shouldBe
+      List(("a", "!hunter2", false), ("b", "x!y", false), ("c[0]", "!", false))
+  }
+
+  "A map or a sequence written after a '!'" should "have every scalar in it secret, its keys and length shown" in {
+    val text = "a: !{ u: x, p: y, n: null, s: [1, { q: 2 }], e: {}, f: [] }"
+    scalars(loaded(text)) shouldBe List(("a.u", "x", true), ("a.p", "y", true), ("a.s[0]", "1", true),
+      ("a.s[1].q", "2", true))
+    loaded(text)("a").asInstanceOf[Node.IMap[?]]("n") shouldBe a[Node.INull[?]]
+    loaded(text).toString shouldBe
+      "a:\n  u: !\"***\"\n  p: !\"***\"\n  n: null\n  s:\n    - !\"***\"\n    - q: !\"***\"\n  e: {}\n  f: []\n"
+    secrets("a: ![x, [y]]") shouldBe List("a[0]", "a[1][0]")
+  }
+
+  it should "be a block below a '!' ending the line of its key or its '- '" in {
+    secrets("a: !\n  u: x\n  p: y\nb: z") shouldBe List("a.u", "a.p")
+    secrets("a:\n  - !\n    u: x\n  - y") shouldBe List("a[0].u")
+    secrets("a: @t !\n  - x") shouldBe List("a[0]")
+    loaded("a: @t !\n  - x")("a").asInstanceOf[Node.ISome[?]].tag shouldBe Some(Tag("t", at(1, 4)))
+  }
+
+  it should "have what its injections and calls bring secret" in {
+    secrets("x { u: 1 }\na: !{ $x*, v: 2 }") shouldBe List("a.u", "a.v")
+    secrets("a: !{ #echo(a: 1)*, v: 2 }") shouldBe List("a.a", "a.v")
+    secrets("s: 1\na: !{ #echo(a: $s)*, v: 2 }") shouldBe List("a.a", "a.v")
+  }
+
+  it should "merge with what stands before it field by field, only what it brings secret" in {
+    scalars(loaded("a { u: x, v: y }\na: !{ u: z }")) shouldBe List(("a.u", "z", true), ("a.v", "y", false))
+    scalars(loaded("a: !{ u: x }\na { v: y }")) shouldBe List(("a.u", "x", true), ("a.v", "y", false))
+  }
+
+  "A substitution" should "carry a secret it finds to where it is grafted" in {
+    secrets("a: !\"x\"\nb: $a") shouldBe List("a", "b")
+    secrets("a: !{ u: x }\nb: $a\nc: $a.u") shouldBe List("a.u", "b.u", "c")
+  }
+
+  it should "find what it finds secret when written after a '!', the node it found left as it is" in {
+    secrets("a: x\nb: !$a") shouldBe List("b")
+    secrets("a { u: x, v: [y] }\nb: !$a\nc: $b.u\nd: $b.v") shouldBe List("b.u", "b.v[0]", "c", "d[0]")
+    // looked up through again and again, the same
+    secrets("a { u: x }\nb: !$a\nc: $b.u\nd: $b.u") shouldBe List("b.u", "c", "d")
+    secrets("a: !$?missing\nb: x") shouldBe Nil
+  }
+
+  it should "merge what it finds over what stands before it, only what it finds secret" in {
+    scalars(loaded("x { u: 1 }\na { v: 2 }\na: !$x")) shouldBe List(("x.u", "1", false), ("a.v", "2", false),
+      ("a.u", "1", true))
+    scalars(loaded("x: 1\na: 2\na: !$x")) shouldBe List(("x", "1", false), ("a", "1", true))
+    scalars(loaded("a: 2\na: !$?missing")) shouldBe List(("a", "2", false))
+    scalars(loaded("x { u: 1 }\na: !$x\na { v: 2 }")) shouldBe List(("x.u", "1", false), ("a.u", "1", true),
+      ("a.v", "2", false))
+    // what an injection after a key or a late call puts, a sequence or a map, merged over a map
+    secrets("x: [1]\na { v: 2 }\na: !$x*") shouldBe List("a[0]")
+    secrets("x { u: 1 }\na { v: 2 }\na: !$x*") shouldBe List("a.u")
+    secrets("s: 1\na { v: 2 }\na: !#echo(a: $s)") shouldBe List("a.a")
+    secrets("s: 1\na { v: 2 }\na: !#plain($s)") shouldBe List("a")
+  }
+
+  "An injection written after a '!'" should "put what it finds secret among fields, and the rest as it is" in {
+    scalars(loaded("a { u: x }\nb { !$a*, v: y }")("b")) shouldBe List(("b.u", "x", true), ("b.v", "y", false))
+    scalars(loaded("a { u: x }\nb:\n  !$a*\n  v: y")("b")) shouldBe List(("b.u", "x", true), ("b.v", "y", false))
+    secrets("a { u: x }\nb { !$?missing*, v: y }") shouldBe Nil
+  }
+
+  it should "put the elements it finds secret among elements" in {
+    scalars(loaded("a: [x, y]\nb: [!$a*, z]")("b")) shouldBe List(("b[0]", "x", true), ("b[1]", "y", true),
+      ("b[2]", "z", false))
+    secrets("a: [x]\nb:\n  - !$a*\n  - z\nc: $b[1]") shouldBe List("b[0]")
+    secrets("b: [!$?missing, z]\nc: $b[0]") shouldBe Nil
+    secrets("a: x\nb: [!$?a, z]\nc: $b[1]") shouldBe List("b[0]")
+  }
+
+  it should "put what it finds secret after a key" in {
+    secrets("a { u: x }\nb: !$a*") shouldBe List("b.u")
+    secrets("a: [x]\nb: !$a*") shouldBe List("b[0]")
+  }
+
+  "A string" should "be secret whole with a secret part" in {
+    secrets("a: !\"x\"\nb: \"u{$a}v\"\nc: \"u{$?missing}\"") shouldBe List("a", "b")
+    loaded("a: !\"x\"\nb: \"u{$a}v\"")("b").asInstanceOf[Node.IScalar[?]].value shouldBe "uxv"
+    secrets("a: x\nb: !\"u{$a}\"") shouldBe List("b")
+  }
+
+  it should "be secret with what a formatter made of a secret" in {
+    secrets("a: ![x, y]\nb: \"{$a; join(',')}\"") shouldBe List("a[0]", "a[1]", "b")
+    secrets("a: [x, !\"y\"]\nb: \"{$a; join(',')}\"") shouldBe List("a[1]", "b")
+    secrets("a: [x, y]\nb: \"{$a; join(',')}\"") shouldBe Nil
+  }
+
+  "What a call gives" should "be secret whole when an argument held a secret" in {
+    secrets("a: #echo(a: !\"x\", b: y)") shouldBe List("a.a", "a.b")
+    secrets("a: #echo(a: x, b: y)") shouldBe Nil
+    secrets("s: !\"x\"\na: #echo(a: $s, b: y)") shouldBe List("s", "a.a", "a.b")
+  }
+
+  it should "be secret given by a call with a secret argument, early or late, in any place" in {
+    // in a value
+    secrets("a: #plain(!\"x\")") shouldBe List("a")
+    secrets("s: !\"x\"\na: #plain($s)") shouldBe List("s", "a")
+    secrets("s: x\na: #plain($s)") shouldBe Nil
+    // among fields
+    secrets("b { #echo(a: !\"x\")*, v: y }") shouldBe List("b.a")
+    secrets("s: !\"x\"\nb { #echo(a: $s)*, v: y }") shouldBe List("s", "b.a")
+    // among elements
+    secrets("b: [#elements(![x, y])*, z]") shouldBe List("b[0]", "b[1]")
+    secrets("s: ![x]\nb: [#elements($s)*, z]") shouldBe List("s[0]", "b[0]")
+    // after a key
+    secrets("b: #echo(a: !\"x\")*") shouldBe List("b.a")
+    secrets("s: !\"x\"\nb: #echo(a: $s)*") shouldBe List("s", "b.a")
+    // in quotes
+    secrets("a: \"<{#plain(!'x')}>\"") shouldBe List("a")
+    secrets("s: !\"x\"\na: \"<{#plain($s)}>\"") shouldBe List("s", "a")
+    secrets("a: \"<{#elements(!['x']); join(',')}>\"") shouldBe List("a")
+    secrets("s: ![x]\na: \"<{#elements($s); join(',')}>\"") shouldBe List("s[0]", "a")
+  }
+
+  it should "be secret when written after a '!', in any place" in {
+    secrets("a: !#plain(x)") shouldBe List("a")
+    secrets("s: x\na: !#plain($s)") shouldBe List("a")
+    secrets("b { !#echo(a: x)*, v: y }") shouldBe List("b.a")
+    secrets("s: x\nb { !#echo(a: $s)*, v: y }") shouldBe List("b.a")
+    secrets("b: [!#elements([x])*, z]") shouldBe List("b[0]")
+    secrets("s: [x]\nb: [!#elements($s)*, z]") shouldBe List("b[0]")
+    secrets("b: !#echo(a: x)*") shouldBe List("b.a")
+    secrets("b: !#env(USER)") shouldBe List("b")
+  }
+
+  it should "be secret when a source a call parses marks it" in {
+    secrets("a: #parse(\"b: !{ c: x, d: [y] }\")") shouldBe List("a.b.c", "a.b.d[0]")
+    secrets("#parse(\"b: !'x'\")*") shouldBe List("b")
+  }
+
+  it should "be secret in a source a call parsed once and gives again, counted again" in {
+
+    /** Gives the same source, parsed once, on every call. */
+    object Again extends Directive {
+      val parameters: Seq[Parameter] = Seq.empty
+      private var parsed: Option[Fragment] = None
+
+      def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
+        Right(parsed.getOrElse {
+          val fragment = context.parse("t", "b: !{ c: x }")
+          parsed = Some(fragment)
+          fragment
+        })
+    }
+    val again = Psi.builder.withDirective("again", Again).build.fold(e => fail(e.toString), identity)
+    again.parse("s", "a: #again()\nd: #again()").fold(e => fail(e.toString), root => scalars(root)) shouldBe
+      List(("a.b.c", "x", true), ("d.b.c", "x", true))
+  }
+
+  it should "be as the handler built it otherwise, a secret it built kept" in {
+    secrets("b: #env(USER)") shouldBe Nil
+    secrets("a: #hidden()\nb: \"<{#hidden()}>\"") shouldBe List("a", "b")
+  }
+
+  "A '!'" should "be refused twice, before a tag, or before a bare value" in {
+    errors("a: !!\"x\"") shouldBe List(SecondSecret(at(1, 5)))
+    errors("a: !@t \"x\"") shouldBe List(SecretBeforeTag(at(1, 5)))
+    errors("a: !!x") shouldBe List(SecretBareValue(at(1, 4), "'!x'"))
+  }
+
+  it should "be found where nothing else may stand, and told by its sign" in {
+    errors("a.!\"x\": 1").map(_.message) shouldBe List("expected a key, found '!'")
+    errors("b: @t\n  @u !\"x\"") shouldBe List(SecondTag(at(2, 3)))
+    errors("b: [!#missing()*]") shouldBe List(UnknownDirective(at(1, 6), "missing"))
+  }
+
+  it should
+    "count a line it ends, its value in a block below, as a level, so that no chain of them overflows the stack" in {
+      val deep = (1 to 2000).map(i => "  " * i + "- !").mkString("\n") + "\n" + "  " * 2001 + "- x"
+      errors("a:\n" + deep).map(_.getClass) shouldBe List(classOf[DepthExceeded])
+    }
+
+  it should "mark among fields only an injection" in {
+    errors("b { !\"x\" }") shouldBe List(SecretAmongFields(at(1, 5)))
+    errors("b { !#plain(x) }") shouldBe List(UnmarkedInjection(at(1, 6)))
+    errors("b:\n  !\"x\"\n  v: y") shouldBe List(ValueAmongFields(at(2, 3)))
+  }
+}

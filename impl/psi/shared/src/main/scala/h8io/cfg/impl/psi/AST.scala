@@ -27,12 +27,17 @@ private[psi] object AST {
     * @param doc
     *   the doc comment before it, as written between its delimiters
     */
-  final case class DirectiveStatement(call: Call, doc: Option[String]) extends Statement
+  final case class DirectiveStatement(call: Call, doc: Option[String], secret: Boolean = false) extends Statement
 
   /** An injection, `\$path*` alone among the fields of a block: the fields of the map at `path`, merged there as if
     * written there.
     */
-  final case class InjectionStatement(path: Path, optional: Boolean, location: SourceLocation, doc: Option[String])
+  final case class InjectionStatement(
+      path: Path,
+      optional: Boolean,
+      location: SourceLocation,
+      doc: Option[String],
+      secret: Boolean = false)
       extends Statement
 
   /** `#name(arguments)`, or `#name` alone with none, at `location`, the `#`; `bound` once expanded to a late call,
@@ -77,6 +82,12 @@ private[psi] object AST {
 
   /** A scalar, quoted or not, its escapes read and its layout applied. */
   final case class Scalar(value: String, tag: Option[Tag], location: PsiLocation) extends Value
+
+  /** A value written after a `!`, whose every scalar is secret, at any depth. */
+  final case class Secret(value: Value) extends Value {
+    def tag: Option[Tag] = value.tag
+    def location: PsiLocation = value.location
+  }
 
   /** `null`, unquoted. */
   final case class Null(tag: Option[Tag], location: PsiLocation) extends Value

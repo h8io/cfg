@@ -492,6 +492,17 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
           throw Dropped
         }
       case Spread(reference) => AST.InjectionStatement(reference.path, reference.optional, first.location, doc)
+      case Secret =>
+        val token = next(KeyMode)
+        token.kind match {
+          case Spread(reference) =>
+            AST.InjectionStatement(reference.path, reference.optional, token.location, doc, secret = true)
+          case Directive(name) =>
+            val (read, marked) = call(token, name)
+            if (marked) AST.DirectiveStatement(read, doc, secret = true)
+            else fail(token, UnmarkedInjection(token.location))
+          case _ => fail(token, SecretAmongFields(first.location))
+        }
       case Scalar(Vector(_: Reference), false, _) => fail(first, UnmarkedInjection(first.location))
       // key mode reads a `$` as a substitution, and `${` as the text the lexer reported it is
       case Scalar(parts, false, _) if !parts.exists(Token.substitutes) => reported(first)
@@ -556,6 +567,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case Tag(name) =>
         if (tag.isDefined) record(SecondTag(token.location))
         value(next(ValueMode), tag.orElse(Some(cfg.Tag(name, token.location))))
+      case Secret => secret(token, tag)
       case Scalar(parts, quoted, formatting) =>
         val value = scalar(token, parts, quoted, tag)
         formatting.fold(value)(AST.FormattedBlock(value, _))
@@ -586,6 +598,20 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case DocComment(_) => fail(token, MisplacedDocComment(token.location))
       case _ => fail(token, MissingValue(token.location, describe(token.kind)))
     }
+
+  /** The value after `mark`, a `!`, with the tag written before it, its every scalar secret: anything but a bare value,
+    * a second `!` or a tag.
+    */
+  private def secret(mark: Token, tag: Option[cfg.Tag]): AST.Value = {
+    val token = next(ValueMode)
+    token.kind match {
+      case Secret => fail(token, SecondSecret(token.location))
+      case Tag(_) => fail(token, SecretBeforeTag(token.location))
+      case Scalar(parts, false, _) if !parts.exists(Token.substitutes) =>
+        fail(token, SecretBareValue(mark.location, describe(token.kind)))
+      case _ => AST.Secret(value(token, tag))
+    }
+  }
 
   /** A scalar: a substitution when it is one unquoted `\$path` and nothing else, a concatenation when it holds a
     * substitution or a call otherwise, `null` when it is that word unquoted.
@@ -659,15 +685,17 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       counted = true
     }
     // a value alone on its line among fields: an injection, marked, with no tag before it
-    private def field(value: AST.Value, doc: Option[String], at: Token): Unit =
+    private def field(value: AST.Value, doc: Option[String], at: Token): Unit = placed(value, doc, at, secret = false)
+    private def placed(value: AST.Value, doc: Option[String], at: Token, secret: Boolean): Unit =
       value match {
         case AST.Contents(_, Some(_), _) => record(TaggedInjection(at.location))
         case AST.Contents(AST.Injected.Referring(r), _, _) =>
-          fields += AST.InjectionStatement(r.path, r.optional, r.location, doc)
+          fields += AST.InjectionStatement(r.path, r.optional, r.location, doc, secret)
           ()
         case AST.Contents(AST.Injected.Calling(call), _, _) =>
-          fields += AST.DirectiveStatement(call, doc)
+          fields += AST.DirectiveStatement(call, doc, secret)
           ()
+        case AST.Secret(marked) => placed(marked, doc, at, secret = true)
         case _: AST.Substitution | _: AST.DirectiveValue => record(UnmarkedInjection(at.location))
         case _ => record(ValueAmongFields(at.location))
       }
@@ -700,7 +728,8 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
           ()
         case _ =>
           val start = itemMark
-          // tags alone on their line, their value in a block below: a block in a block, which counts as a level
+          // tags or a `!` alone on their line, their value in a block below: a block in a block, which counts as a
+          // level
           var below = false
           if (tagged(token)) {
             val ahead = lexer.mark()
@@ -761,23 +790,25 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
   private def injects(value: AST.Value): Boolean =
     value match {
       case _: AST.Contents | _: AST.Substitution | _: AST.DirectiveValue => true
+      case AST.Secret(marked) => injects(marked)
       case _ => false
     }
 
-  /** Whether `token` is a tag; the tags from it on are read past, however many, with no recursion. */
+  /** Whether `token` is a tag or a `!`; the tags and marks from it on are read past, however many, with no recursion.
+    */
   private def tagged(token: Token): Boolean =
     token.kind match {
-      case Tag(_) =>
+      case Tag(_) | Secret =>
         pastTags()
         true
       case _ => false
     }
 
-  /** Reads past the tags ahead, up to the first token that is none. */
+  /** Reads past the tags and marks ahead, up to the first token that is neither. */
   @tailrec private def pastTags(): Unit = {
     val mark = lexer.mark()
     next(KeyMode).kind match {
-      case Tag(_) => pastTags()
+      case Tag(_) | Secret => pastTags()
       case _ => rewind(mark)
     }
   }
@@ -797,6 +828,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case v: AST.Contents => v.copy(tag = v.tag.orElse(tag))
       case v: AST.Concatenation => v.copy(tag = v.tag.orElse(tag))
       case AST.FormattedBlock(inner, formatting) => AST.FormattedBlock(lone(inner, tag), formatting)
+      case AST.Secret(marked) => AST.Secret(lone(marked, tag))
     }
 
   /** An element after its `- `, `dash`: a value on the dash's line, the lines of a block it opens aligned under its
@@ -845,6 +877,9 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     */
   private def listed(value: AST.Value, doc: Option[String]): AST.Element =
     value match {
+      case AST.Secret(contents: AST.Contents) =>
+        val element = listed(contents, doc)
+        element.copy(value = AST.Secret(element.value))
       case AST.Contents(_, Some(_), location) =>
         record(TaggedInjection(location))
         throw Dropped

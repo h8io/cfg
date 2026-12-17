@@ -55,16 +55,17 @@ private[psi] final class Expand private (
         value(field.value, stack, depth + field.keys.size - 1).map(value => field.copy(value = value))
       // a source parsed among fields stands a level below the call, as one in a value does: it opens none in the tree,
       // but its parse takes a level's stack, which a chain of them would otherwise add on top of the limit
-      case AST.DirectiveStatement(call, doc) =>
+      case AST.DirectiveStatement(call, doc, secret) =>
         expanded(call, stack, depth + 1)(
-          late => Vector(AST.DirectiveStatement(late, doc)),
-          fields(call, _, depth),
+          late => Vector(AST.DirectiveStatement(late, doc, secret)),
+          (fragment, tainted) => fields(call, fragment, depth, secret || tainted),
           Vector.empty[AST.Statement])
     }
 
   /** `value` expanded, with `depth` levels around it. */
   private def value(value: AST.Value, stack: List[Source], depth: Int): Option[AST.Value] =
     value match {
+      case AST.Secret(marked) => this.value(marked, stack, depth).map(AST.Secret(_))
       case block: AST.Block => Some(block.copy(statements = statements(block.statements, stack, depth + 1)))
       case sequence: AST.Sequence =>
         val elements = sequence.elements.flatMap { e =>
@@ -72,19 +73,26 @@ private[psi] final class Expand private (
             case (AST.DirectiveValue(call, _), AST.Put.Elements) =>
               expanded(call, stack, depth + 2)(
                 late => Vector(e.copy(value = AST.DirectiveValue(late, None))),
-                injected(call, _, depth + 1).map(v => e.copy(value = v)),
+                injected(call, _, depth + 1, _).map(v => e.copy(value = v)),
                 Vector.empty[AST.Element])
+            case (AST.Secret(AST.DirectiveValue(call, _)), AST.Put.Elements) =>
+              expanded(call, stack, depth + 2)(
+                late => Vector(e.copy(value = AST.Secret(AST.DirectiveValue(late, None)))),
+                (fragment, _) => injected(call, fragment, depth + 1, secret = true).map(v => e.copy(value = v)),
+                Vector.empty[AST.Element]
+              )
             case (other, _) => this.value(other, stack, depth + 1).toVector.map(v => e.copy(value = v))
           }
         }
         Some(sequence.copy(elements = elements))
       case AST.DirectiveValue(call, tag) =>
-        expanded(call, stack, depth + 1)(late => Some(AST.DirectiveValue(late, tag)), placed(call, tag, _, depth), None)
+        expanded(call, stack, depth + 1)(
+          late => Some(AST.DirectiveValue(late, tag)), placed(call, tag, _, depth, _), None)
       // what a call gives is kept, to be put once substitutions are resolved, as what a substitution finds is
       case AST.Contents(AST.Injected.Calling(call), tag, location) =>
         expanded(call, stack, depth + 1)(
           late => Some(AST.Contents(AST.Injected.Calling(late), tag, location)),
-          placed(call, None, _, depth).map(gave => AST.Contents(AST.Injected.Given(call, gave), tag, location)),
+          placed(call, None, _, depth, _).map(gave => AST.Contents(AST.Injected.Given(call, gave), tag, location)),
           None
         )
       case concatenation: AST.Concatenation =>
@@ -100,21 +108,23 @@ private[psi] final class Expand private (
   private def part(part: Token.Part, stack: List[Source], depth: Int): Option[Token.Part] =
     part match {
       case Token.Calling(call, None) =>
-        expanded(call, stack, depth)(late => Some(Token.Calling(late)), text(call, _), None)
+        expanded(call, stack, depth)(late => Some(Token.Calling(late)), text(call, _, _), None)
       // formatted once resolved, as what a substitution finds is
       case Token.Calling(call, Some(formatting)) =>
         expanded(call, stack, depth)(
           late => Some(Token.Calling(late, Some(formatting))),
-          placed(call, None, _, depth + 1).map(Token.Gave(call, _, formatting)),
+          placed(call, None, _, depth + 1, _).map(Token.Gave(call, _, formatting)),
           None)
       case _ => Some(part)
     }
 
-  /** The text of a fragment a call in quotes gave, which must be a scalar. */
-  private def text(call: AST.Call, fragment: Fragment.Some): Option[Token.Called] =
+  /** The text of a fragment a call in quotes gave, which must be a scalar, `secret` when it is or an argument held one.
+    */
+  private def text(call: AST.Call, fragment: Fragment.Some, secret: Boolean): Option[Token.Called] =
     fragment match {
-      case Fragment.Built(Node.IScalar(_, _, value, location)) =>
-        Some(Token.Called(value, DirectiveLocation(call.location, call.name, location)))
+      case Fragment.Built(scalar @ Node.IScalar(_, _, value, location)) =>
+        val hidden = secret || scalar.isInstanceOf[Node.ISecretScalar[?]]
+        Some(Token.Called(value, DirectiveLocation(call.location, call.name, location), hidden))
       case Fragment.Parsed(_, _, errors, sources) =>
         this.errors ++= errors
         included ++= sources
@@ -125,26 +135,31 @@ private[psi] final class Expand private (
         None
     }
 
-  /** The fields of a fragment in statement position `depth` levels deep, which must be a map and fit there. */
-  private def fields(call: AST.Call, fragment: Fragment.Some, depth: Int): Vector[AST.Statement] =
-    fragment match {
+  /** The fields of a fragment in statement position `depth` levels deep, which must be a map and fit there; each marked
+    * secret when `secret`.
+    */
+  private def fields(call: AST.Call, fragment: Fragment.Some, depth: Int, secret: Boolean): Vector[AST.Statement] = {
+    val statements = fragment match {
       case parsed @ Fragment.Parsed(document, _, errors, sources) =>
         this.errors ++= errors
         included ++= sources
         if (fits(call, depth + levels(document.statements)) && fitting(call)(limits.use(parsed)).nonEmpty)
           document.statements
         else Vector.empty
-      case Fragment.Built(map: Node.IMap[?]) => fitting(call)(statements(call, map, depth)).getOrElse(Vector.empty)
+      case Fragment.Built(map: Node.IMap[?]) => fitting(call)(this.statements(call, map, depth)).getOrElse(Vector.empty)
       case Fragment.Built(_) =>
         report(DirectiveNotMap(call.location, call.name))
         Vector.empty
     }
+    if (secret) statements.map(Merge.secret) else statements
+  }
 
   /** A fragment in value position with `depth` levels around it, with the tag written before the call in place of its
-    * own; none when it does not fit there.
+    * own, marked secret when `secret`; none when it does not fit there.
     */
-  private def placed(call: AST.Call, tag: Option[Tag], fragment: Fragment.Some, depth: Int): Option[AST.Value] =
-    fragment match {
+  private def placed(call: AST.Call, tag: Option[Tag], fragment: Fragment.Some, depth: Int, secret: Boolean)
+      : Option[AST.Value] = {
+    val value = fragment match {
       case parsed @ Fragment.Parsed(document, root, errors, sources) =>
         this.errors ++= errors
         included ++= sources
@@ -153,14 +168,17 @@ private[psi] final class Expand private (
         else None
       case Fragment.Built(node) => fitting(call)(built(call, node, tag, depth))
     }
+    if (secret) value.map(AST.Secret(_)) else value
+  }
 
   /** A fragment injected among the elements of a sequence, `depth` levels deep: the elements of a sequence, in its
-    * place; anything else is an error.
+    * place, each marked secret when `secret`; anything else is an error.
     */
-  private def injected(call: AST.Call, fragment: Fragment.Some, depth: Int): Vector[AST.Value] =
+  private def injected(call: AST.Call, fragment: Fragment.Some, depth: Int, secret: Boolean): Vector[AST.Value] =
     fragment match {
       case Fragment.Built(seq: Node.ISeq[?]) =>
-        fitting(call)(seq.iterator.map(built(call, _, None, depth)).toVector).getOrElse(Vector.empty)
+        val elements = fitting(call)(seq.iterator.map(built(call, _, None, depth)).toVector).getOrElse(Vector.empty)
+        if (secret) elements.map(AST.Secret(_)) else elements
       // a source parsed is a map
       case _ =>
         report(DirectiveNotSequence(call.location, call.name))
@@ -207,6 +225,7 @@ private[psi] final class Expand private (
       own.copy(location = DirectiveLocation(call.location, call.name,
         own.location))))
     node match {
+      case secret: Node.ISecretScalar[?] => AST.Secret(AST.Scalar(secret.value, tagged, location))
       case Node.IScalar(_, _, value, _) => AST.Scalar(value, tagged, location)
       case Node.INull(_, _, _) => AST.Null(tagged, location)
       case map: Node.IMap[?] =>
@@ -220,12 +239,12 @@ private[psi] final class Expand private (
   }
 
   /** What `call` comes to, standing on `stack`, a source it parses `base` levels deep: `late` of the call left
-    * standing, its arguments bound, when it is late, `early` of the fragment it gave when it gave one, `none` when it
-    * gave nothing or failed.
+    * standing, its arguments bound, when it is late, `early` of the fragment it gave, and whether an argument held a
+    * secret, when it gave one, `none` when it gave nothing or failed.
     */
   private def expanded[A](call: AST.Call, stack: List[Source], base: Int)(
       late: AST.Call => A,
-      early: Fragment.Some => A,
+      early: (Fragment.Some, Boolean) => A,
       none: => A): A =
     if (disabled(call.name)) {
       report(DisabledDirective(call.location, call.name))
@@ -237,7 +256,8 @@ private[psi] final class Expand private (
             case Some(arguments) if arguments.exists(argument => substitutes(argument._2.value)) =>
               late(call.copy(bound = Some(AST.Bound(directive, arguments, stack))))
             case Some(arguments) =>
-              handed(call, arguments).fold(none)(invoke(call, directive, _, stack, base).fold(none)(early))
+              handed(call, arguments).fold(none)(handed =>
+                invoke(call, directive, handed, stack, base).fold(none)(early(_, Expand.holds(handed))))
             case None => none
           }
         case None =>
@@ -356,6 +376,7 @@ private[psi] object Expand {
           case _ => false
         }
       case AST.FormattedBlock(inner, _) => substitutes(inner)
+      case AST.Secret(marked) => substitutes(marked)
       case AST.Block(statements, _, _) => statements.exists {
           case field: AST.Field => substitutes(field.value)
           case _ => true
@@ -376,31 +397,31 @@ private[psi] object Expand {
       limits: Limits) {
 
     private def made[A](late: AST.Call, arguments: Node.IMap[Id.Root], base: Int)(
-        put: (Expand, Fragment.Some) => A,
+        put: (Expand, Fragment.Some, Boolean) => A,
         none: A): Made[A] = {
       val expand = new Expand(directives, disabled, transformers, limits)
       // a late call is bound
       val bound = late.bound.get
       val fragment = expand.invoke(late, bound.directive, arguments, bound.stack, base)
-      val value = fragment.fold(none)(put(expand, _))
+      val value = fragment.fold(none)(put(expand, _, holds(arguments)))
       Made(value, expand.errors.toList, expand.included.toList)
     }
 
     /** What `late` gives in value position, `depth` levels around it, with `tag` in place of its own. */
     def value(late: AST.Call, arguments: Node.IMap[Id.Root], tag: Option[Tag], depth: Int): Made[Option[AST.Value]] =
-      made(late, arguments, depth + 1)(_.placed(late, tag, _, depth), None)
+      made(late, arguments, depth + 1)(_.placed(late, tag, _, depth, _), None)
 
     /** What `late` gives among the fields of a block `depth` levels deep. */
     def fields(late: AST.Call, arguments: Node.IMap[Id.Root], depth: Int): Made[Vector[AST.Statement]] =
-      made(late, arguments, depth + 1)(_.fields(late, _, depth), Vector.empty)
+      made(late, arguments, depth + 1)(_.fields(late, _, depth, _), Vector.empty)
 
     /** What `late` gives injected among the elements of a sequence, which stand `depth` levels deep. */
     def elements(late: AST.Call, arguments: Node.IMap[Id.Root], depth: Int): Made[Vector[AST.Value]] =
-      made(late, arguments, depth + 1)(_.injected(late, _, depth), Vector.empty)
+      made(late, arguments, depth + 1)(_.injected(late, _, depth, _), Vector.empty)
 
     /** What `late` gives in quotes, standing `depth` levels deep. */
     def text(late: AST.Call, arguments: Node.IMap[Id.Root], depth: Int): Made[Option[Token.Called]] =
-      made(late, arguments, depth)(_.text(late, _), None)
+      made(late, arguments, depth)(_.text(late, _, _), None)
   }
 
   object Calls {
@@ -414,6 +435,15 @@ private[psi] object Expand {
 
   /** How many sources deep directives may parse, a backstop for a key that changes on every step. */
   def MaxDepth: Int = 64
+
+  /** Whether `node` holds a secret scalar, at any depth: what makes all a call gives secret, when it is an argument. */
+  private[psi] def holds(node: Node.ISome[?]): Boolean =
+    node match {
+      case _: Node.ISecretScalar[?] => true
+      case map: Node.IMap[?] => map.iterator.exists(holds)
+      case seq: Node.ISeq[?] => seq.iterator.exists(holds)
+      case _ => false
+    }
 
   /** A node a handler built that goes past the depth limit. */
   private case object TooDeep extends ControlThrowable
@@ -432,6 +462,7 @@ private[psi] object Expand {
       case AST.Sequence(elements, _, _) => 1 + elements.iterator.map(element => size(element.value)).sum
       // what a call gave, whose root the node it makes stands for
       case AST.Contents(AST.Injected.Given(_, gave), _, _) => size(gave)
+      case AST.Secret(marked) => size(marked)
       // a scalar, a `null` and the rest, a marked block among them, being a scalar
       case _ => 1
     }
@@ -450,6 +481,7 @@ private[psi] object Expand {
       // what a call gave, a map or a sequence, stands where the node it makes does
       case AST.Contents(AST.Injected.Given(_, gave), _, _) => math.max(1, height(gave))
       case _: AST.Contents => 1
+      case AST.Secret(marked) => height(marked)
       case _ => 0
     }
 
@@ -461,7 +493,7 @@ private[psi] object Expand {
       case field: AST.Field => pastRoot(field.value, level + field.keys.size)
       // it stands in the block, as a field's value would stand below it
       case injection: AST.InjectionStatement => pastRoot(injection.path, injection.location, level + 1)
-      case AST.DirectiveStatement(late, _) => arguments(late, level + 1)
+      case AST.DirectiveStatement(late, _, _) => arguments(late, level + 1)
     }
 
   /** The relative paths in `value`, `position` levels below the root, that go up past it. */
@@ -484,6 +516,7 @@ private[psi] object Expand {
           case _: Token.Text | _: Token.Called => Vector.empty
         }
       case AST.FormattedBlock(inner, _) => pastRoot(inner, position)
+      case AST.Secret(marked) => pastRoot(marked, position)
       case AST.DirectiveValue(late, _) => arguments(late, position)
       case _: AST.Scalar | _: AST.Null => Vector.empty
     }

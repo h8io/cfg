@@ -14,7 +14,8 @@ private[psi] object Tree {
     def location: PsiLocation
   }
 
-  final case class Scalar(value: String, tag: Option[Tag], location: PsiLocation) extends Value
+  /** A scalar, `secret` when the source marked it so, or it was made from a secret. */
+  final case class Scalar(value: String, tag: Option[Tag], location: PsiLocation, secret: Boolean = false) extends Value
 
   final case class Null(tag: Option[Tag], location: PsiLocation) extends Value
 
@@ -26,7 +27,8 @@ private[psi] object Tree {
   /** `\$path*` or `\$?path*` among the elements of a sequence, an injection: the elements of the sequence it finds,
     * which it must be, in its place.
     */
-  final case class Injection(path: Path, optional: Boolean, location: SourceLocation) extends Value {
+  final case class Injection(path: Path, optional: Boolean, location: SourceLocation, secret: Boolean = false)
+      extends Value {
 
     /** None: the elements it puts keep their own, and nothing written before it may tag them. */
     def tag: Option[Tag] = None
@@ -51,12 +53,20 @@ private[psi] object Tree {
   /** A late call among the elements of a sequence marked with a `*`: the elements of the sequence it gives, which it
     * must be, in its place.
     */
-  final case class CalledElements(call: AST.Call) extends Value {
+  final case class CalledElements(call: AST.Call, secret: Boolean = false) extends Value {
 
     /** None: the elements it puts keep their own. */
     def tag: Option[Tag] = None
 
     def location: PsiLocation = call.location
+  }
+
+  /** A value written after a `!` known only once resolved, whether a map or not: a substitution, an injection after a
+    * key, a late call. What it resolves to has every scalar secret.
+    */
+  final case class Secret(value: Layer) extends Layer {
+    def tag: Option[Tag] = value.tag
+    def location: PsiLocation = value.location
   }
 
   /** A value `:` merges as a layer: a map, or what may turn out a map or not once resolved. */
@@ -94,7 +104,12 @@ private[psi] object Tree {
   }
 
   /** A scalar with substitutions or calls inside it, each call as what it gave. */
-  final case class Concatenation(parts: Vector[Token.Part], tag: Option[Tag], location: SourceLocation) extends Value
+  final case class Concatenation(
+      parts: Vector[Token.Part],
+      tag: Option[Tag],
+      location: SourceLocation,
+      secret: Boolean = false)
+      extends Value
 
   /** A block with the formatter to run over its value, a scalar or a concatenation, once resolved. */
   final case class FormattedBlock(value: Value, formatting: Token.Formatting) extends Value {
@@ -136,7 +151,8 @@ private[psi] object Tree {
   object Step {
 
     /** An injection, `\$path*` among fields, of the map at `path`. */
-    final case class Injection(path: Path, optional: Boolean, location: SourceLocation) extends Step
+    final case class Injection(path: Path, optional: Boolean, location: SourceLocation, secret: Boolean = false)
+        extends Step
 
     /** Statements written after an injection, merged as they would have been. */
     final case class Statements(statements: Vector[AST.Statement]) extends Step
@@ -145,6 +161,6 @@ private[psi] object Tree {
     final case class Graft(map: Map) extends Step
 
     /** A late call among fields, `#d(…)*`, the fields of the map it gives merged as if written there. */
-    final case class Call(call: AST.Call) extends Step
+    final case class Call(call: AST.Call, secret: Boolean = false) extends Step
   }
 }
