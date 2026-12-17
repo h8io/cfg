@@ -83,5 +83,5 @@ written: see [Caveats](caveats.md#a-secret-taken-by-a-substitution-is-not-checke
   gives a value located `(#env from ***)`, the variable's name hidden as well.
 
 A program reads a secret as any scalar, `Node.IScalar(_, _, value, _)` matching it, and tells it by its type,
-`Node.ISecretScalar`: [Loading](api.md#secrets). In JavaScript, `parse` gives plain strings, which mark nothing: a
+`Node.IScalar.Secret`: [Loading](api.md#secrets). In JavaScript, `parse` gives plain strings, which mark nothing: a
 program logs nodes, never the plain values.

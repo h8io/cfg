@@ -76,7 +76,7 @@ for (root <- loaded)
 
 ### Secrets
 
-A value the source marked [secret](secrets.md) is a `Node.ISecretScalar`, read as any scalar, `Node.IScalar(_, _,
+A value the source marked [secret](secrets.md) is a `Node.IScalar.Secret`, read as any scalar, `Node.IScalar(_, _,
 value, _)` matching it and `value` giving its text; its `toString` shows `***` for it, and the tree's writes it
 `!"***"`. It is no case class, so that nothing printing a `Product` field by field shows it either. A program that
 needs to tell one matches its type:
@@ -84,7 +84,7 @@ needs to tell one matches its type:
 ```scala mdoc
 for (root <- Psi.parse("app.psi", "password: !\"p@ss\"\nuser: app"))
   root.iterator.foreach {
-    case secret: Node.ISecretScalar[?] => println(secret.id.key + " is a secret, " + secret.value.length + " long")
+    case secret: Node.IScalar.Secret[?] => println(secret.id.key + " is a secret, " + secret.value.length + " long")
     case Node.IScalar(id, _, value, _) => println(id.key + " = " + value)
     case other => println(other)
   }

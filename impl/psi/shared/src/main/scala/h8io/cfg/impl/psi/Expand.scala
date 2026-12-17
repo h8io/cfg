@@ -136,7 +136,7 @@ private[psi] final class Expand private (
   private def text(call: AST.Call, fragment: Fragment.Some, secret: Boolean): Option[Token.Called] =
     fragment match {
       case Fragment.Built(scalar @ Node.IScalar(_, _, value, location)) =>
-        val hidden = secret || scalar.isInstanceOf[Node.ISecretScalar[?]]
+        val hidden = secret || scalar.isInstanceOf[Node.IScalar.Secret[?]]
         val origin = if (secret) HiddenOrigin else location
         Some(Token.Called(value, DirectiveLocation(call.location, call.name, origin), hidden))
       case Fragment.Parsed(_, _, errors, sources) =>
@@ -242,7 +242,7 @@ private[psi] final class Expand private (
     val tagged = tag.orElse(node.tag.map(own =>
       own.copy(location = DirectiveLocation(call.location, call.name, origin(own.location)))))
     node match {
-      case secret: Node.ISecretScalar[?] => AST.Secret(AST.Scalar(secret.value, tagged, location))
+      case secret: Node.IScalar.Secret[?] => AST.Secret(AST.Scalar(secret.value, tagged, location))
       case Node.IScalar(_, _, value, _) => AST.Scalar(value, tagged, location)
       case Node.INull(_, _, _) => AST.Null(tagged, location)
       case map: Node.IMap[?] =>
@@ -475,7 +475,7 @@ private[psi] object Expand {
   /** Whether `node` holds a secret scalar, at any depth: what makes all a call gives secret, when it is an argument. */
   private[psi] def holds(node: Node.ISome[?]): Boolean =
     node match {
-      case _: Node.ISecretScalar[?] => true
+      case _: Node.IScalar.Secret[?] => true
       case map: Node.IMap[?] => map.iterator.exists(holds)
       case seq: Node.ISeq[?] => seq.iterator.exists(holds)
       case _ => false

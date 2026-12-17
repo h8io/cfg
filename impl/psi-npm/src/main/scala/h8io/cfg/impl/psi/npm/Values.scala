@@ -40,7 +40,7 @@ private[npm] object Values {
       case MapImpl(_, tree) => tree
       case SeqImpl(_, tree) => tree
       case Node.IScalar(_, tag, value, location) =>
-        Tree.Scalar(value, tag, psi(location), secret = node.isInstanceOf[Node.ISecretScalar[?]])
+        Tree.Scalar(value, tag, psi(location), secret = node.isInstanceOf[Node.IScalar.Secret[?]])
       case Node.INull(_, tag, location) => Tree.Null(tag, psi(location))
       case map: Node.IMap[Id] @unchecked =>
         val entries = map.iterator.map(child => child.id.key -> tree(child)).toVector

@@ -43,10 +43,10 @@ class IncludeTest extends AnyFlatSpec with Matchers {
     write(dir, "conf.d/nested.psi", "c: 3")
     val root = loaded(main)
     root("a") shouldBe
-      Node.IPlainScalar(Id.Key("a", Id.Root), None, "1", SourceLocation(url(dir.resolve("conf.d/extra.psi")), 1, 4))
-    root("b") shouldBe Node.IPlainScalar(Id.Key("b", Id.Root), None, "2", SourceLocation(url(main), 4, 4))
+      Node.IScalar.Plain(Id.Key("a", Id.Root), None, "1", SourceLocation(url(dir.resolve("conf.d/extra.psi")), 1, 4))
+    root("b") shouldBe Node.IScalar.Plain(Id.Key("b", Id.Root), None, "2", SourceLocation(url(main), 4, 4))
     root("c") shouldBe
-      Node.IPlainScalar(Id.Key("c", Id.Root), None, "3", SourceLocation(url(dir.resolve("conf.d/nested.psi")), 1, 4))
+      Node.IScalar.Plain(Id.Key("c", Id.Root), None, "3", SourceLocation(url(dir.resolve("conf.d/nested.psi")), 1, 4))
     root("n") match {
       case map: Node.IMap[?] =>
         map.location shouldBe SourceLocation(url(dir.resolve("conf.d/nested.psi")), 1, 1)
@@ -97,7 +97,7 @@ class IncludeTest extends AnyFlatSpec with Matchers {
     finally out.close()
     val entry = java.net.URI.create("jar:" + jar.toUri.toString + "!/conf/a.psi").toURL
     loader(entry).map(scalar(_, "v")) shouldBe
-      Right(Node.IPlainScalar(
+      Right(Node.IScalar.Plain(
         Id.Key("v", Id.Root), None, "jarred", SourceLocation("jar:" + jar.toUri.toString + "!/conf/b.psi", 1, 4)))
   }
 
@@ -410,7 +410,7 @@ class IncludeTest extends AnyFlatSpec with Matchers {
         dir, "main.psi", "s: #include(url: !\"" + url(dir.resolve("secret.psi")) + "\")\np: #include(file: 'rel.psi')")
     val root = loaded(main)
     val s = root("s").asInstanceOf[Node.IMap[Id.Key]]
-    s("a") shouldBe Node.ISecretScalar(Id.Key("a", Id.Key("s", Id.Root)), None, "1", SourceLocation("***", 1, 4))
+    s("a") shouldBe Node.IScalar.Secret(Id.Key("a", Id.Key("s", Id.Root)), None, "1", SourceLocation("***", 1, 4))
     s("r") match {
       case r: Node.IMap[?] => scalar(r.asInstanceOf[Node.IMap[Id.Root]], "b").location shouldBe
           SourceLocation("***", 1, 4)

@@ -71,11 +71,11 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
       .build
       .fold(e => fail(e.toString), identity)
     val root = loaded(built, "a: 1\nb: #prop(a)\nc: #env(E)")
-    root("a") shouldBe Node.IPlainScalar(keyed("a"), None, "1", at(1, 4))
+    root("a") shouldBe Node.IScalar.Plain(keyed("a"), None, "1", at(1, 4))
     root("b") shouldBe
-      Node.IPlainScalar(keyed("b"), None, "2", DirectiveLocation(at(2, 4), "prop", SystemPropertyLocation("a")))
+      Node.IScalar.Plain(keyed("b"), None, "2", DirectiveLocation(at(2, 4), "prop", SystemPropertyLocation("a")))
     root("c") shouldBe
-      Node.IPlainScalar(keyed("c"), None, "3", DirectiveLocation(at(3, 4), "env", EnvironmentLocation("E")))
+      Node.IScalar.Plain(keyed("c"), None, "3", DirectiveLocation(at(3, 4), "env", EnvironmentLocation("E")))
   }
 
   "A call" should "be reported when its directive is unknown or disabled" in {
@@ -97,8 +97,8 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
     received.map(_.toList) shouldBe
       Some(
         List(
-          Node.IPlainScalar(keyed("a"), None, "1", at(1, 13)),
-          Node.IPlainScalar(keyed("c"), None, "3", at(1, 7))))
+          Node.IScalar.Plain(keyed("a"), None, "1", at(1, 13)),
+          Node.IScalar.Plain(keyed("c"), None, "3", at(1, 7))))
     loaded(loader(d), "#d(1, 2)*").isEmpty shouldBe true
     received.map(_.toList.map(_.id)) shouldBe Some(List(keyed("a"), keyed("b")))
     received.map(_.location) shouldBe Some(at(1, 1))
@@ -142,13 +142,14 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
 
   "A fragment of a Node" should
     "keep its locations behind the call, its tag's too, and its tag unless one is written" in {
-      val scalar = Node.IPlainScalar(Id.Root, Some(Tag("t", SourceLocation("y", 3, 6))), "v", SourceLocation("y", 3, 8))
+      val scalar =
+        Node.IScalar.Plain(Id.Root, Some(Tag("t", SourceLocation("y", 3, 6))), "v", SourceLocation("y", 3, 8))
       val root = loaded(loader(constant("k", Fragment(scalar))), "a: @u #k\nb: #k")
       root("a") shouldBe
-        Node.IPlainScalar(
+        Node.IScalar.Plain(
           keyed("a"), Some(Tag("u", at(1, 4))), "v", DirectiveLocation(at(1, 7), "k", SourceLocation("y", 3, 8)))
       root("b") shouldBe
-        Node.IPlainScalar(
+        Node.IScalar.Plain(
           keyed("b"),
           Some(Tag("t", DirectiveLocation(at(2, 4), "k", SourceLocation("y", 3, 6)))),
           "v",
@@ -158,13 +159,13 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
   it should "merge as a map in statement position, overridden by the fields below it" in {
     val root = loaded(loader(constant("m", Fragment(node("x: 1\ny: [2, null]\nz { w: 3 }")))), "x: 0\n#m*\nz { v: 4 }")
     def from(line: Int, column: Int) = DirectiveLocation(at(2, 1), "m", SourceLocation("y", line, column))
-    root("x") shouldBe Node.IPlainScalar(keyed("x"), None, "1", from(1, 4))
+    root("x") shouldBe Node.IScalar.Plain(keyed("x"), None, "1", from(1, 4))
     root("y") match {
       case seq: Node.ISeq[?] =>
         seq.location shouldBe from(2, 4)
         seq.toList shouldBe
           List(
-            Node.IPlainScalar(Id.Index(0, keyed("y")), None, "2", from(2, 5)),
+            Node.IScalar.Plain(Id.Index(0, keyed("y")), None, "2", from(2, 5)),
             Node.INull(Id.Index(1, keyed("y")), None, from(2, 8)))
       case other => fail(other.toString)
     }
@@ -182,13 +183,13 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
         map.tag shouldBe Some(Tag("t", at(1, 4)))
         map.location shouldBe DirectiveLocation(at(1, 7), "m", SourceLocation("y", 1, 1))
         map("x") shouldBe
-          Node.IPlainScalar(keyed("a", "x"), None, "1", DirectiveLocation(at(1, 7), "m", SourceLocation("y", 1, 4)))
+          Node.IScalar.Plain(keyed("a", "x"), None, "1", DirectiveLocation(at(1, 7), "m", SourceLocation("y", 1, 4)))
       case other => fail(other.toString)
     }
   }
 
   it should "not stand in statement position unless it is a map" in {
-    val scalar = Node.IPlainScalar(Id.Root, None, "v", SourceLocation("y", 1, 1))
+    val scalar = Node.IScalar.Plain(Id.Root, None, "v", SourceLocation("y", 1, 1))
     errors(loader(constant("k", Fragment(scalar))), "#k*") shouldBe List(DirectiveNotMap(at(1, 1), "k"))
   }
 
@@ -199,15 +200,15 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
         case other => Left(Problem(other.toString))
       }
     }
-    val root = loaded(loader(parsing, constant("k", Fragment(Node.IPlainScalar(Id.Root, None, "v", at(9, 9))))),
+    val root = loaded(loader(parsing, constant("k", Fragment(Node.IScalar.Plain(Id.Root, None, "v", at(9, 9))))),
       "#p(text: \"a: 1\\nb: #k\")*\nc: @x #p(\"d: 2\")")
-    root("a") shouldBe Node.IPlainScalar(keyed("a"), None, "1", at(1, 4, "t"))
-    root("b") shouldBe Node.IPlainScalar(keyed("b"), None, "v", DirectiveLocation(at(2, 4, "t"), "k", at(9, 9)))
+    root("a") shouldBe Node.IScalar.Plain(keyed("a"), None, "1", at(1, 4, "t"))
+    root("b") shouldBe Node.IScalar.Plain(keyed("b"), None, "v", DirectiveLocation(at(2, 4, "t"), "k", at(9, 9)))
     root("c") match {
       case map: Node.IMap[?] =>
         map.tag shouldBe Some(Tag("x", at(2, 4)))
         map.location shouldBe at(1, 1, "t")
-        map("d") shouldBe Node.IPlainScalar(keyed("c", "d"), None, "2", at(1, 4, "t"))
+        map("d") shouldBe Node.IScalar.Plain(keyed("c", "d"), None, "2", at(1, 4, "t"))
       case other => fail(other.toString)
     }
   }
@@ -286,7 +287,7 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
     }
     val main = write(dir, "main.psi", "#inc(\"ok.psi\")*\n#inc(\"optional.psi\")*")
     loader(include)(main.toUri.toURL).map(_("x")) shouldBe
-      Right(Node.IPlainScalar(keyed("x"), None, "1", SourceLocation(dir.resolve("ok.psi").toUri.toURL.toString, 1, 4)))
+      Right(Node.IScalar.Plain(keyed("x"), None, "1", SourceLocation(dir.resolve("ok.psi").toUri.toURL.toString, 1, 4)))
     val broken = write(dir, "broken.psi", "#inc(\"missing.psi\")*\n#inc(\"bytes.psi\")*")
     val url = broken.toUri.toURL.toString
     loader(include)(broken.toUri.toURL).left.map(_.errors) shouldBe

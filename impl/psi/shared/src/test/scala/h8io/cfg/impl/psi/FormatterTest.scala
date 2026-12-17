@@ -104,7 +104,7 @@ class FormatterTest extends AnyFlatSpec with Matchers {
   it should "be a scalar located as a concatenation, with only the tag written before it" in {
     val root = loaded("h: @s [a, b]\nu: @t \"{$h; join(\",\")}\"\nv: \"{$h; join(\",\")}\"")
     root("u") shouldBe
-      Node.IPlainScalar(
+      Node.IScalar.Plain(
         Id.Key("u", Id.Root),
         Some(Tag("t", at(2, 4))),
         "a,b",

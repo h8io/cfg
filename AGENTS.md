@@ -134,7 +134,7 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
 - `Node.ISome` — present nodes (Null, Scalar, Map, Seq)
 - `Node.INone` — a missing key; also a `NodeError`
 - `Node.INull` — an explicit null value; also a `NodeError`
-- `Node.IScalar` — a string value with its tag and a `Location`: `IPlainScalar`, or `ISecretScalar` for a value the
+- `Node.IScalar` — a string value with its tag and a `Location`: `IScalar.Plain`, or `IScalar.Secret` for a value the
   source marked secret, whose `toString` hides it and which is no `Product`; matched alike by `IScalar(…)`
 - `Node.IMap` / `Node.ISeq` — container nodes, looked up by a bare key or index (`map("port")`, `seq(0)`); the
   container builds the child's `Id` from its own, so a child, `INone` included, always sits directly below it. `INone`
@@ -201,7 +201,7 @@ a string gave, which stand in no tree, `Resolve` keeps by position, and `Expand`
 root. Nothing set at launch overrides a value; `MapImpl` and `SeqImpl` are the `Node` views over the result, and
 `Render` writes a tree back as Psi, which is their `toString`.
 
-A value marked `!` is a secret (`format.md` §5): `wrap` makes it an `ISecretScalar`, `Render` writes it `!"***"`, and
+A value marked `!` is a secret (`format.md` §5): `wrap` makes it an `IScalar.Secret`, `Render` writes it `!"***"`, and
 an error quotes none of it; what is made of one is one, and a key that held one takes `!` again (`SecretOverridden`).
 
 Errors are collected, never thrown: every `PsiError` carries a `PsiLocation`, a `message` and a `hint`, computed from

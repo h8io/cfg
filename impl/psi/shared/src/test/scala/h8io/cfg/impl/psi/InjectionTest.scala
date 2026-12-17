@@ -46,7 +46,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
       case map: Node.IMap[?] =>
         map.tag shouldBe None
         map("x") shouldBe
-          Node.IPlainScalar(Id.Key("x", Id.Key("b", Id.Root)), Some(Tag("u", at(1, 12))), "1",
+          Node.IScalar.Plain(Id.Key("x", Id.Key("b", Id.Root)), Some(Tag("u", at(1, 12))), "1",
             ReferenceLocation(at(2, 5), "a.x", at(1, 15)))
       case other => fail(other.toString)
     }
@@ -147,7 +147,7 @@ class InjectionTest extends AnyFlatSpec with Matchers {
   }
 
   "A substitution alone after a key, on its line or below it" should "be the key's value, whole" in {
-    loaded("a: @u x\nb:\n  @t $a")("b") shouldBe Node.IPlainScalar(Id.Key("b", Id.Root), Some(Tag("t", at(3, 3))), "x",
+    loaded("a: @u x\nb:\n  @t $a")("b") shouldBe Node.IScalar.Plain(Id.Key("b", Id.Root), Some(Tag("t", at(3, 3))), "x",
       ReferenceLocation(at(3, 6), "a", at(1, 7)))
     shown("a: [x]\nb:\n  $a", "b") shouldBe "- x"
     shown("a: @u { x: 1 }\nb:\n  $a", "b") shouldBe "@u\n  x: 1"
