@@ -103,8 +103,7 @@ A tag converts nothing either. What `@duration` means is up to the program.
 A value the source marks secret, a password or a token, is an `ISecretScalar`: read as any scalar, by its `value`, and
 matched as any, `case s: Node.IScalar[?]` or `Node.IScalar(id, tag, value, location)`, but shown to nothing that writes
 the tree out. Its `toString` writes `***` for the value, and so does a map or a sequence holding it, and it is no
-`Product`, so that a printer going through a case class's fields does not find it either. `secret` says which kind a
-scalar is. Psi marks one with `!` ([syntax](psi/syntax.md)); YAML and HOCON have no spelling for it.
+`Product`, so that a printer going through a case class's fields does not find it either. A program tells a secret by its type. Psi marks one with `!` ([syntax](psi/syntax.md)); YAML and HOCON have no spelling for it.
 
 ## Locations
 
