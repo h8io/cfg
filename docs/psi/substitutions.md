@@ -26,6 +26,8 @@ A substitution is written two ways, by where it stands: `$path` outside quotes, 
 - Inside `"…"` and `"""…"""` only `{$` opens a substitution, and `{#` a [call](directives.md#in-a-string); everything
   else is text there, `$` and `${` included, so the shell's and Spring's `"${HOME}"` stand as written. `\{` is a
   literal `{`, which `\{$` and `\{#` need. A raw string, `'…'` or `'''…'''`, has no substitutions at all.
+- What a substitution takes from a [secret](secrets.md) is one, and so is a string it is part of, whole, and what a
+  formatter makes of it.
 
 ```scala mdoc:passthrough
 Example.psi("""
