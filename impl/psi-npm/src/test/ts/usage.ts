@@ -18,6 +18,7 @@ import {
   PsiErrors,
   type Tag,
   tagged,
+  secret,
   type Value,
 } from "@h8io/psi";
 
@@ -63,12 +64,14 @@ const version: Directive = {
     if (arg === undefined) throw new HandlerError("no name", "give one");
     if (arg.kind !== "scalar") throw new HandlerError("name takes a scalar, not a " + arg.kind);
     const name: string = arg.value;
+    const hiddenName: boolean = arg.secret;
+    if (hiddenName) throw new HandlerError("name takes no secret");
     if (name === "nothing") return undefined;
     if (name === "parsed") return context.parse("inner", "x: 1");
     if (name === "node") return root;
     // @ts-expect-error: an argument is a node, not a string
     const text: string = args["name"];
-    return { name: arg, text, major: 1, stable: true, none: null, list: [1, "two"], tagged: tagged("t", [1]) };
+    return { name: arg, text, major: 1, stable: true, none: null, list: [1, "two"], tagged: tagged("t", [1]), hidden: secret({ pass: "p" }) };
   },
 };
 

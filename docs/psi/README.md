@@ -36,6 +36,7 @@ value a string, written with [indentation](syntax.md#indentation).
   formatting it as text.
 - [Directives](directives.md) — values set at launch, `#prop` and `#env`; including other sources; importing YAML and
   HOCON.
+- [Secrets](secrets.md) — values marked `!`, which nothing writes out: the tree, nodes and errors show `***`.
 - [Errors and limits](errors.md) — what a load reports, and how far it goes.
 - [Caveats](caveats.md) — what is easy to get wrong.
 - [Psi, YAML and HOCON](differences.md) — what is written differently, for a reader who knows either.

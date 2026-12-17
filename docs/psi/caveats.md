@@ -121,6 +121,33 @@ pool: @readonly { min: 1 }
 """)
 ```
 
+## `!` before a bare word is text
+
+`!` marks a value secret only before one that is not a bare word: `!hunter2` is the string `!hunter2`, shown as it
+is. A password is quoted to be marked, `!"hunter2"` ([secrets](secrets.md)):
+
+```scala mdoc:passthrough
+Example.psi("""
+a: !hunter2
+b: !"hunter2"
+""")
+```
+
+## A secret taken by a substitution is not checked when replaced
+
+A secret stays one: replacing it takes a value marked `!` ([secrets](secrets.md#a-secret-stays-one)). What is checked
+is what is written, so a key that holds a secret only through a substitution, `a: $pw`, and is then replaced outright,
+`a: "y"`, is not checked: the value replaced is dropped as the sources merge, before any substitution is resolved. The
+`!` that counts stands where the secret was taken from.
+
+```scala mdoc:passthrough
+Example.psi("""
+pw: !"p@ss"
+a: $pw
+a: "y"
+""")
+```
+
 ## A key written twice merges
 
 `:` merges a map into the one before it, so keys an earlier definition gave stay. `:=` replaces, and is the one way

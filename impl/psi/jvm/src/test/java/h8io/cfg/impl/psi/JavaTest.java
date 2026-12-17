@@ -1,6 +1,7 @@
 package h8io.cfg.impl.psi;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import h8io.cfg.Id;
@@ -48,6 +49,11 @@ public final class JavaTest {
   /** The text of the scalar at {@code key} of a load, or the report of its errors. */
   private static String scalar(Either<PsiErrors, Node.IMap<Id.Root>> result, String key) {
     return result.fold(PsiErrors::message, root -> text(root.apply(key)));
+  }
+
+  /** Whether a node is a secret, which a scalar's text alone does not say. */
+  private static boolean secret(INode<?> node) {
+    return node instanceof Node.ISecretScalar;
   }
 
   /** The text of a scalar, or what else the node is. */
@@ -207,6 +213,15 @@ public final class JavaTest {
     assertEquals("t at java:2:4", tag(root, "a"));
     assertEquals("none", tag(root, "b"));
     assertEquals("missing", tag(root, "c"));
+  }
+
+  @Test
+  public void secrets() {
+    Node.IMap<Id.Root> root = root(Psi.parse("java", "password: !\"p@ss\"\nuser: app"));
+    assertTrue(secret(root.apply("password")));
+    assertEquals("p@ss", text(root.apply("password")));
+    assertFalse(root.apply("password").toString().contains("p@ss"));
+    assertFalse(secret(root.apply("user")));
   }
 
   @Test

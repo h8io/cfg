@@ -57,6 +57,15 @@ static String text(INode<?> node) {
 }
 ```
 
+A [secret](secrets.md) is a scalar too, its `value()` its text, its `toString()` showing `***` in its place; its
+type tells it:
+
+```java
+static boolean secret(INode<?> node) {
+  return node instanceof Node.ISecretScalar;
+}
+```
+
 The type parameters of Scala, covariant there, are plain in Java: `Node.IMap<Id.Root>`, and a wildcard,
 `Node.IMap<?>`, where the position does not matter. A tag is a `scala.Option<Tag>`, a `Tag` holding its `name()` and
 the `location()` it was written at, and a container a Scala `Iterable`, which `scala.jdk.javaapi.CollectionConverters`

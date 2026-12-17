@@ -42,7 +42,8 @@ format is [imported](directives.md#importing-yaml-and-hocon) as it is.
 - **A value with whitespace is quoted**: `name: my service` is an error, `name: "my service"` a value.
 - **A tag is `@t`**, not `!t`, and is the name alone in both: `@duration 5s` and YAML's `!duration 5s` give the tag
   `duration`. `!!int`, `tag:yaml.org,2002:int` in YAML, is written ``@`tag:yaml.org,2002:int` `` if it is needed at
-  all.
+  all. `!` before a value [marks it secret](secrets.md), and before a bare word is text: YAML's `!secret x` is the
+  string `!secret` followed by an error.
 - **`- ` stands deeper than its key**: YAML's `hosts:⏎- a`, the marker in the key's column, is an error. A map element
   is written as in YAML, its first field after the `- `.
 - **`null` is the one null**: `~` is the string `~`.

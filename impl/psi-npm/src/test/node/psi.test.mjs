@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as psi from "../../../../../target/npm/psi.mjs";
 
-const { parse, parseNode, check, loader, tagged, PsiErrors, PsiBuildErrors, HandlerError } = psi;
+const { parse, parseNode, check, loader, tagged, secret, PsiErrors, PsiBuildErrors, HandlerError } = psi;
 
 function errorsOf(body) {
   try {
@@ -16,7 +16,7 @@ function errorsOf(body) {
 
 test("exports what the declarations declare", () => {
   assert.deepEqual(Object.keys(psi).sort(),
-    ["HandlerError", "PsiBuildErrors", "PsiErrors", "check", "loader", "parse", "parseNode", "tagged"]);
+    ["HandlerError", "PsiBuildErrors", "PsiErrors", "check", "loader", "parse", "parseNode", "secret", "tagged"]);
 });
 
 test("parse gives plain JavaScript, every scalar a string", () => {
@@ -133,6 +133,37 @@ test("a directive gives values, nodes, tagged values, parsed sources and nothing
   assert.equal(root.get("c").tag.name, "q");
   assert.equal(root.get("a").get("k").location.line, 1);
   assert.equal(root.get("c").get(1).tag.name, "r");
+});
+
+test("a secret is told by its node, hidden when written, given in the clear as plain JavaScript", () => {
+  const root = parseNode("s", "a: !\"p@ss\"\nb: x\nc: !{ d: 1 }");
+  assert.equal(root.get("a").secret, true);
+  assert.equal(root.get("a").value, "p@ss");
+  assert.equal(root.get("b").secret, false);
+  assert.equal(root.get("c").get("d").secret, true);
+  assert.equal(root.toString(), "a: !\"***\"\nb: x\nc:\n  d: !\"***\"\n");
+  assert.equal(root.get("a").toString(), "!\"***\"");
+  assert.deepEqual(root.toJS(), { a: "p@ss", b: "x", c: { d: "1" } });
+  assert.deepEqual(parse("s", "a: !\"p@ss\""), { a: "p@ss" });
+  const load = loader({
+    directives: {
+      hidden: { apply: () => secret({ user: "u", pass: tagged("t", "p") }) },
+      again: { parameters: ["n"], apply: args => args.n },
+    },
+  });
+  const loaded = load.parseNode("d", "a: #hidden()\nb: !\"q\"\nc: #again(n: $b)");
+  assert.equal(loaded.get("a").get("user").secret, true);
+  assert.equal(loaded.get("a").get("pass").secret, true);
+  assert.equal(loaded.get("a").get("pass").tag.name, "t");
+  assert.equal(loaded.get("c").secret, true);
+  assert.equal(loaded.get("c").toString(), "!\"***\"");
+  try {
+    parse("s", "a: !\"x\\qy\"");
+    assert.fail("no error");
+  } catch (e) {
+    assert.equal(e.errors[0].kind, "InvalidEscape");
+    assert.equal(e.errors[0].message, "unknown escape '***'");
+  }
 });
 
 test("a handler fails by throwing HandlerError; anything else goes on", () => {

@@ -39,7 +39,8 @@ private[npm] object Values {
     node match {
       case MapImpl(_, tree) => tree
       case SeqImpl(_, tree) => tree
-      case Node.IScalar(_, tag, value, location) => Tree.Scalar(value, tag, psi(location))
+      case Node.IScalar(_, tag, value, location) =>
+        Tree.Scalar(value, tag, psi(location), secret = node.isInstanceOf[Node.ISecretScalar[?]])
       case Node.INull(_, tag, location) => Tree.Null(tag, psi(location))
       case map: Node.IMap[Id] @unchecked =>
         val entries = map.iterator.map(child => child.id.key -> tree(child)).toVector
@@ -58,7 +59,8 @@ private[npm] object Values {
 
   /** A value given in JavaScript as Psi's tree, at most `limit` levels deep: written in no source. Strings, numbers and
     * booleans are scalars, written as JavaScript writes them; `null` is a null; arrays are sequences, and objects of
-    * their own fields maps, a field `undefined` left out; a node is itself, and a tagged value takes its tag.
+    * their own fields maps, a field `undefined` left out; a node is itself, a tagged value takes its tag, and a value
+    * marked secret is one, its every scalar.
     *
     * An array or an object met again at the same depth and with the same tag is converted once, the trees sharing what
     * it gave: a value that holds one many times is no bigger than it is in JavaScript, and the node limit, counted as
@@ -90,6 +92,7 @@ private[npm] object Values {
           case node: NodeJS => tagged(tree(node.underlying), tag)
           // the outer tag wins, as a node's own gives way to one written before it
           case t: TaggedJS => convert(t.value, depth, tag.orElse(Some(Tag(t.tag, NoSourceLocation))))
+          case s: SecretJS => Merge.hidden(convert(s.value, depth, tag))
           case _: ParsedJS => Checks.fail("a parsed source is given only alone, not inside a value")
           case a: js.Array[?] =>
             shared(a, depth, tag)(Tree.Sequence(a.toVector.map(convert(_, depth + 1, None)), tag, NoSourceLocation))

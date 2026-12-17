@@ -201,6 +201,9 @@ a string gave, which stand in no tree, `Resolve` keeps by position, and `Expand`
 root. Nothing set at launch overrides a value; `MapImpl` and `SeqImpl` are the `Node` views over the result, and
 `Render` writes a tree back as Psi, which is their `toString`.
 
+A value marked `!` is a secret (`format.md` §5): `wrap` makes it an `ISecretScalar`, `Render` writes it `!"***"`, and
+an error quotes none of it; what is made of one is one, and a key that held one takes `!` again (`SecretOverridden`).
+
 Errors are collected, never thrown: every `PsiError` carries a `PsiLocation`, a `message` and a `hint`, computed from
 its fields; `PsiErrors.message` is the report, grouped by source. Errors of the syntax and of directives come as one
 batch, and substitutions are resolved only when it is empty; a late call's errors come with theirs. A scalar is the text
