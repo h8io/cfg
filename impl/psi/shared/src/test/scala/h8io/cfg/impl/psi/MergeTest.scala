@@ -303,6 +303,13 @@ class MergeTest extends AnyFlatSpec with Matchers {
     Merge.secretAt(stepped(AST.InjectionStatement(x, optional = false, at, None, secret = true))) shouldBe Some(at)
     Merge.secretAt(stepped(AST.DirectiveStatement(call, None, secret = true))) shouldBe Some(at)
     Merge.secretAt(stepped(AST.DirectiveStatement(call, None))) shouldBe None
+    def steps(step: Tree.Step): Tree.Map = Tree.Map(Vector.empty, immutable.Map.empty, None, at, Vector(step))
+    Merge.secretAt(steps(Tree.Step.Call(call, secret = true))) shouldBe Some(at)
+    Merge.secretAt(steps(Tree.Step.Call(call))) shouldBe None
+    Merge.secretAt(steps(Tree.Step.Injection(x, optional = false, at, secret = true))) shouldBe Some(at)
+    Merge.secretAt(
+      steps(Tree.Step.Graft(Tree.Map(Vector("g"), immutable.Map("g" -> Scalar("s", None, at, secret = true)),
+        None, at)))) shouldBe Some(at)
     val sub = Tree.Substitution(x, optional = false, None, at)
     Merge.hides(Tree.Null(None, at)) shouldBe true
     Merge.hides(Tree.Secret(sub)) shouldBe true
