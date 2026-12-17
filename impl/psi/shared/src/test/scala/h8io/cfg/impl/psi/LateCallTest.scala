@@ -31,7 +31,7 @@ class LateCallTest extends AnyFlatSpec with Matchers {
         b <- Directive.text(arguments, "b")
       } yield
         if (a.contains("none")) Fragment.None
-        else Fragment(Node.IPlainScalar(Id.Root, None, a.mkString + b.mkString, context.location))
+        else Fragment(Node.IScalar.Plain(Id.Root, None, a.mkString + b.mkString, context.location))
   }
 
   /** Parses its argument `text` as a source. */

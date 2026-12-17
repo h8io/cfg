@@ -64,7 +64,7 @@ final class ScalarNodeJS private[npm] () extends NodeJS {
   val kind: String = "scalar"
   private def scalar: Node.IScalar[Id] = underlying.asInstanceOf[Node.IScalar[Id]]
   def value: String = scalar.value
-  def secret: Boolean = scalar.isInstanceOf[Node.ISecretScalar[?]]
+  def secret: Boolean = scalar.isInstanceOf[Node.IScalar.Secret[?]]
 }
 
 final class NullNodeJS private[npm] () extends NodeJS {

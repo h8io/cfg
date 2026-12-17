@@ -39,7 +39,7 @@ class NodeTest extends AnyFlatSpec with Matchers with MockFactory {
   }
 
   "A plain scalar" should "be in the clear" in {
-    val scalar = Node.IPlainScalar(Id.Key("great-one", Id.Root), None, "Cthulhu", mock[Location])
+    val scalar = Node.IScalar.Plain(Id.Key("great-one", Id.Root), None, "Cthulhu", mock[Location])
     scalar.toString should include("Cthulhu")
   }
 
@@ -47,23 +47,23 @@ class NodeTest extends AnyFlatSpec with Matchers with MockFactory {
     val key = Id.Key("great-one", Id.Root)
     val value = "Cthulhu"
     val location = mock[Location]
-    Node.IPlainScalar(key, None, value, location) should
+    Node.IScalar.Plain(key, None, value, location) should
       matchPattern { case Node.Scalar(`key`, None, `value`, `location`) => }
-    Node.IPlainScalar(key, None, value, location) should
+    Node.IScalar.Plain(key, None, value, location) should
       matchPattern { case Node.IScalar(`key`, None, `value`, `location`) => }
   }
 
   "A secret scalar" should "keep its value for the program, and show it to nothing that writes it out" in {
     val location = new Location { def description: String = "here" }
     val tag = Some(Tag("t", location))
-    val scalar = Node.ISecretScalar(Id.Key("password", Id.Root), tag, "p@ssW0rd", location)
+    val scalar = Node.IScalar.Secret(Id.Key("password", Id.Root), tag, "p@ssW0rd", location)
     scalar.value shouldBe "p@ssW0rd"
     scalar.id shouldBe Id.Key("password", Id.Root)
     scalar.tag shouldBe tag
     scalar.location shouldBe location
     scalar.toString should not include "p@ssW0rd"
     scalar.toString shouldBe
-      "ISecretScalar(" + Id.Key("password", Id.Root).toString + "," + tag.toString + ",***," +
+      "IScalar.Secret(" + Id.Key("password", Id.Root).toString + "," + tag.toString + ",***," +
       location.toString + ")"
     (scalar: Any) should not be a[Product]
   }
@@ -71,9 +71,10 @@ class NodeTest extends AnyFlatSpec with Matchers with MockFactory {
   it should "be deconstructed as any scalar" in {
     val key = Id.Key("password", Id.Root)
     val location = mock[Location]
-    Node.ISecretScalar(key, None, "x", location) should matchPattern { case Node.Scalar(`key`, None, "x", `location`) =>
+    Node.IScalar.Secret(key, None, "x", location) should matchPattern {
+      case Node.Scalar(`key`, None, "x", `location`) =>
     }
-    Node.ISecretScalar(key, None, "x", location) should matchPattern {
+    Node.IScalar.Secret(key, None, "x", location) should matchPattern {
       case Node.IScalar(`key`, None, "x", `location`) =>
     }
   }
@@ -81,15 +82,15 @@ class NodeTest extends AnyFlatSpec with Matchers with MockFactory {
   it should "equal a secret alike, and no other value" in {
     val location = mock[Location]
     val key = Id.Key("password", Id.Root)
-    val secret = Node.ISecretScalar(key, None, "x", location)
-    secret shouldBe Node.ISecretScalar(key, None, "x", location)
-    secret.hashCode shouldBe Node.ISecretScalar(key, None, "x", location).hashCode
-    secret should not be Node.ISecretScalar(Id.Key("other", Id.Root), None, "x", location)
-    secret should not be Node.ISecretScalar(key, Some(Tag("t", location)), "x", location)
-    secret should not be Node.ISecretScalar(key, None, "y", location)
-    secret should not be Node.ISecretScalar(key, None, "x", mock[Location])
-    secret should not be Node.IPlainScalar(key, None, "x", location)
-    Node.IPlainScalar(key, None, "x", location) should not be secret
+    val secret = Node.IScalar.Secret(key, None, "x", location)
+    secret shouldBe Node.IScalar.Secret(key, None, "x", location)
+    secret.hashCode shouldBe Node.IScalar.Secret(key, None, "x", location).hashCode
+    secret should not be Node.IScalar.Secret(Id.Key("other", Id.Root), None, "x", location)
+    secret should not be Node.IScalar.Secret(key, Some(Tag("t", location)), "x", location)
+    secret should not be Node.IScalar.Secret(key, None, "y", location)
+    secret should not be Node.IScalar.Secret(key, None, "x", mock[Location])
+    secret should not be Node.IScalar.Plain(key, None, "x", location)
+    Node.IScalar.Plain(key, None, "x", location) should not be secret
   }
 
   "Map.isEmpty" should "return true if size is 0" in {

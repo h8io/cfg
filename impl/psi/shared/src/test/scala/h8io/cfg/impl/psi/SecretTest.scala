@@ -21,7 +21,7 @@ class SecretTest extends AnyFlatSpec with Matchers {
     val parameters: Seq[Parameter] = Seq(Parameter("a", required = true))
 
     def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
-      Directive.text(arguments, "a").map(a => Fragment(Node.IPlainScalar(Id.Root, None, a.mkString, context.location)))
+      Directive.text(arguments, "a").map(a => Fragment(Node.IScalar.Plain(Id.Root, None, a.mkString, context.location)))
   }
 
   /** Gives a secret scalar of its own, whatever it is given. */
@@ -29,7 +29,7 @@ class SecretTest extends AnyFlatSpec with Matchers {
     val parameters: Seq[Parameter] = Seq.empty
 
     def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
-      Right(Fragment(Node.ISecretScalar(Id.Root, None, "s3cr3t", context.location)))
+      Right(Fragment(Node.IScalar.Secret(Id.Root, None, "s3cr3t", context.location)))
   }
 
   /** Gives its argument `a`, a sequence, as it is. */
@@ -62,7 +62,7 @@ class SecretTest extends AnyFlatSpec with Matchers {
   /** The paths of the scalars of `node`, each with its text and whether it is secret, in order. */
   private def scalars(node: h8io.cfg.INode[?]): List[(String, String, Boolean)] =
     node match {
-      case scalar: Node.IScalar[?] => List((scalar.id.path, scalar.value, scalar.isInstanceOf[Node.ISecretScalar[?]]))
+      case scalar: Node.IScalar[?] => List((scalar.id.path, scalar.value, scalar.isInstanceOf[Node.IScalar.Secret[?]]))
       case map: Node.IMap[?] => map.iterator.toList.flatMap(scalars)
       case seq: Node.ISeq[?] => seq.iterator.toList.flatMap(scalars)
       case _ => Nil
@@ -72,7 +72,7 @@ class SecretTest extends AnyFlatSpec with Matchers {
   private def secrets(text: String): List[String] = scalars(loaded(text)).collect { case (path, _, true) => path }
 
   "A value written after a '!'" should "be a secret scalar, its text kept and never written out" in {
-    loaded("a: !\"p@ss\"")("a") shouldBe Node.ISecretScalar(Id.Key("a", Id.Root), None, "p@ss", at(1, 5))
+    loaded("a: !\"p@ss\"")("a") shouldBe Node.IScalar.Secret(Id.Key("a", Id.Root), None, "p@ss", at(1, 5))
     loaded("a: !\"p@ss\"\nb: x").toString shouldBe "a: !\"***\"\nb: x\n"
     loaded("a: [!\"p@ss\"]")("a").toString shouldBe "- !\"***\""
   }
@@ -84,7 +84,7 @@ class SecretTest extends AnyFlatSpec with Matchers {
 
   it should "take the tag written before the '!'" in {
     val a = loaded("a: @t !\"x\"")("a")
-    a shouldBe Node.ISecretScalar(Id.Key("a", Id.Root), Some(Tag("t", at(1, 4))), "x", at(1, 8))
+    a shouldBe Node.IScalar.Secret(Id.Key("a", Id.Root), Some(Tag("t", at(1, 4))), "x", at(1, 8))
     loaded("a: @t !\"x\"").toString shouldBe "a: @t !\"***\"\n"
   }
 

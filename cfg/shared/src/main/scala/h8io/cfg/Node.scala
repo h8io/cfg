@@ -76,7 +76,7 @@ object Node {
       Some((node.id, node.tag, node.location))
   }
 
-  /** A leaf node holding a single string value: [[IPlainScalar]], or [[ISecretScalar]] for a value the source marked
+  /** A leaf node holding a single string value: [[IScalar.Plain]], or [[IScalar.Secret]] for a value the source marked
     * secret, which nothing writing the tree out shows.
     *
     * Scalars are always represented as strings; converting them is up to the consumer. Either kind is read alike, by
@@ -95,64 +95,64 @@ object Node {
   object IScalar {
     def unapply[I <: Id](node: IScalar[I]): scala.Some[(I, Option[Tag], String, Location)] =
       Some((node.id, node.tag, node.value, node.location))
+
+    /** A scalar in the clear.
+      *
+      * @param id
+      *   path of this node
+      * @param tag
+      *   the tag written on the node
+      * @param value
+      *   raw string representation
+      * @param location
+      *   source location
+      */
+    final case class Plain[+I <: Id](id: I, tag: Option[Tag], value: String, location: Location) extends IScalar[I]
+
+    /** A scalar the source marked secret: its [[value]] is the program's to read, and its `toString` shows `***` for
+      * it. It is no case class, so that nothing printing a `Product` field by field, past `toString`, finds the value.
+      *
+      * @param id
+      *   path of this node
+      * @param tag
+      *   the tag written on the node
+      * @param value
+      *   raw string representation
+      * @param location
+      *   source location
+      */
+    final class Secret[+I <: Id](val id: I, val tag: Option[Tag], val value: String, val location: Location)
+        extends IScalar[I] {
+
+      override def equals(other: Any): Boolean =
+        other match {
+          case that: Secret[?] =>
+            id == that.id && tag == that.tag && value == that.value && location == that.location
+          case _ => false
+        }
+
+      override def hashCode: Int = (id, tag, value, location).##
+
+      override def toString: String =
+        "IScalar.Secret(" + id.toString + "," + tag.toString + ",***," + location.toString + ")"
+    }
+
+    object Secret {
+      def apply[I <: Id](id: I, tag: Option[Tag], value: String, location: Location): Secret[I] =
+        new Secret(id, tag, value, location)
+    }
   }
 
   /** Matches a scalar of either kind. */
   object Scalar {
     def unapply[I <: Id](node: IScalar[I]): scala.Some[(I, Option[Tag], String, Location)] = IScalar.unapply(node)
+
+    /** Type alias for [[IScalar.Plain]] with an unspecified path type. */
+    type Plain = IScalar.Plain[Id]
+
+    /** Type alias for [[IScalar.Secret]] with an unspecified path type. */
+    type Secret = IScalar.Secret[Id]
   }
-
-  /** A scalar in the clear.
-    *
-    * @param id
-    *   path of this node
-    * @param tag
-    *   the tag written on the node
-    * @param value
-    *   raw string representation
-    * @param location
-    *   source location
-    */
-  final case class IPlainScalar[+I <: Id](id: I, tag: Option[Tag], value: String, location: Location) extends IScalar[I]
-
-  /** Type alias for [[IPlainScalar]] with an unspecified path type. */
-  type PlainScalar = IPlainScalar[Id]
-
-  /** A scalar the source marked secret: its [[value]] is the program's to read, and its `toString` shows `***` for it.
-    * It is no case class, so that nothing printing a `Product` field by field, past `toString`, finds the value.
-    *
-    * @param id
-    *   path of this node
-    * @param tag
-    *   the tag written on the node
-    * @param value
-    *   raw string representation
-    * @param location
-    *   source location
-    */
-  final class ISecretScalar[+I <: Id](val id: I, val tag: Option[Tag], val value: String, val location: Location)
-      extends IScalar[I] {
-
-    override def equals(other: Any): Boolean =
-      other match {
-        case that: ISecretScalar[?] =>
-          id == that.id && tag == that.tag && value == that.value && location == that.location
-        case _ => false
-      }
-
-    override def hashCode: Int = (id, tag, value, location).##
-
-    override def toString: String =
-      "ISecretScalar(" + id.toString + "," + tag.toString + ",***," + location.toString + ")"
-  }
-
-  object ISecretScalar {
-    def apply[I <: Id](id: I, tag: Option[Tag], value: String, location: Location): ISecretScalar[I] =
-      new ISecretScalar(id, tag, value, location)
-  }
-
-  /** Type alias for [[ISecretScalar]] with an unspecified path type. */
-  type SecretScalar = ISecretScalar[Id]
 
   /** A container node (map or sequence): an iterable over its present children.
     *

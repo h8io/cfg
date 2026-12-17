@@ -22,7 +22,7 @@ fragment count against the load's node limit, every use of it again, except a so
 time it is used in the load that parsed it.
 
 A [secret](secrets.md) among the arguments makes all a handler gives secret, each of its scalars, since it may give an
-argument back; a handler gives a secret of its own as a `Node.ISecretScalar`. A handler given a secret that fails is
+argument back; a handler gives a secret of its own as a `Node.IScalar.Secret`. A handler given a secret that fails is
 reported by its name and place alone, its error left out, as it may quote the secret; a transformer is too.
 
 This one reads a text file as one value, its target written as `#include`'s is; `cfg-psi-yaml` and `cfg-psi-hocon`
@@ -47,7 +47,7 @@ object Text extends Directive {
     context.find(arguments, Seq(".txt"))(url => context.read(url).map(_.map(url -> _))).flatMap {
       case Some(Some((url, bytes))) =>
         val decoder = StandardCharsets.UTF_8.newDecoder.onMalformedInput(CodingErrorAction.REPORT)
-        try Right(Fragment(Node.IPlainScalar(Id.Root, None, decoder.decode(ByteBuffer.wrap(bytes)).toString, context.location)))
+        try Right(Fragment(Node.IScalar.Plain(Id.Root, None, decoder.decode(ByteBuffer.wrap(bytes)).toString, context.location)))
         catch { case _: CharacterCodingException => Left(NotText(url.toString)) }
       // an optional target not there, or the load's limit on reading gone, which the load reports
       case _ => Right(Fragment.None)

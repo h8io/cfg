@@ -602,21 +602,23 @@ key: !'C:\keys\k1'
   `***` for its text. There is no way to write the tree out with its secrets: one would end up in a
   log. Equality is untouched.
 - **In `cfg`.** A secret is a kind of scalar: `IScalar` becomes a sealed trait, its `id`, `tag`,
-  `value` and `location` `def`s, with two implementations, `IPlainScalar`, a case class, and
-  `ISecretScalar`, so that the property and its masking are one for every loader. A program's `case
+  `value` and `location` `def`s, with two implementations, `IScalar.Plain`, a case class, and
+  `IScalar.Secret`, so that the property and its masking are one for every loader. A program's `case
   s: Node.IScalar[?]` goes on reading a value a file has since marked, and a decoder can tell a
   secret by its type. The companions `IScalar` and `Scalar` keep an extractor of four, `IScalar(_,
   _, value, _)` matching either kind as it matches a scalar now, and give no `apply`: a node is
   built as the one or the other class, the loader choosing. The extractor's result is a `Some`, so
-  that a match on it stays exhaustive; `None`'s and `Null`'s become so too. `ISecretScalar` is a
+  that a match on it stays exhaustive; `None`'s and `Null`'s become so too. `IScalar.Secret` is a
   final class, not a case class: a case class is a `Product`, whose `productIterator` and
   `productElement` hand the value to whatever prints through them — pprint, mdoc, structured
   loggers, derived encoders — past any `toString`. Its `equals` and `hashCode` are its own, a secret
   and the same text in the clear being two values, and its `toString` shows `***` for the text. Only
   `impl/psi` builds secrets for now; `impl/yaml` and `impl/hocon` have no spelling for one (§13 item
-  17). A handler gives a secret by building an `ISecretScalar`, as it gives a tag; in JavaScript, by
-  a helper as `tagged(…)` is.
-- **Errors** do not quote a secret (§11).
+  17). A handler gives a secret by building an `IScalar.Secret`, as it gives a tag; in JavaScript,
+  by a helper as `tagged(…)` is. The two classes nest in the companion `IScalar`, and their aliases
+  with no path type, `Scalar.Plain` and `Scalar.Secret`, in `Scalar`: Java cannot name a class
+  nested in a Scala object, so that a program in Java cannot tell a secret by its type, and reads it
+  as any scalar. - **Errors** do not quote a secret (§11).
 
 ## 6. Directives
 
@@ -3918,3 +3920,9 @@ Fixed on a fifth review, put to the user with the fixes:
   formatter's argument was quoted; `!` inside `![…]` marked an injection twice and made it an
   element. Fixed as above, the node in JavaScript keeping its tree in a weak map, late calls
   numbered by identity.
+- **The scalars' names** (session 60, after the review). `IPlainScalar` and `ISecretScalar` became
+  `IScalar.Plain` and `IScalar.Secret`, nested in `IScalar`'s companion, their aliases
+  `Scalar.Plain` and `Scalar.Secret`, at the user's hand. Java cannot name a class nested in a Scala
+  object (`Node.IScalar.Secret` is not found, nor `Node.IScalar$.Secret`), so that a program in Java
+  no longer tells a secret by its type; the user gave that up for the names, Java reading a secret
+  as any scalar and seeing `!"***"` in what a tree writes.

@@ -101,7 +101,7 @@ package object yaml {
       case mapping: MappingNode => wrap(id, mapping)
       case sequence: SequenceNode => SeqImpl(id, sequence)
       case scalar: ScalarNode if scalar.getTag == Tag.NULL => Node.Null(id, tagOf(scalar), LocationImpl(scalar))
-      case scalar: ScalarNode => Node.IPlainScalar(id, tagOf(scalar), scalar.getValue, LocationImpl(scalar))
+      case scalar: ScalarNode => Node.IScalar.Plain(id, tagOf(scalar), scalar.getValue, LocationImpl(scalar))
       case _ =>
         throw new YamlEngineException(
           s"Unexpected ${node.getNodeType.toString} node at ${LocationImpl(node).description}")

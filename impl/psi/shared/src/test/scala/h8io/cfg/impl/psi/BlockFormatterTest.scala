@@ -50,7 +50,7 @@ class BlockFormatterTest extends AnyFlatSpec with Matchers {
   private val dec = transformer[Int, String]()(_ => n => Right(n.toString))
   // a secret of its own, whatever it is given
   private val hide = transformer[Node.Some, Node.Some]()(_ =>
-    node => Right(Node.ISecretScalar(Id.Root, None, "h", node.location)))
+    node => Right(Node.IScalar.Secret(Id.Root, None, "h", node.location)))
   private val failing = transformer[Node.Some, String]()(_ => _ => Left(Problem("no")))
   private val refuses: Transformer[Node.Some, String] = new NodeToString {
     def parameters: Seq[Parameter] = Seq.empty
@@ -90,19 +90,19 @@ class BlockFormatterTest extends AnyFlatSpec with Matchers {
 
   "A block's formatter" should "run over the block's value, its markers applied" in {
     val root = loaded("a: \"\"\"<+; upper\n    abc\n  d\n  \"\"\"\nb: '''; upper\n  x\\ty\n  '''")
-    root("a") shouldBe Node.IPlainScalar(Id.Key("a", Id.Root), None, "ABC D", at(1, 4))
+    root("a") shouldBe Node.IScalar.Plain(Id.Key("a", Id.Root), None, "ABC D", at(1, 4))
     text(root("b")) shouldBe "X\\TY"
   }
 
   it should "keep the block's tag and location, below its key too" in {
     loaded("u: @s\n  \"\"\"; upper\n  abc\n  \"\"\"")("u") shouldBe
-      Node.IPlainScalar(Id.Key("u", Id.Root), Some(Tag("s", at(1, 4))), "ABC", at(2, 3))
+      Node.IScalar.Plain(Id.Key("u", Id.Root), Some(Tag("s", at(1, 4))), "ABC", at(2, 3))
   }
 
   it should "get the value with its escapes read and its substitutions resolved, and give it to what grafts it" in {
     val root = loaded("h: db\nu: @t \"\"\"; upper\n  jdbc:{$h}\\t\n  \"\"\"\nv: $u")
     root("u") shouldBe
-      Node.IPlainScalar(
+      Node.IScalar.Plain(
         Id.Key("u", Id.Root),
         Some(Tag("t", at(2, 4))),
         "JDBC:DB\t",
@@ -192,7 +192,7 @@ class BlockFormatterTest extends AnyFlatSpec with Matchers {
   }
 
   "A secret a link gives" should "make what the chain gives one, and what fails after it fail by its name alone" in {
-    def secret(node: h8io.cfg.INode[Id]): Boolean = node.isInstanceOf[Node.ISecretScalar[?]]
+    def secret(node: h8io.cfg.INode[Id]): Boolean = node.isInstanceOf[Node.IScalar.Secret[?]]
     val root = loaded("v: x\na: \"{$v; hide ~> shown}\"\nb: \"\"\"; hide ~> shown\n  t\n  \"\"\"\nc: \"{$v; shown}\"")
     secret(root("a")) shouldBe true
     secret(root("b")) shouldBe true
