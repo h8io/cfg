@@ -317,6 +317,30 @@ class MergeTest extends AnyFlatSpec with Matchers {
     Merge.hides(Tree.Sequence(Vector(Scalar("a", None, at, secret = true)), None, at)) shouldBe true
     Merge.hides(Tree.Sequence(Vector(Scalar("a", None, at)), None, at)) shouldBe false
     Merge.hides(Tree.Concatenation(Vector(Text("a")), None, at, secret = true)) shouldBe true
+    // a map's steps too: what is written in them, each kept secret or not
+    val key = ::(AST.Key("k", at), Nil)
+    def field(value: AST.Value): AST.Statement = AST.Field(key, AST.Operator.Merge, value, None)
+    def statements(statements: AST.Statement*): Tree.Map = steps(Tree.Step.Statements(statements.toVector))
+    for (hidden <- List(
+        steps(Tree.Step.Injection(x, optional = false, at, secret = true)),
+        steps(Tree.Step.Call(call, secret = true)),
+        steps(Tree.Step.Graft(Tree.Map(Vector("g"), immutable.Map("g" -> Scalar("s", None, at, secret = true)),
+          None, at))),
+        statements(field(AST.Secret(AST.Scalar("s", None, at))), field(AST.Null(None, at))),
+        statements(field(AST.Block(Vector(field(AST.Secret(AST.Scalar("s", None, at)))), None, at))),
+        statements(field(AST.Sequence(Vector(AST.Element(AST.Secret(AST.Scalar("s", None, at)), None)), None, at))),
+        statements(AST.InjectionStatement(x, optional = false, at, None, secret = true)),
+        statements(AST.DirectiveStatement(call, None, secret = true))
+      ))
+      Merge.hides(hidden) shouldBe true
+    for (shown <- List(
+        steps(Tree.Step.Injection(x, optional = false, at)),
+        steps(Tree.Step.Call(call)),
+        statements(field(AST.Scalar("s", None, at))),
+        statements(AST.InjectionStatement(x, optional = false, at, None)),
+        statements(AST.DirectiveStatement(call, None))
+      ))
+      Merge.hides(shown) shouldBe false
     Merge.site(ConcatenationLocation(at, ::(loc(2, 2), Nil))) shouldBe at
     Merge.site(MergedLocation(ReferenceLocation(at, "x", loc(2, 2)), ::(loc(3, 3), Nil))) shouldBe at
     for (nowhere <- List(NoSourceLocation, SystemPropertyLocation("p"), EnvironmentLocation("e")))

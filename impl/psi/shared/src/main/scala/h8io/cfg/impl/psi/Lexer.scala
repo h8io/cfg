@@ -36,6 +36,19 @@ private[psi] final class Lexer(
   /** How many values marked secret the parser is reading, one inside another: in any, an error names no text. */
   private[psi] var masking = 0
 
+  /** `error`, one the parser of a formatter or of a block's markers reports, naming no text inside a value marked
+    * secret: an escape in an argument hidden, and a transformer refusing its arguments reported by its name alone.
+    */
+  private def hiding(error: SourceLocation => PsiError): SourceLocation => PsiError =
+    if (masking == 0) error
+    else
+      location =>
+        error(location) match {
+          case InvalidEscape(at, _) => InvalidEscape(at, Message.Hidden)
+          case TransformerFailed(at, name, _) => FailedOnSecret(at, "transformer " + Message.quote(name))
+          case other => other
+        }
+
   /** `error`, or the error of `kind` of character in a secret, which names none, inside a value marked secret. */
   private def character(error: SourceLocation => PsiError, kind: CharacterInSecret.Kind): SourceLocation => PsiError =
     if (masking > 0) CharacterInSecret(_, kind) else error
@@ -531,7 +544,8 @@ private[psi] final class Lexer(
         offset += 1
       }
     offsets += offset
-    new MarkerParser(line.result(), offsets.result(), (error, at) => report(error, at), source.location, transformers)
+    new MarkerParser(
+      line.result(), offsets.result(), (error, at) => report(hiding(error), at), source.location, transformers)
       .stages()
   }
 
@@ -830,7 +844,7 @@ private[psi] final class Lexer(
       new FormatterParser(
         CharBuffer.wrap(text, from, stop),
         from to stop,
-        (error, at) => report(error, at),
+        (error, at) => report(hiding(error), at),
         source.location,
         transformers).formatter()
     offset = from + end

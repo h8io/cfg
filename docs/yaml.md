@@ -45,7 +45,8 @@ without its leading `!`, and its location the node's, snakeyaml-engine marking n
 | `5` | `None`: the resolver's `int` was not written |
 | `! 5` | `None`: the non-specific tag says nothing |
 
-A tag converts nothing: `!!int 5` is the string `5`, tagged.
+A tag converts nothing: `!!int 5` is the string `5`, tagged. `!!null` is the exception: snakeyaml-engine makes the
+node a null whatever is written, so that `!!null abc` is a null tagged `tag:yaml.org,2002:null`.
 
 ## Errors and limits
 

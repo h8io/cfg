@@ -193,15 +193,22 @@ private[psi] object Merge {
     marked match {
       case block: AST.Block => block.copy(statements = block.statements.map(secret))
       case sequence: AST.Sequence =>
-        sequence.copy(elements = sequence.elements.map(e => e.copy(value = AST.Secret(e.value))))
+        sequence.copy(elements = sequence.elements.map(e => e.copy(value = again(e.value))))
       case nul: AST.Null => nul
       case leaf => AST.Secret(leaf)
+    }
+
+  /** `value` marked, once: one marked already stays as it is, an injection `!$a*` among elements still one. */
+  private def again(value: AST.Value): AST.Value =
+    value match {
+      case marked: AST.Secret => marked
+      case other => AST.Secret(other)
     }
 
   /** A statement of a block written after a `!`, or given by a call one of whose arguments held a secret. */
   private[psi] def secret(statement: AST.Statement): AST.Statement =
     statement match {
-      case field: AST.Field => field.copy(value = AST.Secret(field.value))
+      case field: AST.Field => field.copy(value = again(field.value))
       case injection: AST.InjectionStatement => injection.copy(secret = true)
       case call: AST.DirectiveStatement => call.copy(secret = true)
     }
@@ -306,9 +313,33 @@ private[psi] object Merge {
     value match {
       case scalar: Tree.Scalar => scalar.secret
       case _: Tree.Null | _: Tree.Secret => true
-      case map: Tree.Map => map.entries.valuesIterator.forall(hides)
+      // what follows an injection, or a block over what is not known yet, written in its steps
+      case map: Tree.Map => map.entries.valuesIterator.forall(hides) && map.steps.forall(hides(_: Tree.Step))
       case sequence: Tree.Sequence => sequence.elements.forall(hides)
       case other => secretAt(other).isDefined
+    }
+
+  private def hides(step: Tree.Step): Boolean =
+    step match {
+      case injection: Tree.Step.Injection => injection.secret
+      case call: Tree.Step.Call => call.secret
+      case Tree.Step.Statements(statements) => statements.forall(hides(_: AST.Statement))
+      case Tree.Step.Graft(map) => hides(map)
+    }
+
+  private def hides(statement: AST.Statement): Boolean =
+    statement match {
+      case field: AST.Field => hides(field.value)
+      case injection: AST.InjectionStatement => injection.secret
+      case call: AST.DirectiveStatement => call.secret
+    }
+
+  private def hides(value: AST.Value): Boolean =
+    value match {
+      case _: AST.Secret | _: AST.Null => true
+      case AST.Block(statements, _, _) => statements.forall(hides(_: AST.Statement))
+      case AST.Sequence(elements, _, _) => elements.forall(e => hides(e.value))
+      case _ => false
     }
 
   /** The place in a source that `location` stands for: where a value was written, or where it was put. */

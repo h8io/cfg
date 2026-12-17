@@ -6,6 +6,7 @@ import h8io.cfg.impl.psi.*
 import scala.annotation.tailrec
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
+import scala.scalajs.js.annotation.JSGlobal
 
 /** Where a node came from, as JavaScript sees it: the place it stands, when it stands in a source, and the whole
   * description, which names where a substituted value was taken from too.
@@ -37,59 +38,72 @@ final class TagJS private[npm] (tag: Tag) extends js.Object {
   val location: LocationJS = new LocationJS(tag.location)
 }
 
-/** A node of a loaded tree, as JavaScript sees it. */
-sealed abstract class NodeJS private[npm] (node: Node.ISome[Id]) extends js.Object {
-  private[npm] final def underlying: Node.ISome[Id] = node
+/** A node of a loaded tree, as JavaScript sees it. The node it stands for is kept apart, in a weak map, not in a field
+  * of its own: `console.log` and a debugger show an object's fields, the text of a secret among them.
+  */
+sealed abstract class NodeJS private[npm] () extends js.Object {
 
-  def tag: js.UndefOr[TagJS] = node.tag.map(new TagJS(_)).orUndefined
+  private[npm] final def underlying: Node.ISome[Id] = NodeJS.nodes.get(this).get
 
-  def location: LocationJS = new LocationJS(node.location)
+  def tag: js.UndefOr[TagJS] = underlying.tag.map(new TagJS(_)).orUndefined
 
-  def path: String = Message.path(node.id)
+  def location: LocationJS = new LocationJS(underlying.location)
 
-  def toJS(): Any = Values.toJS(node)
+  def path: String = Message.path(underlying.id)
+
+  def toJS(): Any = Values.toJS(underlying)
 
   override def toString(): String =
-    node match {
+    underlying match {
       case map: MapImpl[?] if map.id == Id.Root => Render.document(map.tree)
-      case _ => Render.value(Values.tree(node))
+      case _ => Render.value(Values.tree(underlying))
     }
 }
 
-final class ScalarNodeJS private[npm] (node: Node.IScalar[Id]) extends NodeJS(node) {
+final class ScalarNodeJS private[npm] () extends NodeJS {
   val kind: String = "scalar"
-  def value: String = node.value
-  def secret: Boolean = node.isInstanceOf[Node.ISecretScalar[?]]
+  private def scalar: Node.IScalar[Id] = underlying.asInstanceOf[Node.IScalar[Id]]
+  def value: String = scalar.value
+  def secret: Boolean = scalar.isInstanceOf[Node.ISecretScalar[?]]
 }
 
-final class NullNodeJS private[npm] (node: Node.INull[Id]) extends NodeJS(node) {
+final class NullNodeJS private[npm] () extends NodeJS {
   val kind: String = "null"
 }
 
-final class MapNodeJS private[npm] (node: Node.IMap[Id]) extends NodeJS(node) {
+final class MapNodeJS private[npm] () extends NodeJS {
   val kind: String = "map"
-  def size: Int = node.size
-  def keys(): js.Array[String] = node.iterator.map(_.id.key).toJSArray
-  def get(key: Any): js.UndefOr[NodeJS] = NodeJS.found(node(Checks.string(key, "a key")))
+  private def map: Node.IMap[Id] = underlying.asInstanceOf[Node.IMap[Id]]
+  def size: Int = map.size
+  def keys(): js.Array[String] = map.iterator.map(_.id.key).toJSArray
+  def get(key: Any): js.UndefOr[NodeJS] = NodeJS.found(map(Checks.string(key, "a key")))
   def entries(): js.Array[js.Tuple2[String, NodeJS]] =
-    node.iterator.map(child => js.Tuple2(child.id.key, NodeJS(child))).toJSArray
+    map.iterator.map(child => js.Tuple2(child.id.key, NodeJS(child))).toJSArray
 }
 
-final class SeqNodeJS private[npm] (node: Node.ISeq[Id]) extends NodeJS(node) {
+final class SeqNodeJS private[npm] () extends NodeJS {
   val kind: String = "seq"
-  def length: Int = node.size
-  def get(index: Any): js.UndefOr[NodeJS] = NodeJS.found(node(Checks.int(index, "an index")))
-  def items(): js.Array[NodeJS] = node.iterator.map(NodeJS(_)).toJSArray
+  private def seq: Node.ISeq[Id] = underlying.asInstanceOf[Node.ISeq[Id]]
+  def length: Int = seq.size
+  def get(index: Any): js.UndefOr[NodeJS] = NodeJS.found(seq(Checks.int(index, "an index")))
+  def items(): js.Array[NodeJS] = seq.iterator.map(NodeJS(_)).toJSArray
 }
 
 private[npm] object NodeJS {
-  def apply(node: Node.ISome[Id]): NodeJS =
-    node match {
-      case scalar: Node.IScalar[Id] @unchecked => new ScalarNodeJS(scalar)
-      case nil: Node.INull[Id] @unchecked => new NullNodeJS(nil)
-      case map: Node.IMap[Id] @unchecked => new MapNodeJS(map)
-      case seq: Node.ISeq[Id] @unchecked => new SeqNodeJS(seq)
+
+  /** The node each stands for. */
+  val nodes: WeakMap[NodeJS, Node.ISome[Id]] = new WeakMap()
+
+  def apply(node: Node.ISome[Id]): NodeJS = {
+    val shown = node match {
+      case _: Node.IScalar[?] => new ScalarNodeJS()
+      case _: Node.INull[?] => new NullNodeJS()
+      case _: Node.IMap[?] => new MapNodeJS()
+      case _: Node.ISeq[?] => new SeqNodeJS()
     }
+    nodes.set(shown, node)
+    shown
+  }
 
   def found(node: INode[Id]): js.UndefOr[NodeJS] =
     node match {
@@ -106,3 +120,11 @@ final class SecretJS private[npm] (val value: Any) extends js.Object
 
 /** A source a directive parsed, opaque to JavaScript. */
 final class ParsedJS private[npm] (private[npm] final val fragment: Fragment) extends js.Object
+
+/** JavaScript's `WeakMap`: what it holds goes with its key. */
+@js.native
+@JSGlobal("WeakMap")
+private[npm] class WeakMap[K <: js.Object, V] extends js.Object {
+  def get(key: K): js.UndefOr[V] = js.native
+  def set(key: K, value: V): this.type = js.native
+}

@@ -78,7 +78,9 @@ written: see [Caveats](caveats.md#a-secret-taken-by-a-substitution-is-not-checke
   a transformer, or a default decoder or encoder that fails when given a secret is reported by its name and place
   only, its message being free to quote what it was given: [Errors](errors.md#secrets).
 - **A source read where a secret names it**, `#include(url: !"https://u:token@host/app.psi")`, is named `***` in the
-  location of every node it gives and every error found in it, and so is what it reads in turn.
+  location of every node it gives and every error found in it, and so is what it reads in turn. A directive given a
+  secret, or standing inside a value marked `!`, names no origin for what it builds either: `#env(!"DB_PASSWORD")`
+  gives a value located `(#env from ***)`, the variable's name hidden as well.
 
 A program reads a secret as any scalar, `Node.IScalar(_, _, value, _)` matching it, and tells it by its type,
 `Node.ISecretScalar`: [Loading](api.md#secrets). In JavaScript, `parse` gives plain strings, which mark nothing: a

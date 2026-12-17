@@ -91,6 +91,12 @@ class HoconTest extends AnyFlatSpec with Matchers {
       case DirectiveFailed(_, "hocon", HoconInvalid(source, _)) :: Nil => source should endWith("/bad.conf")
       case other => fail(other.toString)
     }
+    errors("a: #hocon(file: \"bad.properties\")", "bad.properties" -> "x=\\u12XZ") match {
+      case DirectiveFailed(_, "hocon", HoconInvalid(source, reason)) :: Nil =>
+        source should endWith("/bad.properties")
+        reason should include("Malformed")
+      case other => fail(other.toString)
+    }
     // a file it includes that is not there is no target that is not there
     errors(
       "a: #hocon(file: \"i.conf\", optional: true)",

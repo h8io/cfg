@@ -1714,8 +1714,13 @@ mistake is worse than stopping.
   `FailedOnSecret`: what it parses may be what it was given, and its name, a URL with its
   credentials, may be too. A source a directive reads where a secret names it, `#include(url:
   !"https://u:token@host/x.psi")`, is named `***`, in the location of every node it gives and every
-  error later found in it, and so is any source it reads in turn; its line and column stay. Nothing
-  else is needed of `PsiError`: what it holds is masked as it is built.
+  error later found in it, and so is any source it reads in turn; its line and column stay. A call
+  standing inside a value marked `!` is as one given a secret, whatever its arguments, and a
+  directive given a secret, or standing there, names no origin for what it built: its location says
+  `(#name from ***)`, the file or the variable it read being free to be what it was given. A
+  formatter's chain becomes a secret where a link gives a node holding one, and what fails after it
+  fails by its name alone. Nothing else is needed of `PsiError`: what it holds is masked as it is
+  built.
 - **Messages are not a contract.** Tests assert their exact texts, but a program reads an error by
   its type and fields; a text may change in any release.
 
@@ -3903,3 +3908,13 @@ Fixed on a fifth review, put to the user with the fixes:
   errors `Resolve` reports in it. Decided with the user: such a source is named `***`, and so is
   what it reads, a relative path resolved against it holding the URL too; which file a node came
   from is then not told, its line and column are.
+- **Secrets, reviewed** (session 60, after 8e, an external review). Found: a node in JavaScript
+  showed its secret to `console.log`, its tree in a field; `#yaml`, `#hocon` and `#env` given a
+  secret, a path or a variable's name, named it in the location of every node they built; a call
+  inside `!{…}` was not given a secret, its arguments being unmarked, and its error quoted them; a
+  chain whose link gave a secret node lost it; a map written over what is known only once resolved
+  (after `$?x`, or over `!$x`) hid a secret vacuously, its fields being in its steps; two sources
+  named `***` shared the positions of their late calls, which were keyed by location; an escape in a
+  formatter's argument was quoted; `!` inside `![…]` marked an injection twice and made it an
+  element. Fixed as above, the node in JavaScript keeping its tree in a weak map, late calls
+  numbered by identity.

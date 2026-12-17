@@ -271,6 +271,45 @@ class SecretTest extends AnyFlatSpec with Matchers {
     errors("a: !\"x\"\nb: [x y]") shouldBe List(MissingSeparator(at(2, 7), "'y'"))
   }
 
+  "A secret replaced through layers" should "be told by the steps of what replaces it too" in {
+    errors("p: !\"a\"\np: $?absent\np: { k: x }") shouldBe List(SecretOverridden(at(3, 4), at(1, 5)))
+    errors("x: a\np: !$x\np: { k: x }") shouldBe List(SecretOverridden(at(3, 4), at(2, 5)))
+    secrets("p: !\"a\"\np: $?absent\np: !{ k: x }") shouldBe List("p.k")
+    secrets("p: !\"a\"\np: $?absent\np: { k: !'0', !#echo(a: x)*, j: !{ i: !\"1\" }, s: ![!\"2\"], n: null }") shouldBe
+      List("p.k", "p.a", "p.j.i", "p.s[0]")
+  }
+
+  "A '!' inside a value marked secret" should "mark it once, an injection among elements still one" in {
+    loaded("a: [x, y]\nb: ![!$a*, z]").toString shouldBe
+      "a:\n  - x\n  - y\nb:\n  - !\"***\"\n  - !\"***\"\n  - !\"***\"\n"
+    secrets("b: !{ c: !\"x\" }") shouldBe List("b.c")
+  }
+
+  "A call inside a value marked secret" should "be as one given a secret: fail by its name, and hide where it read" in {
+    def where(node: h8io.cfg.INode[?]): String =
+      node match {
+        case some: Node.ISome[?] => some.location.description
+        case other => fail(other.toString)
+      }
+    errors("a: !{ b: #env(foo, optional: maybe) }") shouldBe List(FailedOnSecret(at(1, 10), "'#env'"))
+    errors("a: !{ b: #env(NOPE) }") shouldBe List(FailedOnSecret(at(1, 10), "'#env'"))
+    errors("m { x: 1 }\na: !{ b: #plain(a: $m) }") shouldBe List(FailedOnSecret(at(2, 10), "'#plain'"))
+    errors("a: ![#plain(a: { x: 1 })*]") shouldBe List(FailedOnSecret(at(1, 6), "'#plain'"))
+    errors("c { !#plain(a: { x: 1 })* }") shouldBe List(FailedOnSecret(at(1, 6), "'#plain'"))
+    HiddenOrigin.toString shouldBe "***"
+    where(loaded("a: !#env(USER)")("a")) shouldBe "s:1:5 (#env from ***)"
+    where(loaded("a: #env(USER)")("a")) shouldBe "s:1:4 (#env from environment variable USER)"
+    loaded("a: #echo(a: !'x')")("a") match {
+      case m: Node.IMap[?] => where(m("a")) should (include("***") and not include "1:13")
+      case other => fail(other.toString)
+    }
+    loaded("a: ![#elements(a: [x])*]")("a") match {
+      case s: Node.ISeq[?] => where(s(0)) shouldBe "s:1:6 (#elements from ***)"
+      case other => fail(other.toString)
+    }
+    where(loaded("a: \"<{#plain(a: !'x')}>\"")("a")) should include("***")
+  }
+
   "A handler given a secret" should "fail by its name alone" in {
     errors("a: #plain(a: !{ x: 1 })") shouldBe List(FailedOnSecret(at(1, 4), "'#plain'"))
     errors("p: !{ x: 1 }\na: #plain(a: $p)") shouldBe List(FailedOnSecret(at(2, 4), "'#plain'"))
@@ -323,9 +362,9 @@ class SecretTest extends AnyFlatSpec with Matchers {
     errors("x { q: 1 }\na { $x*, b: [!\"s\"] }\na: y") shouldBe List(SecretOverridden(at(3, 4), at(2, 15)))
     errors("x { q: 1 }\na { $x*, !$x* }\na: y") shouldBe List(SecretOverridden(at(3, 4), at(2, 11)))
     errors("x { q: 1 }\na { $x*, !#echo(a: 1)* }\na: y") shouldBe
-      List(SecretOverridden(at(3, 4), DirectiveLocation(at(2, 11), "echo", at(2, 20))))
+      List(SecretOverridden(at(3, 4), DirectiveLocation(at(2, 11), "echo", HiddenOrigin)))
     errors("x { q: 1 }\na { $x*, b: #echo(a: !'1')* }\na: y") shouldBe
-      List(SecretOverridden(at(3, 4), DirectiveLocation(at(2, 13), "echo", at(2, 13))))
+      List(SecretOverridden(at(3, 4), DirectiveLocation(at(2, 13), "echo", HiddenOrigin)))
     secrets("x { q: 1 }\na { $x*, b: x }\na: y") shouldBe Nil
   }
 

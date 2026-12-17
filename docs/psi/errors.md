@@ -24,10 +24,10 @@ is not reported as missing: `{$db.host}` above is reported once the rest is fixe
 ## Secrets
 
 An error quotes no text of a value marked `!`, from the `!` to the end of the value: it shows `***`, and a character
-refused there, a control, invisible or foreign one, is named by its kind alone. A directive, a transformer, or a
-default decoder or encoder that fails when given a secret is reported by its name and place, `FailedOnSecret`, without
-its own message, which may quote what it was given; so are the errors of a source a directive parses when given one.
-To see that error, give it a value not marked secret ([secrets](secrets.md)).
+refused there, a control, invisible or foreign one, is named by its kind alone. A directive, a transformer, or a default
+decoder or encoder that fails when given a secret, or standing inside a value marked `!`, is reported by its name and
+place, `FailedOnSecret`, without its own message, which may quote what it was given; so are the errors of a source a
+directive parses when given one. To see that error, give it a value not marked secret ([secrets](secrets.md)).
 
 ```scala mdoc:passthrough
 Example.psi("""
