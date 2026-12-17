@@ -152,7 +152,8 @@ a: 1
     // both files anchor a node as `x`: written as both had it, the alias after the second would refer to it
     val overlaid = MapImpl(Id.Root, mergeMappings(yaml"{a: &x first, b: 0, c: *x}", yaml"{b: &x second}"))
     val values = (node: Node.IMap[?]) =>
-      node.iterator.flatMap(child => child match { case Node.IScalar(_, _, text, _) => List(child.id.key -> text); case _ => Nil }).toList
+      node.iterator.flatMap(child =>
+        child match { case Node.IScalar(_, _, text, _) => List(child.id.key -> text); case _ => Nil }).toList
     values(overlaid) shouldBe List("a" -> "first", "b" -> "second", "c" -> "first")
     val shown = overlaid.toString
     values(MapImpl(Id.Root, yaml"$shown")) shouldBe values(overlaid)
