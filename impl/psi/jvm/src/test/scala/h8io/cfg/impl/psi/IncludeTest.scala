@@ -400,4 +400,29 @@ class IncludeTest extends AnyFlatSpec with Matchers {
     loader.parse("s", "#include(url: \"" + entry + "\")*").left.map(_.errors) shouldBe
       Left(List(DirectiveFailed(SourceLocation("s", 1, 1), "include", IncludeNotFound(entry))))
   }
+
+  "A source read from where a secret names it" should "be named '***', and so be what it reads" in {
+    val dir = Files.createTempDirectory("psi")
+    write(dir, "secret.psi", "a: 1\nr: #include(file: 'rel.psi')")
+    write(dir, "rel.psi", "b: 2")
+    val main =
+      write(
+        dir, "main.psi", "s: #include(url: !\"" + url(dir.resolve("secret.psi")) + "\")\np: #include(file: 'rel.psi')")
+    val root = loaded(main)
+    val s = root("s").asInstanceOf[Node.IMap[Id.Key]]
+    s("a") shouldBe Node.ISecretScalar(Id.Key("a", Id.Key("s", Id.Root)), None, "1", SourceLocation("***", 1, 4))
+    s("r") match {
+      case r: Node.IMap[?] => scalar(r.asInstanceOf[Node.IMap[Id.Root]], "b").location shouldBe
+          SourceLocation("***", 1, 4)
+      case other => fail(other.toString)
+    }
+    root("p") match {
+      case p: Node.IMap[?] => scalar(p.asInstanceOf[Node.IMap[Id.Root]], "b").location shouldBe
+          SourceLocation(url(dir.resolve("rel.psi")), 1, 4)
+      case other => fail(other.toString)
+    }
+    write(dir, "missing.psi", "a: $nope")
+    val failing = write(dir, "failing.psi", "s: #include(url: !\"" + url(dir.resolve("missing.psi")) + "\")")
+    errors(failing) shouldBe List(UnresolvedSubstitution(SourceLocation("***", 1, 4), "nope"))
+  }
 }
