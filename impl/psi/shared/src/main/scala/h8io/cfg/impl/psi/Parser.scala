@@ -447,7 +447,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
         val word = next(ValueMode)
         // a word with a substitution in it starts no field, keys being never computed
         val error =
-          if (field && !substitutes(word)) MissingSeparator(word.location, describe(word.kind))
+          if (field && !substitutes(word)) MissingSeparator(word.location, described(word.kind))
           else wordError(word, inBlock = true)
         fail(word, explain(error))
       case ValueMode => fail(token, explain(wordError(token, inBlock = false)))
@@ -459,8 +459,9 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
   private def wordError(word: Token, inBlock: Boolean): PsiError =
     word.kind match {
       case Scalar(_, _, _) if substituted || substitutes(word) => JoinedValues(word.location)
-      case Scalar(parts, quoted, _) if inBlock && unquoted => SpaceInValue(word.location, written(parts, quoted))
-      case _ => MissingSeparator(word.location, describe(word.kind))
+      case Scalar(parts, quoted, _) if inBlock && unquoted =>
+        SpaceInValue(word.location, if (lexer.masking > 0) Message.Hidden else written(parts, quoted))
+      case _ => MissingSeparator(word.location, described(word.kind))
     }
 
   /** `error`, the lexer's errors on the word it is about that it explains forgotten: a quote inside a word joined to a
@@ -509,7 +510,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case Scalar(_, false, _) => fail(first, MisplacedInjection(first.location))
       case Tag(_) => fail(first, TagBeforeKey(first.location))
       case Scalar(parts, _, _) => fail(first, QuotedKey(first.location, written(parts, quoted = true)))
-      case _ => fail(first, ExpectedKey(first.location, describe(first.kind)))
+      case _ => fail(first, ExpectedKey(first.location, described(first.kind)))
     }
 
   /** The rest of a field after its first key; `rest` holds the keys after the first, last first.
@@ -539,9 +540,9 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
         val after = skipNewlines(KeyMode)
         if (after.kind == LeftBrace) fail(after, BraceOnNextLine(after.location))
         lexer.reset(mark)
-        fail(next(KeyMode), ExpectedColon(token.location, describe(token.kind)))
+        fail(next(KeyMode), ExpectedColon(token.location, described(token.kind)))
       case DocComment(_) => fail(token, MisplacedDocComment(token.location))
-      case _ => fail(token, ExpectedColon(token.location, describe(token.kind)))
+      case _ => fail(token, ExpectedColon(token.location, described(token.kind)))
     }
   }
 
@@ -557,7 +558,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case Scalar(parts, false, _) if !parts.exists(Token.substitutes) => reported(token)
       case Scalar(parts, false, _) => fail(token, InvalidKey(token.location, written(parts, quoted = false)))
       case Scalar(parts, _, _) => fail(token, QuotedKey(token.location, written(parts, quoted = true)))
-      case _ => fail(token, ExpectedKey(token.location, describe(token.kind)))
+      case _ => fail(token, ExpectedKey(token.location, described(token.kind)))
     }
   }
 
@@ -592,26 +593,33 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
           case Scalar(_, _, _) | LeftBrace | LeftBracket | Tag(_) | Directive(_) | Name(_, _) =>
             fail(after, ValueOnNextLine(after.location))
           // a separator, a closing bracket, the end or a doc comment, where skipping stops or which it drops
-          case _ => fail(after, MissingValue(token.location, describe(token.kind)))
+          case _ => fail(after, MissingValue(token.location, described(token.kind)))
         }
       case Newline => indented(token, tag).result()
       case DocComment(_) => fail(token, MisplacedDocComment(token.location))
-      case _ => fail(token, MissingValue(token.location, describe(token.kind)))
+      case _ => fail(token, MissingValue(token.location, described(token.kind)))
     }
 
   /** The value after `mark`, a `!`, with the tag written before it, its every scalar secret: anything but a bare value,
     * a second `!` or a tag.
     */
   private def secret(mark: Token, tag: Option[cfg.Tag]): AST.Value = {
-    val token = next(ValueMode)
-    token.kind match {
-      case Secret => fail(token, SecondSecret(token.location))
-      case Tag(_) => fail(token, SecretBeforeTag(token.location))
-      case Scalar(parts, false, _) if !parts.exists(Token.substitutes) =>
-        fail(token, SecretBareValue(mark.location, describe(token.kind)))
-      case _ => AST.Secret(value(token, tag))
-    }
+    // what it marks is read as a secret, its errors naming none of its text
+    lexer.masking += 1
+    try {
+      val token = next(ValueMode)
+      token.kind match {
+        case Secret => fail(token, SecondSecret(token.location))
+        case Tag(_) => fail(token, SecretBeforeTag(token.location))
+        case Scalar(parts, false, _) if !parts.exists(Token.substitutes) =>
+          fail(token, SecretBareValue(mark.location, described(token.kind)))
+        case _ => AST.Secret(value(token, tag))
+      }
+    } finally lexer.masking -= 1
   }
+
+  /** What a token is, for an error: its text hidden inside a value marked secret. */
+  private def described(kind: Kind): String = if (lexer.masking > 0) Token.masked(kind) else Token.describe(kind)
 
   /** A scalar: a substitution when it is one unquoted `\$path` and nothing else, a concatenation when it holds a
     * substitution or a call otherwise, `null` when it is that word unquoted.
@@ -841,7 +849,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     first.kind match {
       case Newline => listed(indented(first, None).result(), doc)
       case End | Comma | RightBrace | RightBracket | RightParen if closes(first) =>
-        fail(first, MissingValue(first.location, describe(first.kind)))
+        fail(first, MissingValue(first.location, described(first.kind)))
       case _ =>
         rewind(mark)
         listed(new Content(first.location, None, dash.location.column).result(), doc)
@@ -997,7 +1005,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
             positional()
         }
       // what value mode would read as text
-      case Equals | Colon | Replace => fail(first, ExpectedArgument(first.location, describe(first.kind)))
+      case Equals | Colon | Replace => fail(first, ExpectedArgument(first.location, described(first.kind)))
       case _ => positional()
     }
 
@@ -1006,7 +1014,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     rewind(itemMark)
     val token = next(ValueMode)
     token.kind match {
-      case Dash => fail(token, ExpectedArgument(token.location, describe(token.kind)))
+      case Dash => fail(token, ExpectedArgument(token.location, described(token.kind)))
       case _ => AST.Argument(None, whole(value(token, None)), token.location)
     }
   }

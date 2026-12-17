@@ -36,6 +36,23 @@ class SyntaxMessageTest extends AnyFlatSpec with Matchers {
         Some("write it after the key, as in 'key: !\"value\"', or before '$path*'")))
   }
 
+  "An error in a secret" should "name no character and no text" in {
+    text(CharacterInSecret(at, CharacterInSecret.LineBreak)) shouldBe
+      ((
+        "a line break other than LF and CRLF in a secret",
+        Some("end lines with LF or CRLF; in a string, write it as an escape")))
+    text(CharacterInSecret(at, CharacterInSecret.Control)) shouldBe
+      (("a control character in a secret", Some("remove it, or in \"…\" write it as an escape")))
+    text(CharacterInSecret(at, CharacterInSecret.Invisible)) shouldBe
+      (("an invisible character in a secret", Some("remove it, or in \"…\" write it as an escape")))
+    text(CharacterInSecret(at, CharacterInSecret.Whitespace)) shouldBe
+      (("whitespace other than space and tab in a secret", Some("write a space instead")))
+    text(FailedOnSecret(at, "'#plain'")) shouldBe
+      ((
+        "'#plain' failed on a secret; its error is not shown, as it may quote the secret",
+        Some("give it a value not marked secret to see its error")))
+  }
+
   "After a key" should "come ':', ':=' or '{', on its line" in {
     text(ExpectedColon(at, "'='")) shouldBe
       (("expected ':', ':=' or '{' after a key, found '='", Some("write a field as 'key: value' or 'key { … }'")))

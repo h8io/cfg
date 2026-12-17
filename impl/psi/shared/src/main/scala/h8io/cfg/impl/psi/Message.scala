@@ -66,6 +66,9 @@ private[psi] object Message extends MessagePlatform {
     name(c).fold(code)(code + ' ' + _)
   }
 
+  /** What an error shows for the text of a secret. */
+  def Hidden: String = "***"
+
   /** The escape that writes `c` in a string. */
   def escape(c: Char): String = "\\u%04X".format(c.toInt)
 

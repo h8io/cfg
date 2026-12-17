@@ -93,6 +93,31 @@ final case class InvisibleCharacter(location: SourceLocation, char: Char) extend
   override def hint: Option[String] = Some("remove it, or in \"…\" write it as " + Message.escape(char))
 }
 
+/** A character [[ForeignLineBreak]], [[ControlCharacter]], [[InvisibleCharacter]] or [[ForeignWhitespace]] report,
+  * `kind` of them, inside a value marked secret, which names no character of it.
+  */
+final case class CharacterInSecret(location: SourceLocation, kind: CharacterInSecret.Kind) extends PsiError {
+  def message: String = kind.description + " in a secret"
+
+  override def hint: Option[String] = Some(kind.advice)
+}
+
+object CharacterInSecret {
+
+  /** What a character in a secret is, as the error it would be reported by otherwise. */
+  sealed abstract class Kind(val description: String, val advice: String)
+
+  case object LineBreak
+      extends Kind(
+        "a line break other than LF and CRLF", "end lines with LF or CRLF; in a string, write it as an escape")
+
+  case object Control extends Kind("a control character", "remove it, or in \"…\" write it as an escape")
+
+  case object Invisible extends Kind("an invisible character", "remove it, or in \"…\" write it as an escape")
+
+  case object Whitespace extends Kind("whitespace other than space and tab", "write a space instead")
+}
+
 /** A whitespace character other than space and tab outside quotes and comments, such as NBSP, that is not a control
   * character; `char` is the one written.
   */
@@ -966,6 +991,16 @@ final case class UnknownDirective(location: SourceLocation, name: String) extend
 /** A call of a directive the loader was built with disabled. */
 final case class DisabledDirective(location: SourceLocation, name: String) extends PsiError {
   def message: String = "directive " + Message.directive(name) + " is disabled in this loader"
+}
+
+/** A handler, a directive's or a transformer's, or a default decoder or encoder, at `location`, which failed when what
+  * it was given held a secret: `handler` says which, by its name, and its error is not kept, its message or its hint
+  * being free to quote what it was given.
+  */
+final case class FailedOnSecret(location: SourceLocation, handler: String) extends PsiError {
+  def message: String = handler + " failed on a secret; its error is not shown, as it may quote the secret"
+
+  override def hint: Option[String] = Some("give it a value not marked secret to see its error")
 }
 
 /** A call whose handler failed, with the handler's error. */

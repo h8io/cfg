@@ -398,7 +398,7 @@ belongs: the format in `format.md`, the build and the conventions in `AGENTS.md`
      `ISecretScalar`, `Render` writing `!"***"`. Done.
    - **8c** Psi: a secret stays one, `SecretOverridden`, in `Merge` and in `Resolve`'s layers,
      as far as what is written tells. Done.
-   - **8d** Psi: errors that quote no secret, a handler's error given one reported by name.
+   - **8d** Psi: errors that quote no secret, a handler's error given one reported by name. Done.
    - **8e** `@h8io/psi`, the docs and the examples; what the editor plugins follow named in the PR.
 
 Not in the way: the parked items of `format.md` §13 (1, 6, 15, 16, 17). What they wait for is an

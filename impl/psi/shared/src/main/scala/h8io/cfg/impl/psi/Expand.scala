@@ -273,9 +273,16 @@ private[psi] final class Expand private (
       stack: List[Source],
       base: Int): Fragment =
     directive(arguments, new Context(call, stack, base)) match {
+      // its error may quote an argument
+      case Left(_) if Expand.holds(arguments) =>
+        report(FailedOnSecret(call.location, Message.directive(call.name)))
+        Fragment.None
       case Left(error) =>
         report(DirectiveFailed(call.location, call.name, error))
         Fragment.None
+      // what it parsed may be what it was given, named by it as well
+      case Right(parsed @ Fragment.Parsed(_, _, _ :: _, _)) if Expand.holds(arguments) =>
+        parsed.copy(errors = FailedOnSecret(call.location, Message.directive(call.name)) :: Nil)
       case Right(fragment) => fragment
     }
 
