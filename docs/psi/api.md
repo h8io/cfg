@@ -78,8 +78,8 @@ for (root <- loaded)
 
 A value the source marked [secret](secrets.md) is a `Node.IScalar.Secret`, read as any scalar, `Node.IScalar(_, _,
 value, _)` matching it and `value` giving its text; its `toString` shows `***` for it, and the tree's writes it
-`!"***"`. It is no case class, so that nothing printing a `Product` field by field shows it either. A program that
-needs to tell one matches its type:
+`!"***"`. It is no case class, so that nothing printing a `Product` field by field shows it either. A program in Scala
+that needs to tell one matches its type, which one in [Java](java.md) cannot:
 
 ```scala mdoc
 for (root <- Psi.parse("app.psi", "password: !\"p@ss\"\nuser: app"))

@@ -20,7 +20,8 @@ path. `INull` and `INone` are also `NodeError`s, so that a program that wanted a
 error it is.
 
 Each type is parameterised by the `Id` of its position, `Node.IMap[Id.Root]` for the root and `INode[Id.Key]` for what a
-map gives; `Node` is an `INode` of any `Id`, and `Node.Map`, `Node.Scalar` and the others are the types of any `Id`.
+map gives; `Node` is an `INode` of any `Id`, and `Node.Map`, `Node.Scalar` and the others are the types of any `Id`,
+`Node.Scalar.Plain` and `Node.Scalar.Secret` those of the two kinds of scalar.
 
 ## Paths
 
