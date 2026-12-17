@@ -134,7 +134,8 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
 - `Node.ISome` — present nodes (Null, Scalar, Map, Seq)
 - `Node.INone` — a missing key; also a `NodeError`
 - `Node.INull` — an explicit null value; also a `NodeError`
-- `Node.IScalar` — a string value with its tag and a `Location`
+- `Node.IScalar` — a string value with its tag and a `Location`: `IPlainScalar`, or `ISecretScalar` for a value the
+  source marked secret, whose `toString` hides it and which is no `Product`; matched alike by `IScalar(…)`
 - `Node.IMap` / `Node.ISeq` — container nodes, looked up by a bare key or index (`map("port")`, `seq(0)`); the
   container builds the child's `Id` from its own, so a child, `INone` included, always sits directly below it. `INone`
   carries only its `Id`, not the container it was missing from.

@@ -65,7 +65,7 @@ class ChainTest extends AnyFlatSpec with Matchers {
 
   private def value(text: String, loader: PsiLoader): String =
     loader.parse("s", text).fold(errors => fail(errors.toString), _("x")) match {
-      case Node.IScalar(_, _, value, _) => value
+      case Node.IScalar(_, _, text, _) => text
       case other => fail(other.toString)
     }
 

@@ -34,10 +34,11 @@ class HoconTest extends AnyFlatSpec with Matchers {
     def values(node: h8io.cfg.INode[Id]): Map[String, String] =
       node match {
         case map: Node.IMap[?] =>
-          map.iterator.map {
-            case Node.IScalar(id, _, value, _) => id.key -> value
-            case other => fail(other.toString)
-          }.toMap
+          map.iterator.map(child =>
+            child match {
+              case Node.IScalar(_, _, text, _) => child.id.key -> text
+              case other => fail(other.toString)
+            }).toMap
         case other => fail(other.toString)
       }
     val root = loaded(

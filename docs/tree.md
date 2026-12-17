@@ -11,7 +11,7 @@ A node is one of five, all in `h8io.cfg.Node`:
 |---|---|
 | `IMap` | a map, its children looked up by key |
 | `ISeq` | a sequence, its children looked up by index |
-| `IScalar` | a value, always a string: converting it is up to whoever reads it |
+| `IScalar` | a value, always a string: converting it is up to whoever reads it; an `IPlainScalar`, or an `ISecretScalar` for a value marked [secret](#secrets) |
 | `INull` | an explicit null written in the source |
 | `INone` | a key or an index that is not there |
 
@@ -97,6 +97,14 @@ tag is there only when one was written, and a value has one at most. HOCON has n
 `None`.
 
 A tag converts nothing either. What `@duration` means is up to the program.
+
+## Secrets
+
+A value the source marks secret, a password or a token, is an `ISecretScalar`: read as any scalar, by its `value`, and
+matched as any, `case s: Node.IScalar[?]` or `Node.IScalar(id, tag, value, location)`, but shown to nothing that writes
+the tree out. Its `toString` writes `***` for the value, and so does a map or a sequence holding it, and it is no
+`Product`, so that a printer going through a case class's fields does not find it either. `secret` says which kind a
+scalar is. Psi marks one with `!` ([syntax](psi/syntax.md)); YAML and HOCON have no spelling for it.
 
 ## Locations
 

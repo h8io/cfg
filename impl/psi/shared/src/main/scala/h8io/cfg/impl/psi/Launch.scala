@@ -89,7 +89,7 @@ private[psi] object Launch {
 
     protected def value(key: String): Either[LaunchError, Option[Node.ISome[Id]]] =
       properties.get(key) match {
-        case Some(value) => Right(Some(Node.Scalar(Id.Root, None, value, SystemPropertyLocation(key))))
+        case Some(value) => Right(Some(Node.IPlainScalar(Id.Root, None, value, SystemPropertyLocation(key))))
         case None =>
           val prefix = key + "."
           val under = properties.keys.filter(_.startsWith(prefix)).toVector.sorted
@@ -148,6 +148,6 @@ private[psi] object Launch {
     protected def notSet(key: String): LaunchError = VariableNotSet(key)
 
     protected def value(key: String): Either[LaunchError, Option[Node.ISome[Id]]] =
-      Right(environment.get(key).map(value => Node.Scalar(Id.Root, None, value, EnvironmentLocation(key))))
+      Right(environment.get(key).map(value => Node.IPlainScalar(Id.Root, None, value, EnvironmentLocation(key))))
   }
 }

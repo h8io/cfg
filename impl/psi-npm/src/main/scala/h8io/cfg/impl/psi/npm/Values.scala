@@ -145,10 +145,11 @@ private[npm] object Values {
   /** The arguments of a transformer's call, every value a scalar string, as an object of strings. */
   def arguments(arguments: Node.IMap[Id.Root]): js.Dictionary[String] = {
     val obj = js.Dictionary.empty[String]
-    arguments.iterator.foreach {
-      case Node.IScalar(id, _, value, _) => set(obj.asInstanceOf[js.Dictionary[Any]], id.key, value)
-      case _ =>
-    }
+    arguments.iterator.foreach(child =>
+      child match {
+        case Node.IScalar(_, _, value, _) => set(obj.asInstanceOf[js.Dictionary[Any]], child.id.key, value)
+        case _ =>
+      })
     obj
   }
 }

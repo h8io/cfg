@@ -43,10 +43,10 @@ class IncludeTest extends AnyFlatSpec with Matchers {
     write(dir, "conf.d/nested.psi", "c: 3")
     val root = loaded(main)
     root("a") shouldBe
-      Node.IScalar(Id.Key("a", Id.Root), None, "1", SourceLocation(url(dir.resolve("conf.d/extra.psi")), 1, 4))
-    root("b") shouldBe Node.IScalar(Id.Key("b", Id.Root), None, "2", SourceLocation(url(main), 4, 4))
+      Node.IPlainScalar(Id.Key("a", Id.Root), None, "1", SourceLocation(url(dir.resolve("conf.d/extra.psi")), 1, 4))
+    root("b") shouldBe Node.IPlainScalar(Id.Key("b", Id.Root), None, "2", SourceLocation(url(main), 4, 4))
     root("c") shouldBe
-      Node.IScalar(Id.Key("c", Id.Root), None, "3", SourceLocation(url(dir.resolve("conf.d/nested.psi")), 1, 4))
+      Node.IPlainScalar(Id.Key("c", Id.Root), None, "3", SourceLocation(url(dir.resolve("conf.d/nested.psi")), 1, 4))
     root("n") match {
       case map: Node.IMap[?] =>
         map.location shouldBe SourceLocation(url(dir.resolve("conf.d/nested.psi")), 1, 1)
@@ -97,7 +97,7 @@ class IncludeTest extends AnyFlatSpec with Matchers {
     finally out.close()
     val entry = java.net.URI.create("jar:" + jar.toUri.toString + "!/conf/a.psi").toURL
     loader(entry).map(scalar(_, "v")) shouldBe
-      Right(Node.IScalar(
+      Right(Node.IPlainScalar(
         Id.Key("v", Id.Root), None, "jarred", SourceLocation("jar:" + jar.toUri.toString + "!/conf/b.psi", 1, 4)))
   }
 
@@ -298,7 +298,7 @@ class IncludeTest extends AnyFlatSpec with Matchers {
     write(dir, "sub/b:c.psi", "b: 2")
     val root = loaded(write(dir, "main.psi", "#include(file: \"part:one.psi\")*\n#include(file: \"sub/b:c.psi\")*"))
     root.iterator.map {
-      case Node.IScalar(_, _, value, location) => value -> location
+      case Node.IScalar(_, _, text, location) => text -> location
       case other => fail(other.toString)
     }.toList shouldBe
       List("1" -> SourceLocation(url(dir.resolve("part:one.psi")), 1, 4),
@@ -336,7 +336,7 @@ class IncludeTest extends AnyFlatSpec with Matchers {
     val dir = Files.createTempDirectory("psi")
     val target = url(write(dir, "a.psi", "v: 1")) + "#fragment*"
     scalar(loaded(write(dir, "main.psi", "#include(url: \"" + target + "\")*")), "v") match {
-      case Node.IScalar(_, _, value, _) => value shouldBe "1"
+      case Node.IScalar(_, _, text, _) => text shouldBe "1"
       case other => fail(other.toString)
     }
     loader(new java.net.URI(target).toURL).map(_.size) shouldBe Right(1)
@@ -394,7 +394,7 @@ class IncludeTest extends AnyFlatSpec with Matchers {
     finally out.close()
     val entry = "jar:" + url(jar) + "!/only.psi"
     loader.parse("s", "#include(url: \"" + entry + "#runtime\")*").map(_("v")) match {
-      case Right(Node.IScalar(_, _, value, _)) => value shouldBe "nine"
+      case Right(Node.IScalar(_, _, text, _)) => text shouldBe "nine"
       case other => fail(other.toString)
     }
     loader.parse("s", "#include(url: \"" + entry + "\")*").left.map(_.errors) shouldBe

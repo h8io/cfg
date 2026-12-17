@@ -32,7 +32,7 @@ class FormatterTest extends AnyFlatSpec with Matchers {
 
   private def value(node: h8io.cfg.INode[Id]): String =
     node match {
-      case Node.IScalar(_, _, value, _) => value
+      case Node.IScalar(_, _, text, _) => text
       case other => fail(other.toString)
     }
 
@@ -104,7 +104,7 @@ class FormatterTest extends AnyFlatSpec with Matchers {
   it should "be a scalar located as a concatenation, with only the tag written before it" in {
     val root = loaded("h: @s [a, b]\nu: @t \"{$h; join(\",\")}\"\nv: \"{$h; join(\",\")}\"")
     root("u") shouldBe
-      Node.IScalar(
+      Node.IPlainScalar(
         Id.Key("u", Id.Root),
         Some(Tag("t", at(2, 4))),
         "a,b",

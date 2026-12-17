@@ -43,7 +43,7 @@ object Text extends Directive {
     context.find(arguments, Seq(".txt"))(url => context.read(url).map(_.map(url -> _))).flatMap {
       case Some(Some((url, bytes))) =>
         val decoder = StandardCharsets.UTF_8.newDecoder.onMalformedInput(CodingErrorAction.REPORT)
-        try Right(Fragment(Node.Scalar(Id.Root, None, decoder.decode(ByteBuffer.wrap(bytes)).toString, context.location)))
+        try Right(Fragment(Node.IPlainScalar(Id.Root, None, decoder.decode(ByteBuffer.wrap(bytes)).toString, context.location)))
         catch { case _: CharacterCodingException => Left(NotText(url.toString)) }
       // an optional target not there, or the load's limit on reading gone, which the load reports
       case _ => Right(Fragment.None)
