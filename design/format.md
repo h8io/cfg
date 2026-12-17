@@ -63,6 +63,7 @@ loader path.
 | Location coordinates | Source by its full URL — as passed to the loader, or as an include argument resolves; line and column 1-based, column in code points (§10) |
 | `impl/hocon` | Stays, alongside this module |
 | Overriding | `:` merges maps, `:=` replaces whatever was there (§7); no append operator |
+| Secrets | `!` before a value makes its scalars secret, masked wherever the tree or an error is written out; every later definition of a secret is marked too (§5, §7) |
 
 ## 3. Lexical structure
 
@@ -565,6 +566,47 @@ goes with it, the rules of which tag a node keeps untouched:
 Equality is a case class's, the location included, as a node's is; comparing by name is
 `tag.map(_.name)`. `Tag` is also the place for a tag's arguments, should `@name(` ever be given them.
 
+**Secrets** (session 60) — `!` right before a value makes it secret: a password, a token, a key,
+anything that must not reach a log, which is where a configuration lands when a program writes out
+the tree or an error about it. Secrecy is a property of the value, as a tag is, and rides with it.
+
+```
+db.password: !"p@ssW0rd"
+api.token: !#env(API_TOKEN)
+password: !#env(DB_PASSWORD, optional: true)
+signing: !#yaml(file: keys)
+key: !'C:\keys\k1'
+```
+
+- **Where it is written.** `!` touches what it marks, and marks a value that is not a bare scalar:
+  one in quotes of any kind, `"…"`, `'…'`, `"""…"""`, `'''…'''`; a substitution, `$path` and
+  `$?path`; a directive call; a block, `{…}`; a sequence, `[…]`. After `key:` at the end of a line,
+  as a tag may stand there, `key: !` marks the block indented below it, and so does `- !` an
+  element's block. A tag goes before it, `@t !"x"`. A bare scalar takes none: `!hunter2` is the
+  text `!hunter2`, as it was, so a secret literal is written in quotes. `!` twice, `!` before a tag,
+  and `!` with nothing it can mark after it are errors. A `!` before an injection, `!$a*`, marks
+  what it puts. In quotes nothing is marked part by part: the string is marked whole,
+  `!"jdbc:{$host}"`.
+- **What it reaches.** Every scalar of the value, at any depth: a map keeps its keys and a sequence
+  its length, visible, and only the scalars are hidden. `null` is no secret, having no text to hide,
+  and a tag is not hidden.
+- **It spreads**, so that no way through the tree sheds it: a graft or an injection copies it with
+  the scalars; a string with a secret part is secret whole; a formatter's result is secret when
+  what it was given held a secret, a block's value or a node found; and every scalar a directive
+  gives is secret when any of its arguments held one, the handler being free to give an argument
+  back. `#env` and `#prop` mark nothing by themselves: most variables and properties are not
+  secret, and the file says which are.
+- **What it hides.** The value is the program's to read, `value` as for any scalar; only what writes
+  the tree out hides it. `Render`, and the views' `toString` with it, write a secret scalar
+  `!"***"`, which no longer reads back as the value, by design, and a scalar's own `toString` shows
+  `***` for its text. There is no way to write the tree out with its secrets: one would end up in a
+  log. Equality is untouched.
+- **In `cfg`.** `IScalar` carries `secret: Boolean`, `false` unless a loader sets it, so that the
+  property and its masking are one for every loader. Only `impl/psi` sets it for now; `impl/yaml`
+  and `impl/hocon` have no spelling for it (§13 item 17). A handler gives a secret scalar by setting
+  it, as it gives a tag; in JavaScript, by a helper as `tagged(…)` is.
+- **Errors** do not quote a secret (§11).
+
 ## 6. Directives
 
 The extension point, and the reason `include` is not a keyword. A directive is
@@ -950,6 +992,30 @@ A replaced value carries only its own tag; with `:=` that holds for maps too. So
 `timeout: @duration 5s` followed by `timeout: 10s` leaves `timeout` untagged: a scalar is replaced,
 not merged. `:=` is also the only way to drop an inherited tag in v1 — it drops the fields with it.
 A finer tool is reserved, not designed: `@-name` (§5).
+
+**A secret stays one** (session 60). A key whose value is secret keeps the property: every later
+definition that replaces the secret is written with `!`, or it is an error, `SecretOverridden`, at
+the later value, naming where the secret was. So a `reference` that marks a password cannot have an
+`application` set the real one in the clear, the case the mark is for above all:
+
+```
+password: !"changeme"
+password: "real"          // an error: write it !"real"
+password: !"real"         // secret
+password: null            // allowed: null hides nothing
+```
+
+- What is checked is what is written: the later value carries its own `!`, whatever it would find,
+  so `password: $x` over a secret is an error even when `x` is secret, and `password: !$x` is not.
+  A reader sees the `!` at every definition of a secret.
+- A map merged into a map is checked key by key: a key new to the earlier map is free, one whose
+  value held a secret is checked in turn. A value that replaces one holding a secret outright, a
+  sequence, a scalar over a map, anything after `:=`, is marked as a whole, even when it drops the
+  secret rather than replaces it: the property belongs to the key until a marked value takes it on.
+- `null` is allowed unmarked, the one exception, and `$?x` finding nothing replaces nothing.
+- An earlier value secret by what it took, `a: $pw` with `pw` secret, is a secret as any; the check
+  then waits for it, as a merge with a substitution waits (below). The rule is one wherever the
+  merge happens, in phase 3 or in phase 4.
 
 **Explicit replacement — `:=`.** A field written with `:=` discards whatever the key held before and
 takes the new value as is, with its own tag:
@@ -1620,6 +1686,13 @@ mistake is worse than stopping.
   reader takes the errors listed as all there are.
 - **A handler's error is shown under its directive or transformer**,
   `#include: file:/…/x.psi is not found`: the name it was called by, then the handler's message.
+- **An error does not quote a secret** (session 60). An error read inside a value marked `!`, from the
+  `!` to the end of the value, shows `***` for any text of it that it would name, the `!` being read
+  before what it marks. An error a handler or a default decoder or encoder gives, called with a
+  secret, is reported as the failure of its name at its place, with neither its message nor its
+  hint, which may quote what it was given; the error itself is not kept, nothing being able to
+  stop its `toString` from writing the secret. Nothing else is needed of `PsiError`: what it holds
+  is masked as it is built.
 - **Messages are not a contract.** Tests assert their exact texts, but a program reads an error by
   its type and fields; a text may change in any release.
 
@@ -1776,6 +1849,11 @@ mistake is worse than stopping.
     composed, and the chain takes none, so a file calls it by its name alone. No case needs it, a
     `Transformer` of the program's own calling the links being the same in a few lines more. Not
     before a case needs it; adding it breaks no file.
+17. **Secrets outside Psi** (session 60): `impl/yaml` and `impl/hocon` set no secret (§5). YAML has
+    one tag to a node, so a `!secret` tag would take the place of any other; HOCON has nothing to
+    write it with. A loader's rule by key, `password`, `*secret*`, `token`, as Spring Boot masks by,
+    would serve all three, and misses a key named otherwise. Not before a case needs it; adding
+    either breaks no file.
 
 ## 14. Decision log
 
@@ -3735,3 +3813,41 @@ Fixed on a fifth review, put to the user with the fixes:
   file passing none. Rejected on the way, mine: a registration taking a ready function, and a
   `close` checking arguments given in code as a file's are, both machinery for a convenience no
   one asked for. The item is reworded as item 15 is, waiting for a case.
+- **Secrets** (§5, §7, §11), raised by the user: a program that fails writes a piece of its
+  configuration to a log the whole company reads, a password in it. The user's calls: a mark in the
+  syntax, which spreads; on the value, not the key, `password: !"p@ssW0rd"` rather than
+  `password!: …`; a block marked makes every scalar in it secret, its keys and the length of a
+  sequence left visible; and a secret sticks to its key, every later definition marked or an
+  error, which I raised as the hole of a `reference` marking a password that an `application` then
+  sets in the clear. Mine, taken by the user:
+  - `!` before a substitution and a call as well as quotes, since a call in quotes loses what
+    `optional` means: `!"{#env(X, optional: true)}"` is `""` when `X` is not set, where `!#env(…)`
+    leaves the field out and an earlier default stands. It changes what `!$b`, `!#env(…)` and `!'x'`
+    mean, text until now, and `a: !` alone, the text `!`, becomes an error; `!"…"`, `!{` and `!`
+    with a block below were errors. A bare scalar takes no `!`, `!hunter2` staying text, so that
+    ordinary values do not change meaning.
+  - The check of a later definition is on what is written, not on what it finds: `password: $x`
+    over a secret is an error even when `x` is secret. `null` is the one value allowed unmarked.
+    Replacing outright, `:=` included, is marked even when it drops the secret.
+  - It spreads conservatively, through grafts, strings, formatters and the results of directives
+    given a secret, since a handler may give an argument back; `#env` and `#prop` mark nothing.
+  - The property lives in `cfg`, `IScalar.secret`, so that masking is one for every loader;
+    `value` stays readable, and nothing writes a tree out with its secrets.
+  - Errors are masked as they are built, a handler's error given a secret replaced by its name and
+    place, so that `PsiError` needs no flag and the question of its compatibility (`plan.md`,
+    "Towards 1.0", item 4) is untouched.
+  Rejected on the way: a reserved tag `@secret`, which takes the one tag of a value and gives tags a
+  meaning to the loader; a loader's rule by key alone, which misses keys named otherwise and is not
+  written in the file (§13 item 17).
+- **What follows**:
+  - `cfg`: `IScalar.secret`, its `toString`; a break, before 1.0;
+  - `impl/psi`: the lexer and the parser of `!`, the merge's check and `SecretOverridden`, the
+    spreading in `Resolve` and `Expand`, `Render`, the masking of errors; the examples and
+    `LimitsTest`'s matrix where they hold a secret;
+  - `@h8io/psi`: `secret` on a scalar node, a helper for a handler to give one, and a word in its
+    README that `parse`'s plain values hold the secrets in the clear;
+  - the docs: `syntax.md`, `merging.md`, `substitutions.md`, `errors.md`, `caveats.md` (a secret
+    overridden; `!hunter2` is text), `differences.md` (`!` is YAML's tag), `../tree.md`, `api.md`,
+    `extending.md`, `java.md`;
+  - the editor plugins: they read `!` before a value, highlight it, and fold and outline a marked
+    block as any; the errors come with a bump to the release.

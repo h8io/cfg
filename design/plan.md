@@ -347,9 +347,9 @@ below are settled when it starts. The rest of this section is the step as first 
 Drawn up in session 60 (2026-12-17), the steps above long done and the format changing only point
 by point: what separates the project from 1.0. sbt-dynver gives every artifact one version, so
 `cfg`, `cfg-hocon`, `cfg-yaml`, `cfg-psi`, its companions and `@h8io/psi` reach it together. Items
-1–4 are the user's to decide; 5–7 follow from them. An item's status turns to `done`, with its PR,
-once it is done or decided, and a decision is recorded where it belongs: the format in `format.md`,
-the build and the conventions in `AGENTS.md`.
+1–4 are the user's to decide; 5–7 follow from them; 8 is decided, to be coded. An item's status
+turns to `done`, with its PR, once it is done or decided, and a decision is recorded where it
+belongs: the format in `format.md`, the build and the conventions in `AGENTS.md`.
 
 | # | Item | Status |
 |---|---|---|
@@ -360,6 +360,7 @@ the build and the conventions in `AGENTS.md`.
 | 5 | MiMa and tasty-mima | open |
 | 6 | Which artifacts 1.0 promises for | open |
 | 7 | What the contract covers | open |
+| 8 | Secrets in `cfg` and Psi | open |
 
 1. **A real consumer.** The API — `PsiBuilder`, `Directive`, `Transformer`, the errors, `Node` —
    has been used by no code but this repository's; the editor plugins call `Psi.check` alone, and
@@ -387,8 +388,11 @@ the build and the conventions in `AGENTS.md`.
 7. **What the contract covers** besides the API. The texts of the messages are no contract
    (`format.md` §11); nothing says whether the default limits (128 levels, 1 000 000 nodes, …),
    what `Render` and the views' `toString` write, and what `Psi.check` reports are.
+8. **Secrets** (`format.md` §5, §7, §11; session 60): `IScalar.secret` in `cfg`, a break of the
+   tree every loader gives, and the mark `!` in Psi, designed and not yet coded. It comes before
+   1.0 for the first, the rest following with it.
 
-Not in the way: the parked items of `format.md` §13 (1, 6, 15, 16). What they wait for is an
-error or reserved in the syntax today (`@-name`, `^`), so each can come after 1.0 without breaking
-a file. Nor is a version marker in a file needed while every change after 1.0 only lifts a
+Not in the way: the parked items of `format.md` §13 (1, 6, 15, 16, 17). What they wait for is an
+error or reserved in the syntax today (`@-name`, `^`), so each can come after 1.0 without breaking a
+file. Nor is a version marker in a file needed while every change after 1.0 only lifts a
 restriction.
