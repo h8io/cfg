@@ -70,7 +70,7 @@ semantics, lists what is open (§13), and logs how each decision was reached (§
 through is not reopened. A change to the format is decided with the user before it is coded, and recorded there, in
 its section and in §14. The user's guide, `docs/psi/` (one page a topic, traps in `caveats.md`), and the
 programmer's, `docs/psi/api.md` and `docs/psi/extending.md`, follow every change they describe. `design/plan.md` is
-how the module was built, step by step; every step is done.
+how the module was built, step by step, every step done, and what stands between it and 1.0 ("Towards 1.0").
 
 Two editor plugins, each in a repository of its own, follow Psi: `h8io/psi-idea-plugin` (IntelliJ IDEA, depending on
 `cfg-psi`) and `h8io/psi-code-plugin` (VS Code, depending on `@h8io/psi`). Their syntax errors are `Psi.check`'s, and
