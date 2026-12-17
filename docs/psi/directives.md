@@ -118,14 +118,14 @@ source's fields into the block, so the fields after it override them; as a value
 
 | Argument | Reads |
 |---|---|
-| `file: "conf.d/db"` | a file, relative to the source that includes it, |
+| `file: "conf.d/db"` | a file, relative to the source that includes it |
 | `resource: "defaults"` | a resource on the program's class path |
 | `url: "https://…"` | a URL |
 | `optional: true` | nothing when the target is not there, rather than an error |
 
 A `file` or `resource` with no extension is looked for as `.Ψ`, `.ψ` and `.psi`, in that order. A URL that takes
-more than 10 seconds to connect, or 30 to send its next bytes, is an error. Every include is read again, so the limits
-on reading below count it each time.
+more than 10 seconds to connect, or 30 to send its next bytes, is an error. Every include is read again, so the
+[limits on reading](errors.md#limits) count it each time.
 
 ```scala mdoc:invisible
 // Writes the two files of the example below, and loads the second
@@ -178,8 +178,8 @@ val loader = Psi.builder.withDirective("yaml", h8io.cfg.impl.psi.yaml.Yaml).buil
 - Psi's substitutions refer to what an import gives as to anything else, once it is merged; they do not reach into the
   file while it is read.
 - A file that cannot be read or parsed is the directive's error, with what the reader said of it.
-- A YAML file is read under the limits on reading below. A HOCON file, and what it includes, Typesafe Config reads
-  itself, past them, and with no limit on how deep it goes: import HOCON you trust.
+- A YAML file is read under the [limits on reading](errors.md#limits). A HOCON file, and what it includes, Typesafe
+  Config reads itself, past them, and with no limit on how deep it goes: import HOCON you trust.
 
 ```scala mdoc:invisible
 // Writes the files of the example below, and loads the Psi one

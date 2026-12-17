@@ -23,7 +23,7 @@ A substitution is written two ways, by where it stands: `$path` outside quotes, 
 - Outside quotes a `$` always opens a substitution, and one with no path after it is an error: a value holding a
   literal `$` is quoted. Braces are not written there: `${path}` is an error, and so are `{$` and `{#` inside a word,
   `x{$y}`.
-- Inside `"…"` and `"""…"""` only `{$` opens a substitution, and `{#` a [call](directives.md#in-a-string) ~> everything
+- Inside `"…"` and `"""…"""` only `{$` opens a substitution, and `{#` a [call](directives.md#in-a-string); everything
   else is text there, `$` and `${` included, so the shell's and Spring's `"${HOME}"` stand as written. `\{` is a
   literal `{`, which `\{$` and `\{#` need. A raw string, `'…'` or `'''…'''`, has no substitutions at all.
 
@@ -161,7 +161,7 @@ copy: $hosts*
 
 `{$path; name(arguments)}`, in quotes, turns the node at `path` into text with a formatter:
 `"{$hosts; join(",")}"` puts the hosts one after another, a `,` between them. A formatter is a chain of
-transformers linked by `~>`, each given what the one before gave: `"{$at; instant ~> plus(1h) ~> iso}"`. A loader
+transformers linked by `~>`, each given what the one before gave: `"{$at; instant ~> plus("1h") ~> iso}"`. A loader
 may be [built](api.md#building-a-loader) with transformers of its own ([Extending](extending.md#transformers)); `join`
 is the one every loader has.
 
