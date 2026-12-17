@@ -732,15 +732,16 @@ Directives are an open set. The loader is built with a set of handlers; the form
 the call syntax. An unknown directive is an error, never a silently ignored field — otherwise a typo
 in a directive name becomes a config silently missing half its content.
 
-**A name means one thing, or nothing** (session 13). A loader's directives are added to the
-built-in `#include`, and registering a name twice is an error when the loader is built, `include`
-included: no handler can silently shadow another, and `#include` means what this section says under
-every loader that has it. A loader can instead *disable* a name, whether a handler for it exists or
-not: a call of it is then a `DisabledDirective`, not an `UnknownDirective`, so a reader learns that
-the directive was turned off rather than misspelled. Disabling is final. Registering a disabled
-name, before or after disabling it, is an error when the loader is built, so a handler cannot bring
-a directive back; disabling a name twice counts once. This is how a loader for input it does not
-trust leaves out `#include`. Both restrictions can be lifted later without breaking a v1 file.
+**A name means one thing, or nothing** (session 13). A loader's directives are added to the built-in
+`#include`, and registering a name twice is an error when the loader is built, `include` included:
+no handler can silently shadow another, and `#include` means what this section says under every
+loader that has it, a library's `reference`, read by the program's loader (§8), included. A loader
+can instead *disable* a name, whether a handler for it exists or not: a call of it is then a
+`DisabledDirective`, not an `UnknownDirective`, so a reader learns that the directive was turned off
+rather than misspelled. Disabling is final. Registering a disabled name, before or after disabling
+it, is an error when the loader is built, so a handler cannot bring a directive back; disabling a
+name twice counts once. This is how a loader for input it does not trust leaves out `#include`. Both
+restrictions can be lifted later without breaking a v1 file.
 
 **The loader is built by a builder** (session 19): `Psi.builder.withDirective(name, handler)
 .disableDirective(…).withSystemProperties(…).build`, the formatters joining in session 38 (§9), and
@@ -3698,3 +3699,27 @@ Fixed on a fifth review, put to the user with the fixes:
   as it liked; the bound of one wait past the time held for the body alone. A timer disconnects
   the connection when the time is gone, measured to end the wait on Java 17 and 25; any other
   connection keeps the bound of one wait.
+
+### Session 60 — 2026-12-17
+
+- **Why a name is registered once and the built-in names are fixed** (§6, §9), the user asking
+  whether the restrictions of session 13 earn their keep. Nothing changes; the reasons do, the one
+  given then, a sandboxed `#include` silently replaced by one that is not, being the weakest: one
+  author builds a loader, and one who wants an `#include` that is not sandboxed leaves it enabled.
+  What the restrictions guard is the reader of a file who has not got that loader. Mine, taken by
+  the user:
+  - **A name registered twice** costs nothing: since session 38 the program names every handler as
+    it registers it, so no handler is registered only to be replaced, and the error catches two
+    registrations colliding by accident, which last-wins would settle silently by their order.
+  - **`include`, `prop`, `env` and `join` fixed**: a library's `reference` is read by the program's
+    loader (§8), its `#include(…)` and `join(", ")` written to the meaning this spec gives them,
+    which a replaced handler would change under it unnoticed; and `Psi.check`, which the editors
+    run, knows the built-ins alone and checks their arguments as the spec defines them.
+  - **Disabling final**: a built-in name cannot be registered anyway, and disabling a name of its
+    own that a builder also registers contradicts itself. The cost is that a sandboxed `#include`
+    takes another name, which tells the reader the file is not read as usual, and leaves the
+    `reference` of other libraries meaning what they meant.
+  - **When they would be lifted**: should presets come, functions registering several handlers at
+    once, a program could not swap one of them; an explicit `replaceDirective` or
+    `replaceTransformer`, for names not built in, or presets taking the names as parameters, would
+    answer it. Lifting breaks neither a file nor code; bringing a restriction back would break code.
