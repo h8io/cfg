@@ -1238,7 +1238,7 @@ elements, and `[$b*, $c]` the elements of `b` and then `c`.
 **Formatters** (session 38, a chain since session 56) turn what a substitution finds into a string:
 `{$path; name(arguments)}`, as ST4's `<hosts; separator=",">`. With `hosts: [a, b]`,
 `url: "jdbc:{$hosts; join(",")}/db"` is `jdbc:a,b/db`. The formatter is what follows the path's `;`:
-a chain of one or more **transformers** linked by `~>`, `{$at; instant ~> plus(1h) ~> iso}`, each
+a chain of one or more **transformers** linked by `~>`, `{$at; instant ~> plus("1h") ~> iso}`, each
 given what the one before gave. A transformer is a function of its arguments giving a function from a
 value of its input type to a value of its output type, and the set of them is open, as directives
 are (§6). A block takes a formatter too, after its markers (§5).

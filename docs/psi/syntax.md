@@ -15,7 +15,8 @@ backticks is never split.
 `1e5` and `007` stays `007`.
 
 - An unquoted value runs to the first whitespace, `,`, `}` or `]`: `url: http://host:8080/path`. A value with
-  whitespace in it is quoted.
+  whitespace in it is quoted, and so is one starting with `//` or `/*`, which open a comment there: `pattern: /*.log`
+  opens a comment, `pattern: "/*.log"` is a value. Inside a value they are text, `a: 1//x`.
 - `"…"` takes the escapes `\"`, ``\` ``, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, `\uXXXX` and `\{`.
 - `'…'` is raw, as Perl's single quotes: only `\'` and `\\` are escapes, so a regular expression is written as it is.
 - `null`, unquoted, is the one reserved word. `true`, `false` and every other word are plain strings.
@@ -24,6 +25,8 @@ backticks is never split.
 **Sequences** are `[ … ]`, separated as fields are.
 
 **Comments** are `//` to the end of the line and `/* … */`, which nest. `#` is not a comment: it starts a directive.
+`/** … */` is a doc comment, kept for documentation: it stands before a field, an element or a directive, on its line
+or a line above, and anywhere else, after a value or at the end of a block, it is an error; `/* … */` stands anywhere.
 
 **Tags** are names a value carries for the program that reads it, written before the value: `timeout: @duration 5s`.
 A value has one tag at most: `@a @b x` is an error.

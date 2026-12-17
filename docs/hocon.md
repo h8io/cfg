@@ -19,9 +19,11 @@ val standard = HOCON()           // application.conf, reference.conf and the sys
 
 ## Loading
 
-`HOCON(urls*)` parses the sources, merges them in order, the later winning, and resolves substitutions over the
-result, as `ConfigFactory.load` does. A URL passed that cannot be read is an error, whatever its syntax; an `include`
-inside one stays optional unless written `include required(…)`.
+`HOCON(urls*)` parses the sources, merges them in order, the later winning, and resolves substitutions over the result,
+as `ConfigFactory.load` does, and with what it adds: the system properties laid over the sources, so that `-Dkey=value`
+overrides a key and every property, `java.*` and `user.*` among them, stands in the root, and `reference.conf` from the
+class path under them. A URL passed that cannot be read is an error, whatever its syntax; an `include` inside one stays
+optional unless written `include required(…)`.
 
 With no URLs it loads the standard application configuration instead: the system properties, `application.*` and
 `reference.conf` from the class path.
