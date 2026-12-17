@@ -14,6 +14,7 @@ module.exports = {
         'psi/merging',
         'psi/substitutions',
         'psi/directives',
+        'psi/secrets',
         'psi/errors',
         'psi/caveats',
         'psi/differences',

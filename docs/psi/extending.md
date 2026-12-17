@@ -21,6 +21,10 @@ string in quotes, `{#name(…)}`, where anything but a scalar `Node` is an error
 fragment count against the load's node limit, every use of it again, except a source the context parsed, the first
 time it is used in the load that parsed it.
 
+A [secret](secrets.md) among the arguments makes all a handler gives secret, each of its scalars, since it may give an
+argument back; a handler gives a secret of its own as a `Node.ISecretScalar`. A handler given a secret that fails is
+reported by its name and place alone, its error left out, as it may quote the secret; a transformer is too.
+
 This one reads a text file as one value, its target written as `#include`'s is; `cfg-psi-yaml` and `cfg-psi-hocon`
 are built the same way ([Directives](directives.md#importing-yaml-and-hocon)):
 

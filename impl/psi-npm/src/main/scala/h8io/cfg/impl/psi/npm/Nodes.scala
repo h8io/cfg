@@ -59,6 +59,7 @@ sealed abstract class NodeJS private[npm] (node: Node.ISome[Id]) extends js.Obje
 final class ScalarNodeJS private[npm] (node: Node.IScalar[Id]) extends NodeJS(node) {
   val kind: String = "scalar"
   def value: String = node.value
+  def secret: Boolean = node.isInstanceOf[Node.ISecretScalar[?]]
 }
 
 final class NullNodeJS private[npm] (node: Node.INull[Id]) extends NodeJS(node) {
@@ -99,6 +100,9 @@ private[npm] object NodeJS {
 
 /** A value with a tag, as `@tag value` writes it. */
 final class TaggedJS private[npm] (val tag: String, val value: Any) extends js.Object
+
+/** A value marked secret, as `!value` writes it: its every scalar a secret. */
+final class SecretJS private[npm] (val value: Any) extends js.Object
 
 /** A source a directive parsed, opaque to JavaScript. */
 final class ParsedJS private[npm] (private[npm] final val fragment: Fragment) extends js.Object

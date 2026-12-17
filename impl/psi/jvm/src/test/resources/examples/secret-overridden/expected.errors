@@ -1,0 +1,4 @@
+1 error in 1 source
+2-application.psi
+  2:14: a secret replaced by a value not marked secret; the secret is defined at 1-reference.psi:2:15
+        hint: write '!' before the value, as in '!"value"', or null to drop the secret

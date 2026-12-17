@@ -31,6 +31,9 @@ or a line above, and anywhere else, after a value or at the end of a block, it i
 **Tags** are names a value carries for the program that reads it, written before the value: `timeout: @duration 5s`.
 A value has one tag at most: `@a @b x` is an error.
 
+**Secrets** are values marked `!`, written right before a value that is not a bare word, and after its tag:
+`password: @pg !"p@ss"`. Nothing writes one out; `!hunter2` is text. They are [Secrets](secrets.md).
+
 ```scala mdoc:passthrough
 Example.psi("""
 http { host: 0.0.0.0, port: 8080 }

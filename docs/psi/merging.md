@@ -7,6 +7,7 @@ import h8io.cfg.pages.Example
 A key written twice is **merged**: maps merge recursively, and anything else — a value, a sequence, `null` — is
 replaced by the later one. The same rule merges the sources a program loads, in order, and what `#include` brings into
 the block it stands in. `:=` replaces instead of merging, which is the one way to drop keys an earlier definition gave.
+A [secret](secrets.md#a-secret-stays-one) replaced is replaced by a value marked `!` too, or by `null`.
 
 ```scala mdoc:passthrough
 Example.psi("""

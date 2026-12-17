@@ -1,0 +1,12 @@
+5 errors in 1 source
+source.psi
+  2:13: unknown escape '***'
+        hint: write a backslash as '\\'
+  3:10: expected ',' or a line break, found '***'
+        hint: separate items with ',' or a line break; whitespace never separates
+  5:5: a second '!' on one value, which is secret once
+       hint: keep one '!'
+  6:5: a tag after '!', which goes before it
+       hint: write the tag first, as in '@tag !"value"'
+  7:5: '!' among fields, where it marks only an injection
+       hint: write it after the key, as in 'key: !"value"', or before '$path*'

@@ -1,10 +1,13 @@
-/** A loaded tree as plain JavaScript: every scalar a string, since Psi types nothing, and tags dropped. A key that reads
- * as an array index, such as `"1"`, comes first in an object, as JavaScript orders them; `parseNode` keeps the order. */
+/** A loaded tree as plain JavaScript: every scalar a string, since Psi types nothing, tags dropped, and secrets in the
+ * clear, as nothing marks a string: log a node instead, whose `toString` hides them. A key that reads as an array
+ * index, such as `"1"`, comes first in an object, as JavaScript orders them; `parseNode` keeps the order. */
 export type Value = string | null | Value[] | { [key: string]: Value };
 
 /** What a directive may give as a value: numbers and booleans are written as JavaScript writes them, a field
- * `undefined` is left out, a node is itself, and a tagged value takes its tag. */
-export type Input = string | number | boolean | null | Input[] | { [key: string]: Input | undefined } | Node | Tagged;
+ * `undefined` is left out, a node is itself, a tagged value takes its tag, and a value marked secret is one, its every
+ * scalar. */
+export type Input =
+  string | number | boolean | null | Input[] | { [key: string]: Input | undefined } | Node | Tagged | Secret;
 
 export interface Location {
   /** Where the value stands in a source; undefined for one set at launch, or given in JavaScript. */
@@ -36,7 +39,10 @@ interface NodeBase {
 
 export interface ScalarNode extends NodeBase {
   readonly kind: "scalar";
+  /** The text, a secret's too: `toString` writes a secret `!"***"`, but this and `toJS()` give it as it is. */
   readonly value: string;
+  /** Whether the source marked it secret, `!"…"`, or it took a secret. */
+  readonly secret: boolean;
 }
 
 export interface NullNode extends NodeBase {
@@ -100,6 +106,14 @@ export interface Tagged {
   readonly tag: string;
   readonly value: Input;
 }
+
+/** A value marked secret, as `!value` writes it. */
+export interface Secret {
+  readonly value: Input;
+}
+
+/** A value marked secret, as `!value` writes it: its every scalar a secret. */
+export function secret(value: Input): Secret;
 
 /** A source `DirectiveContext.parse` parsed, opaque: given back by a directive, alone. */
 export interface Parsed {

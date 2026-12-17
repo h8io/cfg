@@ -73,6 +73,9 @@ object Exports {
   def check(name: Any, text: Any): js.Array[PsiErrorJS] = default.check(name, text)
 
   /** A value with a tag, as `@tag value` writes it. */
+  @JSExportTopLevel("secret")
+  def secret(value: Any): SecretJS = new SecretJS(value)
+
   @JSExportTopLevel("tagged")
   def tagged(tag: Any, value: Any): TaggedJS = new TaggedJS(Checks.string(tag, "a tag"), value)
 }
