@@ -1712,8 +1712,10 @@ mistake is worse than stopping.
   given; the error itself is not kept, nothing being able to stop its `toString` from writing the
   secret. So are the errors of a source a directive parses when given a secret, all of them one
   `FailedOnSecret`: what it parses may be what it was given, and its name, a URL with its
-  credentials, may be too. Nothing else is needed of `PsiError`: what it holds is masked as it is
-  built.
+  credentials, may be too. A source a directive reads where a secret names it, `#include(url:
+  !"https://u:token@host/x.psi")`, is named `***`, in the location of every node it gives and every
+  error later found in it, and so is any source it reads in turn; its line and column stay. Nothing
+  else is needed of `PsiError`: what it holds is masked as it is built.
 - **Messages are not a contract.** Tests assert their exact texts, but a program reads an error by
   its type and fields; a text may change in any release.
 
@@ -3896,3 +3898,8 @@ Fixed on a fifth review, put to the user with the fixes:
   into one `FailedOnSecret`: a handler parsing its argument would quote it, and one including a URL
   given secret would name it in every location. The hint of `FailedOnSecret` says how to see the
   error: give the handler a value not marked secret.
+- **A source named by a secret** (session 60, step 8e). Found after 8d: a source read from a URL
+  given secret loads without error, yet names that URL in the location of its every node and in the
+  errors `Resolve` reports in it. Decided with the user: such a source is named `***`, and so is
+  what it reads, a relative path resolved against it holding the URL too; which file a node came
+  from is then not told, its line and column are.

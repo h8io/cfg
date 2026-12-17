@@ -21,6 +21,12 @@ private[psi] final class Source private[psi] (
     val url: Option[SourcePlatform.Url],
     val key: String) {
 
+  /** Whether its name is hidden, as a source read where a secret named it is: the sources it reads are as well. */
+  def hidden: Boolean = name == Message.Hidden
+
+  /** This source named [[Message.Hidden]]. */
+  def hiding: Source = new Source(Message.Hidden, text, url, key)
+
   /** The offset at which each line starts. A line ends at LF; the CR of a CRLF is not part of it, a lone CR does not
     * end it.
     */

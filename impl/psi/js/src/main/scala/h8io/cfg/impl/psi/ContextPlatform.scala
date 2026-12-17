@@ -7,4 +7,7 @@ private[psi] trait ContextPlatform extends DirectiveContextPlatform {
   protected def budget: ReadBudget
 
   protected def nested(source: Source): Fragment
+
+  /** The name of a source read from `name`, hidden when a secret named it. */
+  protected def named(name: String): String
 }

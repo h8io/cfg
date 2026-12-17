@@ -272,7 +272,7 @@ private[psi] final class Expand private (
       arguments: Node.IMap[Id.Root],
       stack: List[Source],
       base: Int): Fragment =
-    directive(arguments, new Context(call, stack, base)) match {
+    directive(arguments, new Context(call, stack, base, Expand.holds(arguments) || stack.head.hidden)) match {
       // its error may quote an argument
       case Left(_) if Expand.holds(arguments) =>
         report(FailedOnSecret(call.location, Message.directive(call.name)))
@@ -337,7 +337,10 @@ private[psi] final class Expand private (
     if (resolved.errors.isEmpty) Some(MapImpl(Id.Root, resolved.value)) else None
   }
 
-  private final class Context(call: AST.Call, stack: List[Source], base: Int)
+  /** The context of `call`, `secret` when what it was given held a secret or the source it stands in is hidden: a
+    * source it reads is then named [[Message.Hidden]], its name being free to hold what it was given.
+    */
+  private final class Context(call: AST.Call, stack: List[Source], base: Int, secret: Boolean)
       extends DirectiveContext with ContextPlatform {
     def location: SourceLocation = call.location
 
@@ -349,7 +352,10 @@ private[psi] final class Expand private (
 
     def parse(name: String, text: String): Fragment = nested(Source(name, text))
 
-    protected def nested(source: Source): Fragment = {
+    protected def named(name: String): String = if (secret) Message.Hidden else name
+
+    protected def nested(read: Source): Fragment = {
+      val source = if (secret) read.hiding else read
       val root = SourceLocation(source.name, 1, 1)
       if (stack.exists(_.key == source.key)) {
         val chain = (source :: stack).reverse.map(_.name)
