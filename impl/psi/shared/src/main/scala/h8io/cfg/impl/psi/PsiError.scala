@@ -324,6 +324,15 @@ final case class SecondSecret(location: SourceLocation) extends PsiError {
   override def hint: Option[String] = Some("keep one '!'")
 }
 
+/** A value at `location`, not marked secret, replacing one that held a secret at `secret`: every definition of a secret
+  * is written with `!`, but `null`.
+  */
+final case class SecretOverridden(location: SourceLocation, secret: PsiLocation) extends PsiError {
+  def message: String = "a secret replaced by a value not marked secret; the secret is defined at " + secret.description
+
+  override def hint: Option[String] = Some("write '!' before the value, as in '!\"value\"', or null to drop the secret")
+}
+
 /** A tag after a `!`, `!@t "x"`: the tag goes before it. */
 final case class SecretBeforeTag(location: SourceLocation) extends PsiError {
   def message: String = "a tag after '!', which goes before it"

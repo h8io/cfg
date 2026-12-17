@@ -326,7 +326,7 @@ private[psi] final class Expand private (
     val calls = new Calls(directives, disabled, transformers, limits)
     val (resolved, _) =
       Resolve.within(Tree.Map(entries.map(_._1), immutable.Map(entries*), None, call.location), limits, calls)
-    errors ++= resolved.errors
+    errors ++= merging.errors.toList ++ resolved.errors
     if (resolved.errors.isEmpty) Some(MapImpl(Id.Root, resolved.value)) else None
   }
 

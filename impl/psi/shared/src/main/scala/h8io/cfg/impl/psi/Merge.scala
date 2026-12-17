@@ -2,16 +2,23 @@ package h8io.cfg.impl.psi
 
 import h8io.cfg.Tag
 
+import scala.annotation.tailrec
+import scala.collection.mutable
+
 /** Merges the syntax trees of the sources into one tree, in order: deep merge, the last one wins.
   *
   * Duplicate keys in a block, dotted keys and the sources passed to the loader are one rule: every field is merged in
   * turn into the map built so far, a block into the map at its key, so a `:=` anywhere, in a later source included,
   * replaces whatever its key held before. `a.b.c: v` is `a { b { c: v } }`, each block standing at its key.
   *
-  * Directives are expanded before merging: one left in a syntax tree is a bug of the loader. Merging finds no error of
-  * its own: where it cannot tell maps from anything else yet, it keeps what it merges for resolution.
+  * Directives are expanded before merging: one left in a syntax tree is a bug of the loader. Merging finds one error of
+  * its own, a secret replaced by a value not marked secret, as far as what is written tells; where it cannot tell maps
+  * from anything else yet, it keeps what it merges for resolution, which checks the rest.
   */
 private[psi] final class Merge {
+
+  /** The secrets replaced by values not marked secret, as found. */
+  private[psi] val errors = mutable.ListBuffer.empty[PsiError]
 
   /** The sources in order, each with where its root stands. */
   def sources(documents: ::[(AST.Document, SourceLocation)]): Result[Tree.Map] = {
@@ -20,7 +27,7 @@ private[psi] final class Merge {
       case (root, (document, site)) =>
         block(root.copy(location = Merge.again(site, root.location)), document.statements)
     }
-    Result(root, Nil)
+    Result(root, errors.toList)
   }
 
   /** Merges the statements of a block into `map`, in order: from an injection on, they are kept as its steps, merged
@@ -48,6 +55,9 @@ private[psi] final class Merge {
   private def put(map: Tree.Map, key: String, operator: AST.Operator, value: AST.Value): Tree.Map =
     (operator, map.entries.get(key)) match {
       case (AST.Operator.Merge, Some(earlier)) => map.updated(key, merged(earlier, value))
+      case (_, Some(earlier)) =>
+        replaced(earlier, value)
+        map.updated(key, tree(value))
       case _ => map.updated(key, tree(value))
     }
 
@@ -56,12 +66,12 @@ private[psi] final class Merge {
     * substitution or an injection after a key, and the other may be a map, both are kept as layers, merged so once
     * resolved.
     */
-  private def merged(earlier: Tree.Value, value: AST.Value): Tree.Value =
+  private def merged(earlier: Tree.Value, value: AST.Value, marked: Boolean = false): Tree.Value =
     (earlier, value) match {
-      case (earlier, AST.Secret(marked)) =>
-        Merge.pushed(marked) match {
-          case AST.Secret(leaf) => Merge.secretly(merged(earlier, leaf))
-          case pushed => merged(earlier, pushed)
+      case (earlier, AST.Secret(inner)) =>
+        Merge.pushed(inner) match {
+          case AST.Secret(leaf) => Merge.secretly(merged(earlier, leaf, marked = true))
+          case pushed => merged(earlier, pushed, marked = true)
         }
       case (map: Tree.Map, AST.Block(statements, tag, location)) =>
         block(map.copy(tag = tag.orElse(map.tag), location = Merge.again(location, map.location)), statements)
@@ -80,7 +90,18 @@ private[psi] final class Merge {
       // kept as written, so that a `:=` in it replaces what the earlier finds, once it is found
       case (Merge.Unknown(earlier), AST.Block(statements, tag, location)) =>
         Tree.Layers(earlier, Tree.Map.empty(tag, location).copy(steps = Merge.steps(statements)))
-      case _ => tree(value)
+      case _ =>
+        if (!marked) replaced(earlier, value)
+        tree(value)
+    }
+
+  /** Reports `earlier`, replaced outright by `value`, when it held a secret and `value` is neither marked nor `null`.
+    */
+  private def replaced(earlier: Tree.Value, value: AST.Value): Unit =
+    value match {
+      case _: AST.Secret | _: AST.Null => ()
+      case _ =>
+        Merge.secretAt(earlier).foreach(secret => errors += SecretOverridden(Merge.site(value.location), secret))
     }
 
   /** A value with nothing before it to merge with. */
@@ -234,6 +255,73 @@ private[psi] object Merge {
   /** A sequence with every scalar it holds or will hold secret, as [[hidden]] says. */
   private[psi] def hidden(sequence: Tree.Sequence): Tree.Sequence =
     sequence.copy(elements = sequence.elements.map(hidden(_: Tree.Value)))
+
+  /** Where `value` holds a secret written as one, the first such place: a marked scalar or string, or what a `!` marks
+    * that is known only once resolved; none for what is secret only by what a substitution or a call finds.
+    */
+  private[psi] def secretAt(value: Tree.Value): Option[PsiLocation] =
+    value match {
+      case scalar: Tree.Scalar => Option.when(scalar.secret)(scalar.location)
+      case concatenation: Tree.Concatenation => Option.when(concatenation.secret)(concatenation.location)
+      case Tree.FormattedBlock(inner, _) => secretAt(inner)
+      case sequence: Tree.Sequence => sequence.elements.iterator.flatMap(secretAt(_: Tree.Value)).nextOption()
+      case injection: Tree.Injection => Option.when(injection.secret)(injection.location)
+      case called: Tree.CalledElements => Option.when(called.secret)(called.location)
+      case map: Tree.Map =>
+        map.keys.iterator.flatMap(key => secretAt(map.entries(key))).nextOption().orElse(
+          map.steps.iterator.flatMap {
+            case injection: Tree.Step.Injection => Option.when(injection.secret)(injection.location)
+            case call: Tree.Step.Call => Option.when(call.secret)(call.call.location)
+            case Tree.Step.Statements(statements) => statements.iterator.flatMap(secretAt(_: AST.Statement))
+            case Tree.Step.Graft(content) => secretAt(content)
+          }.nextOption())
+      case Tree.Layers(layers) => layers.iterator.flatMap(secretAt(_: Tree.Value)).nextOption()
+      case Tree.Kept(kept) => secretAt(kept)
+      case marked: Tree.Secret => Some(marked.location)
+      case _: Tree.Null | _: Tree.Substitution | _: Tree.Contents | _: Tree.Called => None
+    }
+
+  /** Where a statement written holds a secret written as one, as [[secretAt]] says. */
+  private def secretAt(statement: AST.Statement): Option[PsiLocation] =
+    statement match {
+      case field: AST.Field => secretAt(field.value)
+      case injection: AST.InjectionStatement => Option.when(injection.secret)(injection.location)
+      case call: AST.DirectiveStatement => Option.when(call.secret)(call.call.location)
+    }
+
+  /** Where a value written holds a secret written as one, as [[secretAt]] says. */
+  private def secretAt(value: AST.Value): Option[PsiLocation] =
+    value match {
+      case marked: AST.Secret => Some(marked.location)
+      case AST.Block(statements, _, _) => statements.iterator.flatMap(secretAt(_: AST.Statement)).nextOption()
+      case AST.Sequence(elements, _, _) => elements.iterator.flatMap(e => secretAt(e.value)).nextOption()
+      case AST.Contents(AST.Injected.Given(_, gave), _, _) => secretAt(gave)
+      case _ => None
+    }
+
+  /** Whether `value`, standing in place of a secret, keeps it one: marked, wholly, or `null`. A map or a sequence does
+    * when every value in it does.
+    */
+  private[psi] def hides(value: Tree.Value): Boolean =
+    value match {
+      case scalar: Tree.Scalar => scalar.secret
+      case _: Tree.Null | _: Tree.Secret => true
+      case map: Tree.Map => map.entries.valuesIterator.forall(hides)
+      case sequence: Tree.Sequence => sequence.elements.forall(hides)
+      case other => secretAt(other).isDefined
+    }
+
+  /** The place in a source that `location` stands for: where a value was written, or where it was put. */
+  @tailrec private[psi] def site(location: PsiLocation): SourceLocation =
+    location match {
+      case at: SourceLocation => at
+      case ReferenceLocation(at, _, _) => at
+      case ConcatenationLocation(at, _) => at
+      case DirectiveLocation(at, _, _) => at
+      case MergedLocation(at, _) => site(at)
+      // what a value read at launch stands for is the call that read it, which is where it is put
+      case NoSourceLocation | _: SystemPropertyLocation | _: EnvironmentLocation => SourceLocation("", 1, 1)
+    }
 
   /** The location of a map written at `earlier` and again at `site`. */
   private[psi] def again(site: PsiLocation, earlier: PsiLocation): MergedLocation =

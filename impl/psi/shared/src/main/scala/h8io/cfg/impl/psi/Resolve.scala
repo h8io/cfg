@@ -105,7 +105,7 @@ private[psi] final class Resolve(
       case Tree.Step.Call(late, _) => LateCallAtRoot(late.location, late.name)
     }
     val resolved = if (root.steps.isEmpty) map(Id.Root, root).toOption else None
-    Result(resolved.getOrElse(root), errors.toList)
+    Result(resolved.getOrElse(root), errors.toList ++ merging.errors)
   }
 
   /** The value at `id` resolved: `Right(None)` when it is an optional substitution with nothing to graft. */
@@ -491,7 +491,9 @@ private[psi] final class Resolve(
     (earlier, value) match {
       case (map: Tree.Map, content: Tree.Map) => joined(map, content)
       case (earlier: Tree.Layer, value: Tree.Layer) => Tree.Layers(earlier, value)
-      case _ => value
+      case _ =>
+        Merge.secretAt(earlier).foreach(overridden(_, value))
+        value
     }
 
   /** `content` merged over `map` with `:`, its tag if written, `map`'s otherwise: after the injections of `map`, when
@@ -523,11 +525,16 @@ private[psi] final class Resolve(
     // it; what the first of `rest` gives hidden when it is `marked`
     @tailrec
     def back(rest: List[Tree.Layer], maps: List[Tree.Map], marked: Boolean)
-        : Either[Failure, (() => Resolution, List[Tree.Map])] = {
+        : Either[Failure, (Option[Stop], List[Tree.Map])] = {
       def map(found: Tree.Map): Tree.Map = if (marked) Merge.hidden(found) else found
-      def alone(found: Resolution): Resolution = if (marked) found.map(_.map(Merge.hidden)) else found
+      // what a layer that is no map gives, and what it puts out of the way, below it and itself
+      def stop(layer: Tree.Layer, earlier: List[Tree.Layer])(found: => Resolution): Option[Stop] = {
+        val before = earlier.iterator.flatMap(Merge.secretAt(_: Tree.Value)).nextOption()
+        val own = if (marked) Some(layer.location) else Merge.secretAt(layer)
+        Some(new Stop(() => if (marked) found.map(_.map(Merge.hidden)) else found, marked, own.orElse(before), before))
+      }
       rest match {
-        case Nil => Right((() => Right(None), maps))
+        case Nil => Right((None, maps))
         case Tree.Secret(layer) :: earlier => back(layer :: earlier, maps, marked = true)
         case (found: Tree.Map) :: earlier => back(earlier, map(found) :: maps, marked = false)
         case Tree.Substitution(path, optional, tag, at) :: earlier =>
@@ -539,34 +546,49 @@ private[psi] final class Resolve(
                 case Right(grafted) => back(earlier, map(grafted.asInstanceOf[Tree.Map]) :: maps, marked = false)
                 case Left(failure) => Left(failure)
               }
-            case Right(Some(found)) => Right((() => alone(placed(id, found, at, path, tag).map(Some(_))), maps))
+            case Right(Some(found)) =>
+              Right((stop(rest.head, earlier)(placed(id, found, at, path, tag).map(Some(_))), maps))
             case Left(failure) => Left(failure)
           }
         case (contents: Tree.Contents) :: earlier =>
           read(id, contents) match {
             case Right(None) => back(earlier, maps, marked = false)
             case Right(Some(Left(found))) => back(earlier, map(found) :: maps, marked = false)
-            case Right(Some(Right(sequence))) => Right((() => alone(Right(Some(sequence))), maps))
+            case Right(Some(Right(sequence))) => Right((stop(contents, earlier)(Right(Some(sequence))), maps))
             case Left(failure) => Left(failure)
           }
         case (called: Tree.Called) :: earlier =>
           gave(id, called) match {
             case Right(None) => back(earlier, maps, marked = false)
             case Right(Some(found: Tree.Map)) => back(earlier, map(found) :: maps, marked = false)
-            case Right(other) => Right((() => alone(Right(other)), maps))
+            case Right(other) => Right((stop(called, earlier)(Right(other)), maps))
             case Left(failure) => Left(failure)
           }
         // layers merged into a map in their turn, as they would have been at this key
         case Tree.Layers(inner) :: earlier => back(inner.reverse.toList ++ earlier, maps, marked = false)
         // the first, no map, below layers that all found nothing or maps
-        case (kept: Tree.Kept) :: _ => Right((() => resolve(id, kept), maps))
+        case (kept: Tree.Kept) :: _ => Right((stop(kept, Nil)(resolve(id, kept)), maps))
       }
     }
     back(layers.layers.reverse.toList, Nil, marked = false).flatMap {
-      case (alone, Nil) => alone()
-      case (_, first :: rest) => complete(id, rest.foldLeft(first)(joined)).map(Some(_))
+      case (None, Nil) => Right(None)
+      // what stands alone replaces the layers below it, a secret among them only when marked, as written
+      case (Some(stop), Nil) =>
+        stop.found().map { found =>
+          if (!stop.marked) found.filterNot(_.isInstanceOf[Tree.Null]).foreach(value =>
+            stop.before.foreach(secret => errors += SecretOverridden(Merge.site(value.location), secret)))
+          found
+        }
+      // the first map replaces what stands below it, and the maps merge key by key
+      case (stop, first :: rest) =>
+        stop.flatMap(_.secret).foreach(overridden(_, first))
+        complete(id, rest.foldLeft(first)(joined)).map(Some(_))
     }
   }
+
+  /** Reports `value`, replacing a secret at `secret`, when it does not keep it one. */
+  private def overridden(secret: PsiLocation, value: Tree.Value): Unit =
+    if (!Merge.hides(value)) errors += SecretOverridden(Merge.site(value.location), secret)
 
   /** The node at `id`, resolved once: a later use takes what the first gave, as many steps deep as it went, and fails
     * where resolving it again would go past the limit, as `step` does; with no substitution being followed, at `site`,
@@ -1012,6 +1034,15 @@ private[psi] object Resolve {
     /** What finds nothing gives: the empty string. */
     val Nothing: Found = Found("", counted = false, None, secret = false)
   }
+
+  /** What a layer that is no map gives, `found`, whether it is `marked` secret, and the secrets it puts out of the way:
+    * the first held by it or the layers below it, `secret`, and by those below it alone, `before`.
+    */
+  private final class Stop(
+      val found: () => Resolution,
+      val marked: Boolean,
+      val secret: Option[PsiLocation],
+      val before: Option[PsiLocation])
 
   /** A part of a string, counted. */
   private final case class Part(text: String, location: Option[PsiLocation], secret: Boolean)
