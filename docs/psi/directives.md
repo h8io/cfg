@@ -67,6 +67,9 @@ read. A source takes such a value where it says so:
 | `…, default: localhost` | the default when it is not set |
 | `…, optional: true` | nothing when it is not set, so that the field is left out |
 
+Nothing read is a secret of itself: a password read from the environment is marked where it is read,
+`password: !#env(DB_PASSWORD)` ([secrets](secrets.md)).
+
 A value not set is an error otherwise. Left out, a field leaves an earlier definition of its key standing, which makes a
 default of its own. With `-Ddb.host=db.prod`, and no `DB_PORT` in the environment:
 

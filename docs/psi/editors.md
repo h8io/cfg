@@ -23,6 +23,9 @@ the syntax as `cfg-psi` does, with its messages and hints, and both follow its r
 
 ## What they do not see
 
+- [Secrets](secrets.md), the mark `!`, are newer than both plugins: until one follows the release of `cfg-psi` that
+  reads them, it shows `!"…"` as an error, and a block marked `key: !` as a value `!`.
+
 An editor checks a source alone, as it is written: it reads no other file and runs no directive. So:
 
 - Errors that only directives and substitutions find are not shown: an unknown directive, a missing `#include`, a
