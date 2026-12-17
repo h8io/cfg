@@ -1770,9 +1770,12 @@ mistake is worse than stopping.
     ordering, a decoder of `Seq[T]` built from that of `T`. A transformer is monomorphic in v1
     (§9); these would have the loader infer `T` along the chain, `h8io.reflect`'s `Kind1` taking
     a type apart and building one. Not before a case needs it; adding them breaks no file.
-16. **Chains in code**: `t1 ~> t2` composing transformers in Scala, as a file writes them, the types
-    checked by the compiler, to register under one name. Left out of session 56: what parameters the
-    composite takes, and which link an argument goes to, has no obvious answer.
+16. **Chains in code** (session 56): `t1 ~> t2` composing transformers in Scala, as a file writes
+    them, the types checked by the compiler, to register under one name. Parameters belong to a
+    link, never to a chain (session 60): each link's arguments are given where the chain is
+    composed, and the chain takes none, so a file calls it by its name alone. No case needs it, a
+    `Transformer` of the program's own calling the links being the same in a few lines more. Not
+    before a case needs it; adding it breaks no file.
 
 ## 14. Decision log
 
@@ -3723,3 +3726,12 @@ Fixed on a fifth review, put to the user with the fixes:
     once, a program could not swap one of them; an explicit `replaceDirective` or
     `replaceTransformer`, for names not built in, or presets taking the names as parameters, would
     answer it. Lifting breaks neither a file nor code; bringing a restriction back would break code.
+- **Chains in code** (§13 item 16), the user asking what problem they solve: none yet, the item
+  having been written in session 56 as a thought, with no case behind it. A chain under one name,
+  and another's transformer with its arguments fixed, are written today as a `Transformer` of the
+  program's own; what is missing is doing it in a line. Settled on the way, the user's call:
+  **parameters belong to a link, never to a chain**, which answers session 56's question of
+  which link an argument goes to: each link's arguments are given where the chain is composed, a
+  file passing none. Rejected on the way, mine: a registration taking a ready function, and a
+  `close` checking arguments given in code as a file's are, both machinery for a convenience no
+  one asked for. The item is reworded as item 15 is, waiting for a case.
