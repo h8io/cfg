@@ -82,6 +82,6 @@ written: see [Caveats](caveats.md#a-secret-taken-by-a-substitution-is-not-checke
   secret, or standing inside a value marked `!`, names no origin for what it builds either: `#env(!"DB_PASSWORD")`
   gives a value located `(#env from ***)`, the variable's name hidden as well.
 
-A program reads a secret as any scalar, `Node.IScalar(_, _, value, _)` matching it, and tells it by its type,
-`Node.IScalar.Secret`: [Loading](api.md#secrets). In JavaScript, `parse` gives plain strings, which mark nothing: a
-program logs nodes, never the plain values.
+A program reads a secret as any scalar, `Node.IScalar(_, _, value, _)` matching it, and in Scala tells it by its type,
+`Node.IScalar.Secret`: [Loading](api.md#secrets); in Java it cannot ([Java](java.md)). In JavaScript, `parse` gives
+plain strings, which mark nothing: a program logs nodes, never the plain values.
