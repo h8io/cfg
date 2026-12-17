@@ -388,9 +388,9 @@ belongs: the format in `format.md`, the build and the conventions in `AGENTS.md`
 7. **What the contract covers** besides the API. The texts of the messages are no contract
    (`format.md` §11); nothing says whether the default limits (128 levels, 1 000 000 nodes, …),
    what `Render` and the views' `toString` write, and what `Psi.check` reports are.
-8. **Secrets** (`format.md` §5, §7, §11; session 60): `IScalar.secret` in `cfg`, a break of the
-   tree every loader gives, and the mark `!` in Psi, designed and not yet coded. It comes before
-   1.0 for the first, the rest following with it.
+8. **Secrets** (`format.md` §5, §7, §11; session 60): `IScalar` a sealed trait of `IPlainScalar` and
+   `ISecretScalar` in `cfg`, a break of the tree every loader gives, and the mark `!` in Psi,
+   designed and not yet coded. It comes before 1.0 for the first, the rest following with it.
 
 Not in the way: the parked items of `format.md` §13 (1, 6, 15, 16, 17). What they wait for is an
 error or reserved in the syntax today (`@-name`, `^`), so each can come after 1.0 without breaking a
