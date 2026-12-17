@@ -40,7 +40,6 @@ class NodeTest extends AnyFlatSpec with Matchers with MockFactory {
 
   "A plain scalar" should "be in the clear" in {
     val scalar = Node.IPlainScalar(Id.Key("great-one", Id.Root), None, "Cthulhu", mock[Location])
-    scalar.secret shouldBe false
     scalar.toString should include("Cthulhu")
   }
 
@@ -58,7 +57,6 @@ class NodeTest extends AnyFlatSpec with Matchers with MockFactory {
     val location = new Location { def description: String = "here" }
     val tag = Some(Tag("t", location))
     val scalar = Node.ISecretScalar(Id.Key("password", Id.Root), tag, "p@ssW0rd", location)
-    scalar.secret shouldBe true
     scalar.value shouldBe "p@ssW0rd"
     scalar.id shouldBe Id.Key("password", Id.Root)
     scalar.tag shouldBe tag

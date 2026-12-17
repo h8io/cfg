@@ -86,9 +86,6 @@ object Node {
 
     /** The raw string representation, a secret's included: only what writes the tree out hides a secret. */
     def value: String
-
-    /** Whether the source marked the value secret. */
-    def secret: Boolean
   }
 
   /** Type alias for [[IScalar]] with an unspecified path type. */
@@ -116,10 +113,7 @@ object Node {
     * @param location
     *   source location
     */
-  final case class IPlainScalar[+I <: Id](id: I, tag: Option[Tag], value: String, location: Location)
-      extends IScalar[I] {
-    def secret: Boolean = false
-  }
+  final case class IPlainScalar[+I <: Id](id: I, tag: Option[Tag], value: String, location: Location) extends IScalar[I]
 
   /** Type alias for [[IPlainScalar]] with an unspecified path type. */
   type PlainScalar = IPlainScalar[Id]
@@ -138,7 +132,6 @@ object Node {
     */
   final class ISecretScalar[+I <: Id](val id: I, val tag: Option[Tag], val value: String, val location: Location)
       extends IScalar[I] {
-    def secret: Boolean = true
 
     override def equals(other: Any): Boolean =
       other match {
