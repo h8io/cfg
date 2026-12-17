@@ -48,7 +48,7 @@ class CallTest extends AnyFlatSpec with Matchers {
       Right { node =>
         calls += 1
         Right(node match {
-          case Node.IScalar(_, _, value, _) => value
+          case Node.IScalar(_, _, text, _) => text
           case _: Node.INull[?] => "null"
           case other => other.toString.trim
         })

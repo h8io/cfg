@@ -24,7 +24,7 @@ class TransformerTest extends AnyFlatSpec with Matchers {
     transformer() { _ =>
       Right { node =>
         val shown = node match {
-          case Node.IScalar(_, _, value, _) => value
+          case Node.IScalar(_, _, text, _) => text
           case _: Node.INull[?] => "null"
           case other => other.toString
         }
@@ -35,7 +35,7 @@ class TransformerTest extends AnyFlatSpec with Matchers {
   private val upper: NodeToString =
     transformer() { _ =>
       Right {
-        case Node.IScalar(_, _, value, _) => Right(value.toUpperCase)
+        case Node.IScalar(_, _, text, _) => Right(text.toUpperCase)
         case _ => Left(Problem("no scalar"))
       }
     }
@@ -54,7 +54,7 @@ class TransformerTest extends AnyFlatSpec with Matchers {
 
   private def value(node: h8io.cfg.INode[Id]): String =
     node match {
-      case Node.IScalar(_, _, value, _) => value
+      case Node.IScalar(_, _, text, _) => text
       case other => fail(other.toString)
     }
 

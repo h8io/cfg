@@ -31,13 +31,13 @@ class LaunchTest extends AnyFlatSpec with Matchers {
 
   private def value(node: Node): String =
     node match {
-      case Node.IScalar(_, _, value, _) => value
+      case Node.IScalar(_, _, text, _) => text
       case other => fail(other.toString)
     }
 
   "#prop*" should "give a system property, located at the call and at the property" in {
     loaded("port: #prop(\"app.port\")")("port") shouldBe
-      Node.IScalar(
+      Node.IPlainScalar(
         Id.Key("port", Id.Root),
         None,
         "8080",
@@ -61,7 +61,7 @@ class LaunchTest extends AnyFlatSpec with Matchers {
 
   "#env*" should "give an environment variable, located at the call and at the variable" in {
     loaded("home: #env(HOME)")("home") shouldBe
-      Node.IScalar(
+      Node.IPlainScalar(
         Id.Key("home", Id.Root),
         None,
         "/home/x",
@@ -76,7 +76,7 @@ class LaunchTest extends AnyFlatSpec with Matchers {
     // nothing drops the field, so that an earlier definition of the key stands
     value(loaded("port: 80\nport: #prop(nope, optional: true)")("port")) shouldBe "80"
     loaded("port: #env(NOPE, optional: false, default: 80)")("port") shouldBe
-      Node.IScalar(Id.Key("port", Id.Root), None, "80", DirectiveLocation(at(1, 7), "env", at(1, 44)))
+      Node.IPlainScalar(Id.Key("port", Id.Root), None, "80", DirectiveLocation(at(1, 7), "env", at(1, 44)))
     // a value set wins over the default
     value(loaded("port: #prop(\"app.port\", default: 80)")("port")) shouldBe "8080"
   }

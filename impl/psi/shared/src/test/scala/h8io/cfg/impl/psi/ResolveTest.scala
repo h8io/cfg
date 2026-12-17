@@ -23,7 +23,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     names.tail.foldLeft(Id.Key(names.head, Id.Root))((parent, name) => Id.Key(name, parent))
 
   "A substitution" should "graft a scalar at its own position, located where it was taken from" in {
-    loaded("a: $b\nb: 1")("a") shouldBe Node.IScalar(keyed("a"), None, "1", ref(1, 4, "b", at(2, 4)))
+    loaded("a: $b\nb: 1")("a") shouldBe Node.IPlainScalar(keyed("a"), None, "1", ref(1, 4, "b", at(2, 4)))
   }
 
   it should "graft a map whole, every node of it at its new position, the tag written in place of its own" in {
@@ -33,11 +33,11 @@ class ResolveTest extends AnyFlatSpec with Matchers {
         map.id shouldBe keyed("a")
         map.tag shouldBe Some(Tag("y", at(1, 4)))
         map.location shouldBe ref(1, 7, "b", at(2, 7))
-        map("c") shouldBe Node.IScalar(keyed("a", "c"), None, "1", ref(1, 7, "b.c", at(2, 12)))
+        map("c") shouldBe Node.IPlainScalar(keyed("a", "c"), None, "1", ref(1, 7, "b.c", at(2, 12)))
         map("d") match {
           case seq: Node.ISeq[?] =>
             seq.location shouldBe ref(1, 7, "b.d", at(2, 18))
-            seq(0) shouldBe Node.IScalar(Id.Index(0, keyed("a", "d")), None, "2", ref(1, 7, "b.d[0]", at(2, 19)))
+            seq(0) shouldBe Node.IPlainScalar(Id.Index(0, keyed("a", "d")), None, "2", ref(1, 7, "b.d[0]", at(2, 19)))
           case other => fail(other.toString)
         }
       case other => fail(other.toString)
@@ -55,7 +55,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
 
   it should "chain the references of a chain of substitutions" in {
     loaded("a: $b\nb: $c\nc: 1")("a") shouldBe
-      Node.IScalar(keyed("a"), None, "1", ref(1, 4, "b", ref(2, 4, "c", at(3, 4))))
+      Node.IPlainScalar(keyed("a"), None, "1", ref(1, 4, "b", ref(2, 4, "c", at(3, 4))))
   }
 
   it should "graft null as null" in {
@@ -64,15 +64,15 @@ class ResolveTest extends AnyFlatSpec with Matchers {
 
   it should "look into a sequence and below a substitution" in {
     val root = loaded("s: [0, { k: v }]\nt: $s[1].k\nu: $w.k\nw: $s[1]")
-    root("t") shouldBe Node.IScalar(keyed("t"), None, "v", ref(2, 4, "s[1].k", at(1, 13)))
-    root("u") shouldBe Node.IScalar(keyed("u"), None, "v", ref(3, 4, "w.k", ref(4, 4, "s[1].k", at(1, 13))))
+    root("t") shouldBe Node.IPlainScalar(keyed("t"), None, "v", ref(2, 4, "s[1].k", at(1, 13)))
+    root("u") shouldBe Node.IPlainScalar(keyed("u"), None, "v", ref(3, 4, "w.k", ref(4, 4, "s[1].k", at(1, 13))))
   }
 
   "An optional substitution" should "drop its field when nothing is there, and graft what is" in {
     val root = loaded("a: $?x\nb: $?c\nc: 1")
     root("a") shouldBe Node.None(keyed("a"))
     root.size shouldBe 2
-    root("b") shouldBe Node.IScalar(keyed("b"), None, "1", ref(2, 4, "c", at(3, 4)))
+    root("b") shouldBe Node.IPlainScalar(keyed("b"), None, "1", ref(2, 4, "c", at(3, 4)))
   }
 
   it should "leave nothing to look into" in {
@@ -85,14 +85,14 @@ class ResolveTest extends AnyFlatSpec with Matchers {
       case seq: Node.ISeq[?] => seq.toList.collect { case s: Node.IScalar[?] => s.value } shouldBe List("1", "2")
       case other => fail(other.toString)
     }
-    root("t") shouldBe Node.IScalar(keyed("t"), None, "2", ref(2, 4, "s[1]", at(1, 18)))
+    root("t") shouldBe Node.IPlainScalar(keyed("t"), None, "2", ref(2, 4, "s[1]", at(1, 18)))
     root("u") shouldBe Node.None(keyed("u"))
   }
 
   it should "count in a sequence when it grafts something" in {
     val root = loaded("s: [$?x, 1]\nt: $s[1]\nu: $s[0]\nx: 0")
-    root("t") shouldBe Node.IScalar(keyed("t"), None, "1", ref(2, 4, "s[1]", at(1, 10)))
-    root("u") shouldBe Node.IScalar(keyed("u"), None, "0", ref(3, 4, "s[0]", ref(1, 5, "x", at(4, 4))))
+    root("t") shouldBe Node.IPlainScalar(keyed("t"), None, "1", ref(2, 4, "s[1]", at(1, 10)))
+    root("u") shouldBe Node.IPlainScalar(keyed("u"), None, "0", ref(3, 4, "s[0]", ref(1, 5, "x", at(4, 4))))
   }
 
   it should "find each element of a sequence by index, however many lookups go into it, in any order" in {
@@ -136,7 +136,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
 
   it should "take the last of a list gathered from several, located where it was written" in {
     loaded("a.hosts: [h1, h2]\nb.hosts: [h3]\nall: [$a.hosts*, $b.hosts*]\nlast: $all[-1]")("last") shouldBe
-      Node.IScalar(keyed("last"), None, "h3", ref(4, 7, "all[-1]", ref(3, 18, "b.hosts[0]", at(2, 11))))
+      Node.IPlainScalar(keyed("last"), None, "h3", ref(4, 7, "all[-1]", ref(3, 18, "b.hosts[0]", at(2, 11))))
   }
 
   it should "find nothing before the first element, as past the last" in {
@@ -146,12 +146,12 @@ class ResolveTest extends AnyFlatSpec with Matchers {
   }
 
   it should "read as empty in a concatenation" in {
-    loaded("e: \"{$?x}\"")("e") shouldBe Node.IScalar(keyed("e"), None, "", at(1, 4))
+    loaded("e: \"{$?x}\"")("e") shouldBe Node.IPlainScalar(keyed("e"), None, "", at(1, 4))
   }
 
   "A concatenation" should "join scalars, with a reference per substitution and only its own tags" in {
     loaded("h: @t db\np: 5432\nurl: @u \"jdbc:{$h}:{$p}/x{$?none}\"")("url") shouldBe
-      Node.IScalar(
+      Node.IPlainScalar(
         keyed("url"),
         Some(Tag("u", at(3, 6))),
         "jdbc:db:5432/x",
@@ -206,7 +206,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     }
     shown("a { x: 1 }\na: $b\nb { y: 2 }") shouldBe "x: 1\ny: 2"
     Psi.parse("s", "a { x: 1 }\na: $b\nb: 5").fold(e => fail(e.toString), _("a")) match {
-      case h8io.cfg.Node.IScalar(_, _, value, _) => value shouldBe "5"
+      case h8io.cfg.Node.IScalar(_, _, text, _) => text shouldBe "5"
       case other => fail(other.toString)
     }
     shown("a { x: 1 }\na: $b\nb: [5]\na.y: 2") shouldBe "y: 2"
@@ -222,7 +222,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     shown("m { k: 1 }\nn { j: 2 }\na: $m\na:\n  $n*\n  $n*") shouldBe "k: 1\nj: 2"
     // looked into by a path, and at any depth, layers within layers
     Psi.parse("s", "a: $b\na.x: 1\nb { y: 2 }\nc: $a.y").fold(e => fail(e.toString), _("c")) match {
-      case h8io.cfg.Node.IScalar(_, _, value, _) => value shouldBe "2"
+      case h8io.cfg.Node.IScalar(_, _, text, _) => text shouldBe "2"
       case other => fail(other.toString)
     }
     shown("x { s: 1 }\na { k { p: 1 } }\na: $b\nb {}\na { k: $x, k { q: 2 } }") shouldBe
@@ -232,7 +232,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
   it should "leave what stands before an optional one that finds nothing, whatever it is" in {
     def shown(text: String): String =
       Psi.parse("s", text).fold(e => fail(e.toString), _("a")) match {
-        case h8io.cfg.Node.IScalar(_, _, value, _) => value
+        case h8io.cfg.Node.IScalar(_, _, text, _) => text
         case _: h8io.cfg.Node.INull[?] => "null"
         case other => other.toString
       }
@@ -342,7 +342,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
 
   "A path" should "be looked up in the tree alone, which the system properties do not reach" in {
     val properties = Map("java.home" -> "/j", "a" -> "launched")
-    loaded("a: x\nt: $a", properties)("t") shouldBe Node.IScalar(keyed("t"), None, "x", ref(2, 4, "a", at(1, 4)))
+    loaded("a: x\nt: $a", properties)("t") shouldBe Node.IPlainScalar(keyed("t"), None, "x", ref(2, 4, "a", at(1, 4)))
     errors("h: $java.home\ni: $HOME", properties) shouldBe
       List(UnresolvedSubstitution(at(1, 4), "java.home"), UnresolvedSubstitution(at(2, 4), "HOME"))
   }
@@ -352,11 +352,11 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     val root = loaded("a { b: 1 }\nc: $a\nd: x$a.b/y\nf: \"x{$a.b}/{$a.b}-y\"\ne: [$?missing, $a.b]")
     root("c").toString shouldBe "b: 1"
     root("d") match {
-      case Node.IScalar(_, _, value, _) => value shouldBe "x1/y"
+      case Node.IScalar(_, _, text, _) => text shouldBe "x1/y"
       case other => fail(other.toString)
     }
     root("f") match {
-      case Node.IScalar(_, _, value, _) => value shouldBe "x1/1-y"
+      case Node.IScalar(_, _, text, _) => text shouldBe "x1/1-y"
       case other => fail(other.toString)
     }
     root("e").toString shouldBe "- 1"

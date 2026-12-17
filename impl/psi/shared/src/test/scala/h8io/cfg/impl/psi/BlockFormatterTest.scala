@@ -21,7 +21,7 @@ class BlockFormatterTest extends AnyFlatSpec with Matchers {
 
   private def text(node: h8io.cfg.INode[?]): String =
     node match {
-      case Node.IScalar(_, _, value, _) => value
+      case Node.IScalar(_, _, text, _) => text
       case other => fail(other.toString)
     }
 
@@ -44,7 +44,7 @@ class BlockFormatterTest extends AnyFlatSpec with Matchers {
   private val pair = transformer[Node.Some, Node.Some]()(_ =>
     _ => Right(Psi.parse("p", "s: [ab, cd]").fold(e => fail(e.toString), _("s").asInstanceOf[Node.Some])))
   private val decimal = transformer[Node.Some, Int]()(_ => {
-    case Node.IScalar(_, _, value, _) if value.forall(_.isDigit) => Right(value.toInt)
+    case Node.IScalar(_, _, text, _) if text.forall(_.isDigit) => Right(text.toInt)
     case _ => Left(Problem("no number"))
   })
   private val dec = transformer[Int, String]()(_ => n => Right(n.toString))
@@ -78,19 +78,19 @@ class BlockFormatterTest extends AnyFlatSpec with Matchers {
 
   "A block's formatter" should "run over the block's value, its markers applied" in {
     val root = loaded("a: \"\"\"<+; upper\n    abc\n  d\n  \"\"\"\nb: '''; upper\n  x\\ty\n  '''")
-    root("a") shouldBe Node.IScalar(Id.Key("a", Id.Root), None, "ABC D", at(1, 4))
+    root("a") shouldBe Node.IPlainScalar(Id.Key("a", Id.Root), None, "ABC D", at(1, 4))
     text(root("b")) shouldBe "X\\TY"
   }
 
   it should "keep the block's tag and location, below its key too" in {
     loaded("u: @s\n  \"\"\"; upper\n  abc\n  \"\"\"")("u") shouldBe
-      Node.IScalar(Id.Key("u", Id.Root), Some(Tag("s", at(1, 4))), "ABC", at(2, 3))
+      Node.IPlainScalar(Id.Key("u", Id.Root), Some(Tag("s", at(1, 4))), "ABC", at(2, 3))
   }
 
   it should "get the value with its escapes read and its substitutions resolved, and give it to what grafts it" in {
     val root = loaded("h: db\nu: @t \"\"\"; upper\n  jdbc:{$h}\\t\n  \"\"\"\nv: $u")
     root("u") shouldBe
-      Node.IScalar(
+      Node.IPlainScalar(
         Id.Key("u", Id.Root),
         Some(Tag("t", at(2, 4))),
         "JDBC:DB\t",

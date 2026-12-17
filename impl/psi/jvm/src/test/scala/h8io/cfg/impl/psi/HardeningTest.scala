@@ -35,7 +35,7 @@ class HardeningTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChe
     // each formatter copied the rest of its line, which took minutes on this one
     val n = 200000
     Psi.parse("s", "h: [a]\nx: \"" + "{$h; join(',')}" * n + "\"").map(_("x")) match {
-      case Right(h8io.cfg.Node.IScalar(_, _, value, _)) => value shouldBe "a" * n
+      case Right(h8io.cfg.Node.IScalar(_, _, text, _)) => text shouldBe "a" * n
       case other => fail(other.toString)
     }
   }

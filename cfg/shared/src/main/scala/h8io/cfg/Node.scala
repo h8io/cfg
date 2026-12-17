@@ -6,7 +6,7 @@ package h8io.cfg
   * variants (all in the [[Node]] companion):
   *   - [[Node.INone]] — key was looked up but not found; also a [[NodeError]]
   *   - [[Node.INull]] — explicit null value in the source; also a [[NodeError]]
-  *   - [[Node.IScalar]] — a leaf string value
+  *   - [[Node.IScalar]] — a leaf string value, plain or secret
   *   - [[Node.IMap]] / [[Node.ISeq]] — container nodes (map and sequence)
   *
   * @tparam I
@@ -34,7 +34,7 @@ object Node {
 
   object None {
     def apply[I <: Id](id: I): INone[I] = INone(id)
-    def unapply[I <: Id](node: INone[I]): Option[I] = Some(node.id)
+    def unapply[I <: Id](node: INone[I]): scala.Some[I] = Some(node.id)
   }
 
   /** A node that is physically present in the source (has a [[tag]] and a [[location]]). */
@@ -72,13 +72,40 @@ object Node {
 
   object Null {
     def apply[I <: Id](id: I, tag: Option[Tag], location: Location): INull[I] = INull(id, tag, location)
-    def unapply[I <: Id](node: INull[I]): Option[(I, Option[Tag], Location)] =
+    def unapply[I <: Id](node: INull[I]): scala.Some[(I, Option[Tag], Location)] =
       Some((node.id, node.tag, node.location))
   }
 
-  /** A leaf node holding a single string value.
+  /** A leaf node holding a single string value: [[IPlainScalar]], or [[ISecretScalar]] for a value the source marked
+    * secret, which nothing writing the tree out shows.
     *
-    * Scalars are always represented as strings; converting them is up to the consumer.
+    * Scalars are always represented as strings; converting them is up to the consumer. Either kind is read alike, by its
+    * [[value]], and matched alike, `case s: Node.IScalar[?]` or `case Node.IScalar(id, tag, value, location)`.
+    */
+  sealed trait IScalar[+I <: Id] extends ISome[I] {
+
+    /** The raw string representation, a secret's included: only what writes the tree out hides a secret. */
+    def value: String
+
+    /** Whether the source marked the value secret. */
+    def secret: Boolean
+  }
+
+  /** Type alias for [[IScalar]] with an unspecified path type. */
+  type Scalar = IScalar[Id]
+
+  /** Matches a scalar of either kind. */
+  object IScalar {
+    def unapply[I <: Id](node: IScalar[I]): scala.Some[(I, Option[Tag], String, Location)] =
+      Some((node.id, node.tag, node.value, node.location))
+  }
+
+  /** Matches a scalar of either kind. */
+  object Scalar {
+    def unapply[I <: Id](node: IScalar[I]): scala.Some[(I, Option[Tag], String, Location)] = IScalar.unapply(node)
+  }
+
+  /** A scalar in the clear.
     *
     * @param id
     *   path of this node
@@ -89,17 +116,49 @@ object Node {
     * @param location
     *   source location
     */
-  final case class IScalar[+I <: Id](id: I, tag: Option[Tag], value: String, location: Location) extends ISome[I]
-
-  /** Type alias for [[IScalar]] with an unspecified path type. */
-  type Scalar = IScalar[Id]
-
-  object Scalar {
-    def apply[I <: Id](id: I, tag: Option[Tag], value: String, location: Location): IScalar[I] =
-      IScalar(id, tag, value, location)
-    def unapply[I <: Id](node: IScalar[I]): Option[(I, Option[Tag], String, Location)] =
-      Some((node.id, node.tag, node.value, node.location))
+  final case class IPlainScalar[+I <: Id](id: I, tag: Option[Tag], value: String, location: Location)
+      extends IScalar[I] {
+    def secret: Boolean = false
   }
+
+  /** Type alias for [[IPlainScalar]] with an unspecified path type. */
+  type PlainScalar = IPlainScalar[Id]
+
+  /** A scalar the source marked secret: its [[value]] is the program's to read, and its `toString` shows `***` for it.
+    * It is no case class, so that nothing printing a `Product` field by field, past `toString`, finds the value.
+    *
+    * @param id
+    *   path of this node
+    * @param tag
+    *   the tag written on the node
+    * @param value
+    *   raw string representation
+    * @param location
+    *   source location
+    */
+  final class ISecretScalar[+I <: Id](val id: I, val tag: Option[Tag], val value: String, val location: Location)
+      extends IScalar[I] {
+    def secret: Boolean = true
+
+    override def equals(other: Any): Boolean =
+      other match {
+        case that: ISecretScalar[?] =>
+          id == that.id && tag == that.tag && value == that.value && location == that.location
+        case _ => false
+      }
+
+    override def hashCode: Int = (id, tag, value, location).##
+
+    override def toString: String = "ISecretScalar(" + id.toString + "," + tag.toString + ",***," + location.toString + ")"
+  }
+
+  object ISecretScalar {
+    def apply[I <: Id](id: I, tag: Option[Tag], value: String, location: Location): ISecretScalar[I] =
+      new ISecretScalar(id, tag, value, location)
+  }
+
+  /** Type alias for [[ISecretScalar]] with an unspecified path type. */
+  type SecretScalar = ISecretScalar[Id]
 
   /** A container node (map or sequence): an iterable over its present children.
     *

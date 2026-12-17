@@ -24,7 +24,7 @@ class RealisticTest extends AnyFlatSpec with Matchers {
 
   private def text(node: INode[Id]): String =
     node match {
-      case Node.IScalar(_, _, value, _) => value
+      case Node.IScalar(_, _, text, _) => text
       case Node.INull(_, _, _) => "null"
       case _: Node.INone[?] => "none"
       case other => other.getClass.getSimpleName
