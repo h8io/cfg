@@ -425,4 +425,17 @@ class IncludeTest extends AnyFlatSpec with Matchers {
     val failing = write(dir, "failing.psi", "s: #include(url: !\"" + url(dir.resolve("missing.psi")) + "\")")
     errors(failing) shouldBe List(UnresolvedSubstitution(SourceLocation("***", 1, 4), "nope"))
   }
+
+  "Sources named '***'" should "keep apart the late calls standing at one place in each" in {
+    val dir = Files.createTempDirectory("psi")
+    val a = write(dir, "a.psi", "db { #prop($a)* }")
+    val b = write(dir, "b.psi", "db { #prop($b)* }")
+    val main = write(
+      dir,
+      "main.psi",
+      "a: left\nb: right\n#include(url: !\"" + url(a) + "\")*\n#include(url: !\"" + url(b) + "\")*")
+    val props = Psi.builder.withSystemProperties(Map("left.x" -> "1", "right.y" -> "2")).build.fold(
+      e => fail(e.toString), identity)
+    props(main.toUri.toURL).fold(e => fail(e.toString), _("db").toString) shouldBe "x: !\"***\"\ny: !\"***\""
+  }
 }

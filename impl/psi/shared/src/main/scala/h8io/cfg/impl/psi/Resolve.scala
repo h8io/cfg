@@ -81,6 +81,9 @@ private[psi] final class Resolve(
   /** By the position of a late call's arguments, the container the call stands in, where they stand too. */
   private val calledFrom = mutable.Map.empty[Id, Option[Id]]
 
+  // each late call by its identity, not its location: two sources may share a name, as the hidden ones all do
+  private val numbered = new java.util.IdentityHashMap[AST.Call, Integer]
+
   /** The positions of what calls in strings gave, below the strings. */
   private val formattedAt = mutable.Set.empty[Id]
 
@@ -171,7 +174,7 @@ private[psi] final class Resolve(
     }
     text.flatMap { scalar =>
       format(formatting, scalar, id, formatting.links.head.location, formatting.links.last.location).map {
-        case (formatted, _) => Some(scalar.copy(value = formatted))
+        case (formatted, _, secret) => Some(scalar.copy(value = formatted, secret = secret))
       }
     }
   }
@@ -429,7 +432,7 @@ private[psi] final class Resolve(
     * `container`, in a position of its own, so that two calls merged at one key do not take each other's.
     */
   private def arguments(id: Id, container: Option[Id], late: AST.Call): Either[Failure, Node.IMap[Id.Root]] = {
-    val at = Id.Key(Arguments + late.location.toString, id)
+    val at = Id.Key(Arguments + numbered.computeIfAbsent(late, _ => Integer.valueOf(numbered.size)).toString, id)
     calledFrom(at) = container
     val bound = late.bound.getOrElse(
       throw new IllegalStateException("#" + late.name + " at " + late.location.description + " was never expanded"))
@@ -868,8 +871,8 @@ private[psi] final class Resolve(
         case Token.Formatted(Token.Reference(path, optional, location), formatting) =>
           aimed(path, optional, location, around(id)).flatMap {
             case Some((target, found)) =>
-              format(formatting, found, target, location, at).map { case (text, counted) =>
-                Found(text, counted, Some(ReferenceLocation(location, path.written, found.location)), holds(found))
+              format(formatting, found, target, location, at).map { case (text, counted, secret) =>
+                Found(text, counted, Some(ReferenceLocation(location, path.written, found.location)), secret)
               }
             case None => Right(Found.Nothing)
           }
@@ -909,24 +912,24 @@ private[psi] final class Resolve(
       standing(position) = tree
       formattedAt += position
       resolve(position, tree).map(_.get).flatMap { found =>
-        format(formatting, found, Id.Root, call.location, at).map { case (text, counted) =>
-          Found(text, counted, Some(DirectiveLocation(call.location, call.name, found.location)), holds(found))
+        format(formatting, found, Id.Root, call.location, at).map { case (text, counted, secret) =>
+          Found(text, counted, Some(DirectiveLocation(call.location, call.name, found.location)), secret)
         }
       }
     }
 
-  /** The text `formatting` gives for `found`, the node at `id`, which the substitution or the call at `at` found, and
-    * whether it is counted against the limit already: each link given what the one before gave, the default decoder put
-    * before them and the default encoder after them if any. A `join` at the end counts its text before it builds it,
-    * failing past the limit at `tooLong`; any other text is the caller's to count. A failure of a link is reported at
-    * its name, of the decoder at `at`, and of the encoder at the last link's name; the types were checked along the
-    * chain when it was read.
+  /** The text `formatting` gives for `found`, the node at `id`, which the substitution or the call at `at` found,
+    * whether it is counted against the limit already, and whether it is a secret: when `found` held one, or a node a
+    * link gave did. Each link is given what the one before gave, the default decoder put before them and the default
+    * encoder after them if any. A `join` at the end counts its text before it builds it, failing past the limit at
+    * `tooLong`; any other text is the caller's to count. A failure of a link is reported at its name, of the decoder at
+    * `at`, and of the encoder at the last link's name, none of them with its error once a secret has been seen, which
+    * it may quote; the types were checked along the chain when it was read.
     */
   private def format(formatting: Token.Formatting, found: Tree.Value, id: Id, at: SourceLocation,
       tooLong: SourceLocation)
-      : Either[Failure, (String, Boolean)] = {
+      : Either[Failure, (String, Boolean, Boolean)] = {
     val node = wrap(id, found)
-    // given a secret, no handler's error is shown, which may quote what it was given
     val secret = holds(found)
     val decoded = formatting.decoder.fold[Either[Failure, Any]](Right(node)) { case Token.Coding(tpe, decode) =>
       decode(node).fold(
@@ -936,23 +939,31 @@ private[psi] final class Resolve(
             else DecoderFailed(at, tpe.toString, found.location, error)),
         Right(_))
     }
+    // what a link gives, and whether a secret has been seen by then
+    def chain(links: List[Token.Link]): Either[Failure, (Any, Boolean)] =
+      links.foldLeft(decoded.map(_ -> secret)) { (before, link) =>
+        before.flatMap { case (value, seen) =>
+          transformed(link, seen)(value).map(gave => gave -> (seen || Resolve.holds(gave)))
+        }
+      }
     val links = formatting.links
     links.last match {
       case join: Token.Join =>
-        links.init.foldLeft(decoded)(_ flatMap transformed(_, secret)).flatMap(joined(join, _, tooLong, secret))
-          .map(_ -> true)
+        chain(links.init).flatMap { case (value, seen) =>
+          joined(join, value, tooLong, seen).map(text => (text, true, seen))
+        }
       case last =>
-        links.foldLeft(decoded)(_ flatMap transformed(_, secret)).flatMap { value =>
+        chain(links).flatMap { case (value, seen) =>
           formatting.encoder match {
             case Some(Token.Coding(tpe, encode)) =>
               encode(value).fold(
                 error =>
                   failed(
-                    if (secret) FailedOnSecret(last.location, "the default encoder of " + tpe.toString)
+                    if (seen) FailedOnSecret(last.location, "the default encoder of " + tpe.toString)
                     else EncoderFailed(last.location, tpe.toString, error)),
-                text => Right(text.asInstanceOf[String] -> false)
+                text => Right((text.asInstanceOf[String], false, seen))
               )
-            case None => Right(value.asInstanceOf[String] -> false)
+            case None => Right((value.asInstanceOf[String], false, seen))
           }
         }
     }
@@ -1002,6 +1013,13 @@ private[psi] final class Resolve(
 }
 
 private[psi] object Resolve {
+
+  /** Whether what a link of a formatter gave is a node holding a secret. */
+  private def holds(gave: Any): Boolean =
+    gave match {
+      case node: Node.ISome[?] => Expand.holds(node)
+      case _ => false
+    }
 
   /** Whether `at` is a position below `id`. */
   @tailrec private def below(at: Id, id: Id): Boolean =

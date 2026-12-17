@@ -48,6 +48,15 @@ class BlockFormatterTest extends AnyFlatSpec with Matchers {
     case _ => Left(Problem("no number"))
   })
   private val dec = transformer[Int, String]()(_ => n => Right(n.toString))
+  // a secret of its own, whatever it is given
+  private val hide = transformer[Node.Some, Node.Some]()(_ =>
+    node => Right(Node.ISecretScalar(Id.Root, None, "h", node.location)))
+  private val failing = transformer[Node.Some, String]()(_ => _ => Left(Problem("no")))
+  private val refuses: Transformer[Node.Some, String] = new NodeToString {
+    def parameters: Seq[Parameter] = Seq.empty
+    def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, String]] =
+      Left(Problem("no arguments"))
+  }
 
   private def built(builder: PsiBuilder): PsiLoader =
     builder.withSystemProperties(Map.empty).build.fold(e => fail(e.toString), identity)
@@ -61,6 +70,9 @@ class BlockFormatterTest extends AnyFlatSpec with Matchers {
       .withTransformer("hex", hex)
       .withTransformer("wrap", wrapping)
       .withTransformer("fails", fails)
+      .withTransformer("hide", hide)
+      .withTransformer("failing", failing)
+      .withTransformer("refuses", refuses)
       .withTransformer("keeps", StringToString.keeps))
 
   private val defaults: PsiLoader = built(
@@ -177,5 +189,23 @@ class BlockFormatterTest extends AnyFlatSpec with Matchers {
     the[IllegalStateException] thrownBy
       Resolve(Tree.Map(Vector("a"), Map("a" -> onNull), None, at(1, 1))) should have message
       "A formatter on a non-scalar at s:1:4"
+  }
+
+  "A secret a link gives" should "make what the chain gives one, and what fails after it fail by its name alone" in {
+    def secret(node: h8io.cfg.INode[Id]): Boolean = node.isInstanceOf[Node.ISecretScalar[?]]
+    val root = loaded("v: x\na: \"{$v; hide ~> shown}\"\nb: \"\"\"; hide ~> shown\n  t\n  \"\"\"\nc: \"{$v; shown}\"")
+    secret(root("a")) shouldBe true
+    secret(root("b")) shouldBe true
+    secret(root("c")) shouldBe false
+    errors("v: x\na: \"{$v; hide ~> failing}\"") shouldBe List(FailedOnSecret(at(2, 18), "transformer 'failing'"))
+    errors("v: x\na: \"{$v; hide ~> join(\",\")}\"") shouldBe List(FailedOnSecret(at(2, 18), "transformer 'join'"))
+    errors("v: x\na: \"{$v; failing}\"") shouldBe List(TransformerFailed(at(2, 10), "failing", Problem("no")))
+  }
+
+  "A formatter inside a value marked secret" should "quote none of its arguments in an error" in {
+    errors("v: x\na: !\"{$v; join(\"2\\q\")}\"") shouldBe List(InvalidEscape(at(2, 18), "***"))
+    errors("v: x\na: !\"{$v; refuses}\"") shouldBe List(FailedOnSecret(at(2, 11), "transformer 'refuses'"))
+    errors("v: x\na: !\"{$v; nope}\"") shouldBe List(UnknownTransformer(at(2, 11), "nope"))
+    errors("v: x\na: \"{$v; refuses}\"") shouldBe List(TransformerFailed(at(2, 10), "refuses", Problem("no arguments")))
   }
 }

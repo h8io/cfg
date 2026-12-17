@@ -38,7 +38,7 @@ no system property, no environment variable and no `reference.conf` reaching it.
 ## What is lost
 
 - **Text.** Typesafe Config types HOCON and JSON values as it parses them, and a scalar is the value written back:
-  `1e5` comes back as `100000.0`. YAML is not typed, and keeps its text.
+  `1e5` comes back as `100000`. YAML is not typed, and keeps its text.
 - **Tags.** HOCON has none, and Typesafe Config's model has no place for YAML's: `tag` is always `None`.
 - **Locations** are what Typesafe Config's origins say.
 

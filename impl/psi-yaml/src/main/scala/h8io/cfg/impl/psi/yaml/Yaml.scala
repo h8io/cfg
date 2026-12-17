@@ -27,7 +27,11 @@ object Yaml extends Directive {
     context.find(arguments, Extensions)(url => context.read(url).map(_.map(url -> _))).flatMap {
       case Some(Some((url, bytes))) =>
         try Right(Fragment(YAML.parse(url.toString, bytes)))
-        catch { case e: YamlEngineException => Left(YamlInvalid(url.toString, e.getMessage)) }
+        catch {
+          case e: YamlEngineException => Left(YamlInvalid(url.toString, e.getMessage))
+          // snakeyaml-engine lets out what parses an escape it cannot take, "\UFFFFFFFF"
+          case e: IllegalArgumentException => Left(YamlInvalid(url.toString, e.toString))
+        }
       // the load's read limit gone, which the load reports, or an optional file not there
       case _ => Right(Fragment.None)
     }

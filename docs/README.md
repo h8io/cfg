@@ -36,12 +36,15 @@ itself, Psi is the npm package `@h8io/psi`. Java has no edition of its own and c
 | Tags | written ones | none | written ones |
 | Substitutions, includes | no | yes | yes, and directives of a program's own |
 | Errors | thrown, the first one | thrown, the first one | collected, every one |
-| Input it can take | anyone's | trusted only | anyone's |
+| Input it can take | anyone's | trusted only | anyone's, its directives that read off |
 | Dependencies | `snakeyaml-engine` | Typesafe Config, `typesafe-config-yaml` | none from outside: only our own `reflect` |
 
-`cfg-psi` and `cfg-yaml` limit how deep input nests, 128 and 256 levels, so that none overflows the stack. `cfg-hocon` is for
-configuration you trust, as Typesafe Config is: it parses and resolves by recursion with no limit (see
-[HOCON](hocon.md)). So is a HOCON file Psi imports with `cfg-psi-hocon`, which Typesafe Config reads.
+Psi's own directives read: `#include` files and URLs, `#prop` and `#env` the system properties and the environment. A
+source from someone else is loaded with them turned off, `Psi.builder.disableDirective(name)`, and no directive of a
+program's own that reads either ([Loading](psi/api.md#building-a-loader)). `cfg-psi` and `cfg-yaml` limit how deep input
+nests, 128 and 256 levels, so that none overflows the stack. `cfg-hocon` is for configuration you trust, as Typesafe
+Config is: it parses and resolves by recursion with no limit (see [HOCON](hocon.md)). So is a HOCON file Psi imports
+with `cfg-psi-hocon`, which Typesafe Config reads.
 
 ## Reading the docs
 

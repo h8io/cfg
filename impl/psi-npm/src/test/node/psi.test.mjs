@@ -1,5 +1,6 @@
 // The package as a program uses it: built by `sbt psiNpm/npmPackage` into target/npm, run by `node --test`.
 import { test } from "node:test";
+import { inspect } from "node:util";
 import assert from "node:assert/strict";
 import * as psi from "../../../../../target/npm/psi.mjs";
 
@@ -145,6 +146,8 @@ test("a secret is told by its node, hidden when written, given in the clear as p
   assert.equal(root.get("a").toString(), "!\"***\"");
   assert.deepEqual(root.toJS(), { a: "p@ss", b: "x", c: { d: "1" } });
   assert.deepEqual(parse("s", "a: !\"p@ss\""), { a: "p@ss" });
+  assert.ok(!inspect(root, { depth: 10, showHidden: true }).includes("p@ss"));
+  assert.ok(!inspect(root.get("a"), { depth: 10, showHidden: true }).includes("p@ss"));
   const load = loader({
     directives: {
       hidden: { apply: () => secret({ user: "u", pass: tagged("t", "p") }) },

@@ -13,7 +13,7 @@ final class LoaderJS private[npm] (loader: PsiLoader) extends js.Object {
   def parse(name: Any, text: Any): Any = Values.toJS(load(name, text))
 
   /** Loads a source held as text, as nodes; throws PsiErrors. */
-  def parseNode(name: Any, text: Any): MapNodeJS = new MapNodeJS(load(name, text))
+  def parseNode(name: Any, text: Any): MapNodeJS = NodeJS(load(name, text)).asInstanceOf[MapNodeJS]
 
   /** The errors of a source's syntax alone, no directive run: transformers only given their arguments. */
   def check(name: Any, text: Any): js.Array[PsiErrorJS] =

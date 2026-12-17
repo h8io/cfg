@@ -86,6 +86,12 @@ class YamlTest extends AnyFlatSpec with Matchers {
         reason should include("bad.yaml")
       case other => fail(other.toString)
     }
+    errors("a: #yaml(file: \"escape.yaml\")", "escape.yaml" -> "a: \"\\UFFFFFFFF\"") match {
+      case DirectiveFailed(_, "yaml", YamlInvalid(source, reason)) :: Nil =>
+        source should endWith("/escape.yaml")
+        reason should include("FFFFFFFF")
+      case other => fail(other.toString)
+    }
     val dir = directory("app.psi" -> "a: #yaml(file: \"locked.yaml\")", "locked.yaml" -> "a: 1")
     val locked = dir.resolve("locked.yaml")
     Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"))
@@ -161,6 +167,19 @@ class YamlTest extends AnyFlatSpec with Matchers {
   it should "fail on a merge key that makes a mapping contain itself, before snakeyaml-engine follows it" in {
     errors("a: #yaml(file: \"m.yaml\")", "m.yaml" -> "a: &a {<<: *a}") match {
       case DirectiveFailed(_, "yaml", YamlInvalid(_, reason)) :: Nil => reason should include("contain itself")
+      case other => fail(other.toString)
+    }
+  }
+
+  "#yaml given a secret" should "make every scalar secret, and name no file in their locations" in {
+    val root = loaded("a: #yaml(file: !'s.yaml')", "s.yaml" -> "k: v")
+    root.toString shouldBe "a:\n  k: !\"***\"\n"
+    root("a") match {
+      case m: Node.IMap[?] =>
+        m("k") match {
+          case k: Node.ISome[?] => k.location.description should (include("***") and not include "s.yaml")
+          case other => fail(other.toString)
+        }
       case other => fail(other.toString)
     }
   }

@@ -61,7 +61,11 @@ private[psi] object AST {
     * `stack`, the sources that led to the call, the one it stands in first, which a source it parses is checked against
     * for a cycle.
     */
-  final case class Bound(directive: Directive, arguments: Vector[(Parameter, Argument)], stack: List[Source])
+  final case class Bound(
+      directive: Directive,
+      arguments: Vector[(Parameter, Argument)],
+      stack: List[Source],
+      marked: Boolean)
 
   sealed trait Operator
 

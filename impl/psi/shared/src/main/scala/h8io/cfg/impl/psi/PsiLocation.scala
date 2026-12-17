@@ -218,6 +218,15 @@ final case class MergedLocation(at: PsiLocation, earlier: ::[PsiLocation]) exten
   override def toString: String = PsiLocation.show(this)
 }
 
+/** Where a value a directive built came from, hidden: the directive was given a secret, or stands in a value marked
+  * secret, and the place it read, a file or a variable, may be what it was given.
+  */
+case object HiddenOrigin extends h8io.cfg.Location {
+  def description: String = Message.Hidden
+
+  override def toString: String = Message.Hidden
+}
+
 /** The root of a load given no source at all, an empty map that was written nowhere. */
 case object NoSourceLocation extends PsiLocation {
   def description: String = "no source"

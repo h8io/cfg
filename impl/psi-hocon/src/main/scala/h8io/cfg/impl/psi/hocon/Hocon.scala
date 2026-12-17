@@ -44,6 +44,8 @@ object Hocon extends Directive {
     catch {
       case e: ConfigException.IO if missing(e, url) => Left(new FileNotFoundException(url.toString))
       case e: ConfigException => Right(Left(HoconInvalid(url.toString, e.getMessage)))
+      // Typesafe Config lets out what `java.util.Properties` throws for an escape it cannot take, "\u12XZ"
+      case e: IllegalArgumentException => Right(Left(HoconInvalid(url.toString, e.toString)))
     }
 
   private def missing(e: ConfigException.IO, url: URL): Boolean =
