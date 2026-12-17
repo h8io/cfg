@@ -64,7 +64,8 @@ class NodeTest extends AnyFlatSpec with Matchers with MockFactory {
     scalar.tag shouldBe tag
     scalar.location shouldBe location
     scalar.toString should not include "p@ssW0rd"
-    scalar.toString shouldBe "ISecretScalar(" + Id.Key("password", Id.Root).toString + "," + tag.toString + ",***," +
+    scalar.toString shouldBe
+      "ISecretScalar(" + Id.Key("password", Id.Root).toString + "," + tag.toString + ",***," +
       location.toString + ")"
     (scalar: Any) should not be a[Product]
   }
@@ -72,8 +73,11 @@ class NodeTest extends AnyFlatSpec with Matchers with MockFactory {
   it should "be deconstructed as any scalar" in {
     val key = Id.Key("password", Id.Root)
     val location = mock[Location]
-    Node.ISecretScalar(key, None, "x", location) should matchPattern { case Node.Scalar(`key`, None, "x", `location`) => }
-    Node.ISecretScalar(key, None, "x", location) should matchPattern { case Node.IScalar(`key`, None, "x", `location`) => }
+    Node.ISecretScalar(key, None, "x", location) should matchPattern { case Node.Scalar(`key`, None, "x", `location`) =>
+    }
+    Node.ISecretScalar(key, None, "x", location) should matchPattern {
+      case Node.IScalar(`key`, None, "x", `location`) =>
+    }
   }
 
   it should "equal a secret alike, and no other value" in {

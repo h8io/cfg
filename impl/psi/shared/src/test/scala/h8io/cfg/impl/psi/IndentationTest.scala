@@ -42,8 +42,9 @@ class IndentationTest extends AnyFlatSpec with Matchers {
     shown("b: @m\n  k: v\nc: @q\n  - 1\nd: @n\n  null\ne: @e\n  {}\nf: @f\n  [1]\ng: @g\n  $b.k\nh: @h\n  \"{$b.k}!\"") shouldBe
       "b: @m\n  k: v\nc: @q\n  - 1\nd: @n null\ne: @e {}\nf: @f\n  - 1\ng: @g v\nh: @h v!\n"
     shown("a: @t\n  '''\n  x\n  '''") shouldBe "a: @t x\n"
-    loaded("x: 1\nc: @c\n  \"{$x}y\"")("c") shouldBe Node.IPlainScalar(Id.Key("c", Id.Root), Some(Tag("c", at(2, 4))), "1y",
-      ConcatenationLocation(at(3, 3), ::(ReferenceLocation(at(3, 4), "x", at(1, 4)), Nil)))
+    loaded("x: 1\nc: @c\n  \"{$x}y\"")("c") shouldBe
+      Node.IPlainScalar(Id.Key("c", Id.Root), Some(Tag("c", at(2, 4))), "1y",
+        ConcatenationLocation(at(3, 3), ::(ReferenceLocation(at(3, 4), "x", at(1, 4)), Nil)))
   }
 
   it should "inject a map's fields among fields, marked, and take a substitution alone as its value" in {

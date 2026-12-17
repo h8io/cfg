@@ -79,8 +79,8 @@ object Node {
   /** A leaf node holding a single string value: [[IPlainScalar]], or [[ISecretScalar]] for a value the source marked
     * secret, which nothing writing the tree out shows.
     *
-    * Scalars are always represented as strings; converting them is up to the consumer. Either kind is read alike, by its
-    * [[value]], and matched alike, `case s: Node.IScalar[?]` or `case Node.IScalar(id, tag, value, location)`.
+    * Scalars are always represented as strings; converting them is up to the consumer. Either kind is read alike, by
+    * its [[value]], and matched alike, `case s: Node.IScalar[?]` or `case Node.IScalar(id, tag, value, location)`.
     */
   sealed trait IScalar[+I <: Id] extends ISome[I] {
 
@@ -149,7 +149,8 @@ object Node {
 
     override def hashCode: Int = (id, tag, value, location).##
 
-    override def toString: String = "ISecretScalar(" + id.toString + "," + tag.toString + ",***," + location.toString + ")"
+    override def toString: String =
+      "ISecretScalar(" + id.toString + "," + tag.toString + ",***," + location.toString + ")"
   }
 
   object ISecretScalar {
