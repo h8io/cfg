@@ -87,6 +87,11 @@ private[psi] final class Resolve(
   /** By position, the walk of the last sequence looked into there by index ([[indexed]]). */
   private val walks = mutable.Map.empty[Id, Walk]
 
+  /** What a value written after a `!` at each position resolved to, with it hidden, so that a lookup through it, which
+    * resolves it again to the same node, does not hide it again.
+    */
+  private val hidden = mutable.Map.empty[Id, (Tree.Value, Tree.Value)]
+
   /** Whether the cycle the innermost substitution being followed is about to report was found walking a sequence to its
     * end for an index from the end, which [[reference]] reports as such and clears.
     */
@@ -96,8 +101,8 @@ private[psi] final class Resolve(
     // every path goes through the root: an injection there would refer to the tree it is building, and so would a late
     // call, which gives its fields only once substitutions are resolved
     errors ++= root.steps.collect {
-      case Tree.Step.Injection(_, _, at) => InjectionAtRoot(at)
-      case Tree.Step.Call(late) => LateCallAtRoot(late.location, late.name)
+      case Tree.Step.Injection(_, _, at, _) => InjectionAtRoot(at)
+      case Tree.Step.Call(late, _) => LateCallAtRoot(late.location, late.name)
     }
     val resolved = if (root.steps.isEmpty) map(Id.Root, root).toOption else None
     Result(resolved.getOrElse(root), errors.toList)
@@ -115,10 +120,21 @@ private[psi] final class Resolve(
       // merged once, its children resolved apart, after it, so that one may refer to another
       case contents: Tree.Contents => after(id, gathered(id, contents))
       case called: Tree.Called => after(id, calling(id, called))
-      case Tree.CalledElements(late) =>
+      case Tree.CalledElements(late, secret) =>
         // its elements stand where it does, below the sequence it stands in
-        once(id, None)(call(id, around(id), late)(_.elements(late, _, depth(id) - 1)).map(elements =>
-          Some(Tree.Sequence(elements.map(merging.tree), None, late.location))))
+        once(id, None)(call(id, around(id), late)(_.elements(late, _, depth(id) - 1)).map { elements =>
+          val sequence = Tree.Sequence(elements.map(merging.tree), None, late.location)
+          Some(if (secret) Merge.hidden(sequence) else sequence)
+        })
+      // what it marks resolved, then hidden, once for what it resolved to: a lookup through it takes the same
+      case Tree.Secret(marked) =>
+        resolve(id, marked).map(_.map { found =>
+          hidden.get(id).filter(_._1 eq found).fold {
+            val secret = Merge.hidden(found)
+            hidden(id) = (found, secret)
+            secret
+          }(_._2)
+        })
       case layers: Tree.Layers => after(id, stacked(id, layers))
       // inside the layers it stands below, resolved once with them: what needs `once` of its own is resolved without
       case Tree.Kept(kept) =>
@@ -189,7 +205,7 @@ private[psi] final class Resolve(
     * its children would be: what an injection between them would have brought is no more known.
     */
   private def completed(id: Id, map: Tree.Map): Either[Failure, Tree.Map] =
-    once(id, map.steps.collectFirst { case Tree.Step.Injection(path, _, at) => new Following(at, path) })(
+    once(id, map.steps.collectFirst { case Tree.Step.Injection(path, _, at, _) => new Following(at, path) })(
       complete(id, map).map(Some(_))
       // a completion always gives a map
     ).map(_.get.asInstanceOf[Tree.Map])
@@ -205,10 +221,10 @@ private[psi] final class Resolve(
     @tailrec def loop(current: Tree.Map, steps: List[Tree.Step]): Tree.Map =
       steps match {
         case Nil => current
-        case Tree.Step.Injection(path, optional, at) :: more =>
+        case Tree.Step.Injection(path, optional, at, secret) :: more =>
           // after a failure, into nothing, for its own errors alone
           val into = if (failures.isEmpty) current else Tree.Map.empty(None, at)
-          val next = fields(id, into, path, optional, at) match {
+          val next = fields(id, into, path, optional, at, secret) match {
             case Right(merged) if failures.isEmpty => merged
             case Right(_) => current
             case Left(failure) =>
@@ -218,12 +234,14 @@ private[psi] final class Resolve(
           // the fields after it, once one has failed, apart from those before it
           if (failures.nonEmpty) rest = nothing :: rest
           loop(next, more)
-        case Tree.Step.Call(late) :: more =>
+        case Tree.Step.Call(late, secret) :: more =>
           // made after a failure too, for its own errors alone
           val made = call(id, Some(id), late)(_.fields(late, _, depth(id)))
           made.left.foreach(failure => failures += Left(failure))
           made match {
-            case Right(statements) if failures.isEmpty => loop(current, Merge.steps(statements).toList ++ more)
+            case Right(statements) if failures.isEmpty =>
+              val marked = if (secret) statements.map(Merge.secret) else statements
+              loop(current, Merge.steps(marked).toList ++ more)
             case _ =>
               rest = nothing :: rest
               loop(current, more)
@@ -267,18 +285,19 @@ private[psi] final class Resolve(
     outer.foreach(_ ++= kept)
   }
 
-  /** The map `current` with the fields of the map at `path` merged into it; unchanged when an optional injection finds
-    * nothing.
+  /** The map `current` with the fields of the map at `path` merged into it, hidden when `secret`; unchanged when an
+    * optional injection finds nothing.
     */
   private def fields(
       id: Id,
       current: Tree.Map,
       path: Path,
       optional: Boolean,
-      at: SourceLocation): Either[Failure, Tree.Map] =
+      at: SourceLocation,
+      secret: Boolean): Either[Failure, Tree.Map] =
     // it stands among the fields of the map
     reference(path, optional, at, Some(id)).flatMap(_.fold[Either[Failure, Tree.Map]](Right(current)) {
-      case found: Tree.Map => into(id, current, found, at, path)
+      case found: Tree.Map => into(id, current, if (secret) Merge.hidden(found) else found, at, path)
       case other => failed(InjectionNotMap(at, path.written, other.location))
     })
 
@@ -364,6 +383,8 @@ private[psi] final class Resolve(
     gave match {
       case AST.Block(statements, _, _) => Right(Left(merging.block(Tree.Map.empty(tag, location), statements)))
       case AST.Sequence(elements, _, _) => Right(Right(merging.sequence(elements, tag, location)))
+      // what a call one of whose arguments held a secret gave
+      case AST.Secret(marked @ (_: AST.Block | _: AST.Sequence)) => container(call, Merge.pushed(marked), tag, location)
       case _ => failed(DirectiveNotContainer(call.location, call.name))
     }
 
@@ -445,11 +466,14 @@ private[psi] final class Resolve(
     * optional one finds nothing. Anything else is an error.
     */
   private def injected(id: Id, injection: Tree.Injection): Resolution = {
-    val Tree.Injection(path, optional, at) = injection
+    val Tree.Injection(path, optional, at, secret) = injection
     reference(path, optional, at, around(id)).flatMap(_.fold[Resolution](Right(None)) {
       case found: Tree.Sequence =>
         // its elements stand where the injection does, below the sequence it stands in
-        elements(depth(id) - 1, found, at, path).map(e => Some(found.copy(elements = e)))
+        elements(depth(id) - 1, found, at, path).map { e =>
+          val put = found.copy(elements = e)
+          Some(if (secret) Merge.hidden(put) else put)
+        }
       case found => failed(InjectionNotSequence(at, path.written, found.location))
     })
   }
@@ -495,44 +519,50 @@ private[psi] final class Resolve(
     )(layered(id, layers))
 
   private def layered(id: Id, layers: Tree.Layers): Resolution = {
-    // the first that is no map from the last back, if any, to resolve when nothing comes after it, and the maps after it
+    // the first that is no map from the last back, if any, to resolve when nothing comes after it, and the maps after
+    // it; what the first of `rest` gives hidden when it is `marked`
     @tailrec
-    def back(rest: List[Tree.Layer], maps: List[Tree.Map]): Either[Failure, (() => Resolution, List[Tree.Map])] =
+    def back(rest: List[Tree.Layer], maps: List[Tree.Map], marked: Boolean)
+        : Either[Failure, (() => Resolution, List[Tree.Map])] = {
+      def map(found: Tree.Map): Tree.Map = if (marked) Merge.hidden(found) else found
+      def alone(found: Resolution): Resolution = if (marked) found.map(_.map(Merge.hidden)) else found
       rest match {
         case Nil => Right((() => Right(None), maps))
-        case (map: Tree.Map) :: earlier => back(earlier, map :: maps)
+        case Tree.Secret(layer) :: earlier => back(layer :: earlier, maps, marked = true)
+        case (found: Tree.Map) :: earlier => back(earlier, map(found) :: maps, marked = false)
         case Tree.Substitution(path, optional, tag, at) :: earlier =>
           reference(path, optional, at, around(id)) match {
-            case Right(None) => back(earlier, maps)
+            case Right(None) => back(earlier, maps, marked = false)
             case Right(Some(found: Tree.Map)) =>
               placed(id, found, at, path, tag) match {
                 // a map grafted is a map
-                case Right(map) => back(earlier, map.asInstanceOf[Tree.Map] :: maps)
+                case Right(grafted) => back(earlier, map(grafted.asInstanceOf[Tree.Map]) :: maps, marked = false)
                 case Left(failure) => Left(failure)
               }
-            case Right(Some(found)) => Right((() => placed(id, found, at, path, tag).map(Some(_)), maps))
+            case Right(Some(found)) => Right((() => alone(placed(id, found, at, path, tag).map(Some(_))), maps))
             case Left(failure) => Left(failure)
           }
         case (contents: Tree.Contents) :: earlier =>
           read(id, contents) match {
-            case Right(None) => back(earlier, maps)
-            case Right(Some(Left(map))) => back(earlier, map :: maps)
-            case Right(Some(Right(sequence))) => Right((() => Right(Some(sequence)), maps))
+            case Right(None) => back(earlier, maps, marked = false)
+            case Right(Some(Left(found))) => back(earlier, map(found) :: maps, marked = false)
+            case Right(Some(Right(sequence))) => Right((() => alone(Right(Some(sequence))), maps))
             case Left(failure) => Left(failure)
           }
         case (called: Tree.Called) :: earlier =>
           gave(id, called) match {
-            case Right(None) => back(earlier, maps)
-            case Right(Some(map: Tree.Map)) => back(earlier, map :: maps)
-            case Right(other) => Right((() => Right(other), maps))
+            case Right(None) => back(earlier, maps, marked = false)
+            case Right(Some(found: Tree.Map)) => back(earlier, map(found) :: maps, marked = false)
+            case Right(other) => Right((() => alone(Right(other)), maps))
             case Left(failure) => Left(failure)
           }
         // layers merged into a map in their turn, as they would have been at this key
-        case Tree.Layers(inner) :: earlier => back(inner.reverse.toList ++ earlier, maps)
+        case Tree.Layers(inner) :: earlier => back(inner.reverse.toList ++ earlier, maps, marked = false)
         // the first, no map, below layers that all found nothing or maps
         case (kept: Tree.Kept) :: _ => Right((() => resolve(id, kept), maps))
       }
-    back(layers.layers.reverse.toList, Nil).flatMap {
+    }
+    back(layers.layers.reverse.toList, Nil, marked = false).flatMap {
       case (alone, Nil) => alone()
       case (_, first :: rest) => complete(id, rest.foldLeft(first)(joined)).map(Some(_))
     }
@@ -676,7 +706,8 @@ private[psi] final class Resolve(
       case Nil => resolve(id, value)
       case next :: rest =>
         val here = value match {
-          case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.FormattedBlock => resolve(id, value)
+          case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.FormattedBlock | _: Tree.Secret =>
+            resolve(id, value)
           // what they merge to, its children looked into one at a time
           case contents: Tree.Contents => gathered(id, contents)
           case called: Tree.Called => calling(id, called)
@@ -759,7 +790,8 @@ private[psi] final class Resolve(
       walk.sequence.elements(walk.scanned) match {
         // what may put other than one element: an injection, an optional substitution and a late call, which may put
         // none, and a late call marked with a `*`
-        case value @ (_: Tree.Injection | Tree.Substitution(_, true, _, _) | _: Tree.Called | _: Tree.CalledElements) =>
+        case value @ (_: Tree.Injection | Tree.Substitution(_, true, _, _) | _: Tree.Called | _: Tree.CalledElements |
+            Tree.Secret(Tree.Substitution(_, true, _, _) | _: Tree.Called)) =>
           val outer = deepest
           deepest = steps
           val resolution = resolve(position, value)
@@ -795,46 +827,46 @@ private[psi] final class Resolve(
     */
   private def concatenation(id: Id, concatenation: Tree.Concatenation): Either[Failure, Tree.Scalar] = {
     val at = concatenation.location
-    val parts = concatenation.parts.map[Either[Failure, (String, Option[PsiLocation])]] { part =>
-      val found: Either[Failure, (String, Boolean, Option[PsiLocation])] = part match {
-        case Token.Text(text) => Right((text, false, None))
-        case Token.Called(text, location) => Right((text, false, Some(location)))
+    val parts = concatenation.parts.map[Either[Failure, Part]] { part =>
+      val found: Either[Failure, Found] = part match {
+        case Token.Text(text) => Right(Found(text, counted = false, None, secret = false))
+        case Token.Called(text, location, secret) => Right(Found(text, counted = false, Some(location), secret))
         // a late call: nothing reads as the empty string
         case Token.Calling(late, None) =>
-          call(id, around(id), late)(_.text(late, _, depth(id))).map(
-            _.fold(("", false, Option.empty[PsiLocation]))(called => (called.value, false, Some(called.location))))
+          call(id, around(id), late)(_.text(late, _, depth(id))).map(_.fold(Found.Nothing)(called =>
+            Found(called.value, counted = false, Some(called.location), called.secret)))
         case part: Token.Reference =>
           val (path, optional, location) = (part.path, part.optional, part.location)
           reference(path, optional, location, around(id)).flatMap {
-            case Some(Tree.Scalar(text, _, origin)) =>
-              Right((text, false, Some(ReferenceLocation(location, path.written, origin))))
+            case Some(Tree.Scalar(text, _, origin, secret)) =>
+              Right(Found(text, counted = false, Some(ReferenceLocation(location, path.written, origin)), secret))
             case Some(other) => failed(NonScalarInConcatenation(location, path.written, other.location))
-            case None => Right(("", false, None))
+            case None => Right(Found.Nothing)
           }
         case Token.Formatted(Token.Reference(path, optional, location), formatting) =>
           aimed(path, optional, location, around(id)).flatMap {
             case Some((target, found)) =>
               format(formatting, found, target, location, at).map { case (text, counted) =>
-                (text, counted, Some(ReferenceLocation(location, path.written, found.location)))
+                Found(text, counted, Some(ReferenceLocation(location, path.written, found.location)), holds(found))
               }
-            case None => Right(("", false, None))
+            case None => Right(Found.Nothing)
           }
         case Token.Calling(late, Some(formatting)) =>
           call(id, around(id), late)(_.value(late, _, None, depth(id))).flatMap(formatted(id, late, _, formatting, at))
         case Token.Gave(call, value, formatting) => formatted(id, call, Some(value), formatting, at)
       }
-      found.flatMap { case (text, counted, location) =>
-        (if (counted) Right(()) else grow(0, text.length, ConcatenationTooLong(at, limits.characterLimit)))
-          .map(_ => text -> location)
+      found.flatMap { found =>
+        (if (found.counted) Right(()) else grow(0, found.text.length, ConcatenationTooLong(at, limits.characterLimit)))
+          .map(_ => Part(found.text, found.location, found.secret))
       }
     }
     failure(parts).toLeft(parts.collect { case Right(part) => part }).map { parts =>
-      val (texts, references) = parts.unzip
-      val location = references.flatten.toList match {
+      val location = parts.flatMap(_.location).toList match {
         case Nil => at
         case first :: rest => ConcatenationLocation(at, ::(first, rest))
       }
-      Tree.Scalar(texts.mkString, concatenation.tag, location)
+      val secret = concatenation.secret || parts.exists(_.secret)
+      Tree.Scalar(parts.map(_.text).mkString, concatenation.tag, location, secret)
     }
   }
 
@@ -847,8 +879,8 @@ private[psi] final class Resolve(
       call: AST.Call,
       value: Option[AST.Value],
       formatting: Token.Formatting,
-      at: SourceLocation): Either[Failure, (String, Boolean, Option[PsiLocation])] =
-    value.fold[Either[Failure, (String, Boolean, Option[PsiLocation])]](Right(("", false, None))) { value =>
+      at: SourceLocation): Either[Failure, Found] =
+    value.fold[Either[Failure, Found]](Right(Found.Nothing)) { value =>
       // what a call gives is a block, a sequence or a node built, never a substitution that could find nothing
       val position = Id.Key(Gave + call.location.toString, id)
       val tree = merging.tree(value)
@@ -856,7 +888,7 @@ private[psi] final class Resolve(
       formattedAt += position
       resolve(position, tree).map(_.get).flatMap { found =>
         format(formatting, found, Id.Root, call.location, at).map { case (text, counted) =>
-          (text, counted, Some(DirectiveLocation(call.location, call.name, found.location)))
+          Found(text, counted, Some(DirectiveLocation(call.location, call.name, found.location)), holds(found))
         }
       }
     }
@@ -970,6 +1002,29 @@ private[psi] object Resolve {
 
   type Resolution = Either[Failure, Option[Tree.Value]]
 
+  /** A part of a string found: its text, whether it is counted against the limit already, where it comes from, and
+    * whether it is secret, which makes the whole string secret.
+    */
+  private final case class Found(text: String, counted: Boolean, location: Option[PsiLocation], secret: Boolean)
+
+  private object Found {
+
+    /** What finds nothing gives: the empty string. */
+    val Nothing: Found = Found("", counted = false, None, secret = false)
+  }
+
+  /** A part of a string, counted. */
+  private final case class Part(text: String, location: Option[PsiLocation], secret: Boolean)
+
+  /** Whether `value`, resolved, holds a secret scalar, at any depth. */
+  private def holds(value: Tree.Value): Boolean =
+    value match {
+      case scalar: Tree.Scalar => scalar.secret
+      case map: Tree.Map => map.entries.valuesIterator.exists(holds)
+      case sequence: Tree.Sequence => sequence.elements.exists(holds)
+      case _ => false
+    }
+
   /** A substitution being followed, written at `at`, and whether it has been reported for going too deep. */
   private final class Following(val at: SourceLocation, val path: Path) {
     var reported = false
@@ -1069,7 +1124,7 @@ private[psi] object Resolve {
           map.copy(entries = entries, tag = tag.orElse(map.tag), location = location)
         // a node is resolved whole before it is grafted
         case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.FormattedBlock | _: Tree.Injection | _: Tree.Contents |
-            _: Tree.Layers | _: Tree.Kept | _: Tree.Called | _: Tree.CalledElements =>
+            _: Tree.Layers | _: Tree.Kept | _: Tree.Called | _: Tree.CalledElements | _: Tree.Secret =>
           throw new IllegalStateException("An unresolved substitution at " + value.location.description + " grafted")
       }
     }

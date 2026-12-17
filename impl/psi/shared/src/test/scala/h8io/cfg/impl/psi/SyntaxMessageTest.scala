@@ -20,6 +20,18 @@ class SyntaxMessageTest extends AnyFlatSpec with Matchers {
     text(TagBeforeKey(at)) shouldBe (("a tag before a key", Some("put it after the ':', as in 'key: @tag value'")))
   }
 
+  "A '!'" should "say where it may stand, and how a secret is written" in {
+    text(SecondSecret(at)) shouldBe (("a second '!' on one value, which is secret once", Some("keep one '!'")))
+    text(SecretBeforeTag(at)) shouldBe
+      (("a tag after '!', which goes before it", Some("write the tag first, as in '@tag !\"value\"'")))
+    text(SecretBareValue(at, "'!x'")) shouldBe
+      (("'!' before '!x', a bare value it cannot mark", Some("quote the value, as in '!\"value\"'")))
+    text(SecretAmongFields(at)) shouldBe
+      ((
+        "'!' among fields, where it marks only an injection",
+        Some("write it after the key, as in 'key: !\"value\"', or before '$path*'")))
+  }
+
   "After a key" should "come ':', ':=' or '{', on its line" in {
     text(ExpectedColon(at, "'='")) shouldBe
       (("expected ':', ':=' or '{' after a key, found '='", Some("write a field as 'key: value' or 'key { … }'")))

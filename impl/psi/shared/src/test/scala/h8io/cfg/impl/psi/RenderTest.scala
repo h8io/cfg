@@ -30,14 +30,15 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
   /** `value` with every location the same, its tags' included, to compare trees by what they hold. */
   private def located(value: Tree.Value): Tree.Value =
     value match {
-      case Tree.Scalar(text, tags, _) => Tree.Scalar(text, unplaced(tags), nowhere)
+      case Tree.Scalar(text, tags, _, secret) => Tree.Scalar(text, unplaced(tags), nowhere, secret)
       case Tree.Null(tags, _) => Tree.Null(unplaced(tags), nowhere)
       case Tree.Sequence(elements, tags, _) => Tree.Sequence(elements.map(located), unplaced(tags), nowhere)
       case Tree.Substitution(path, optional, tags, _) => Tree.Substitution(path, optional, unplaced(tags), nowhere)
-      case Tree.Injection(path, optional, _) => Tree.Injection(path, optional, nowhere)
+      case Tree.Injection(path, optional, _, secret) => Tree.Injection(path, optional, nowhere, secret)
+      case Tree.Secret(marked) => Tree.Secret(located(marked).asInstanceOf[Tree.Layer])
       case Tree.Contents(AST.Injected.Referring(r), tags, _) =>
         Tree.Contents(AST.Injected.Referring(reference(r)), unplaced(tags), nowhere)
-      case Tree.Concatenation(parts, tags, _) =>
+      case Tree.Concatenation(parts, tags, _, secret) =>
         Tree.Concatenation(
           parts.map {
             case r: Reference => reference(r)
@@ -48,7 +49,8 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
             case text: Text => text
           },
           unplaced(tags),
-          nowhere
+          nowhere,
+          secret
         )
       case Tree.Layers(layers) => Tree.Layers(layers.map(layer => located(layer).asInstanceOf[Tree.Layer]))
       case Tree.Kept(value) => Tree.Kept(located(value))
@@ -130,6 +132,13 @@ class RenderTest extends AnyFlatSpec with Matchers with ScalaCheckPropertyChecks
     Render.value(Tree.Scalar("\uD800", None, nowhere)) shouldBe "\"\\uD800\""
     Render.value(Tree.Scalar("a\uDC00", None, nowhere)) shouldBe "\"a\\uDC00\""
     Render.value(Tree.Scalar("a\uD83D\uDE00", None, nowhere)) shouldBe "a\uD83D\uDE00"
+  }
+
+  it should "write a secret scalar as `!\"***\"`, never its text, and a `!` before what will be secret" in {
+    Render.document(tree("a: !\"x\"\nb: @t !'y'\nc: [!\"z:\"]")) shouldBe
+      "a: !\"***\"\nb: @t !\"***\"\nc:\n  - !\"***\"\n"
+    Render.document(tree("a: !$b\nc: !\"{$d}\"\ne: [!$f*]\ng: !$h*")) shouldBe
+      "a: !$b\nc: !\"{$d}\"\ne:\n  - !$f*\ng: !$h*\n"
   }
 
   it should "write substitutions, and concatenations in quotes" in {

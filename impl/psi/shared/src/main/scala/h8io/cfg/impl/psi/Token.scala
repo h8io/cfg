@@ -35,6 +35,9 @@ private[psi] object Token {
   case object Equals extends Kind
   case object Newline extends Kind
 
+  /** `!`, touching the value it marks secret, or ending its line before the block below it. */
+  case object Secret extends Kind
+
   /** The end of the source, or of what could be read of it after a fatal error. */
   case object End extends Kind
 
@@ -81,7 +84,7 @@ private[psi] object Token {
   final case class Gave(call: AST.Call, value: AST.Value, formatting: Formatting) extends Part
 
   /** What a call in quotes gave once expanded, a scalar's `value`, at `location`, behind the call. */
-  final case class Called(value: String, location: DirectiveLocation) extends Part
+  final case class Called(value: String, location: DirectiveLocation, secret: Boolean = false) extends Part
 
   /** A formatter bound to its arguments: its `links`, a chain of transformers, the default decoder put before them,
     * where they do not start from a node, and the default encoder after them, where they do not end in a string.
@@ -139,6 +142,7 @@ private[psi] object Token {
       case Dash => "'- '"
       case Equals => "'='"
       case Newline => "a line break"
+      case Secret => "'!'"
       case End => "the end of the source"
       case DocComment(_) => "a doc comment"
       case Name(value, quoted) => Message.quote(if (quoted) Id.Key(value, Id.Root).path else value)
@@ -172,6 +176,6 @@ private[psi] object Token {
         "{$" + (if (optional) "?" else "") + path.written + formatting.written + "}"
       case Calling(call, formatting) => calling(call, formatting)
       case Gave(call, _, formatting) => calling(call, Some(formatting))
-      case Called(value, _) => value
+      case Called(value, _, _) => value
     }.mkString
 }

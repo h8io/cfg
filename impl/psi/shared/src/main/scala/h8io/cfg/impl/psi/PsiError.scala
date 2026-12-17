@@ -317,6 +317,36 @@ final case class SecondTag(location: SourceLocation) extends PsiError {
   override def hint: Option[String] = Some("keep one of the tags")
 }
 
+/** A second `!` on one value, `!!"x"`. */
+final case class SecondSecret(location: SourceLocation) extends PsiError {
+  def message: String = "a second '!' on one value, which is secret once"
+
+  override def hint: Option[String] = Some("keep one '!'")
+}
+
+/** A tag after a `!`, `!@t "x"`: the tag goes before it. */
+final case class SecretBeforeTag(location: SourceLocation) extends PsiError {
+  def message: String = "a tag after '!', which goes before it"
+
+  override def hint: Option[String] = Some("write the tag first, as in '@tag !\"value\"'")
+}
+
+/** A `!` before a bare value, as in `!!x`, which it cannot mark: a secret literal is written in quotes. `found` is what
+  * follows the `!`.
+  */
+final case class SecretBareValue(location: SourceLocation, found: String) extends PsiError {
+  def message: String = "'!' before " + found + ", a bare value it cannot mark"
+
+  override def hint: Option[String] = Some("quote the value, as in '!\"value\"'")
+}
+
+/** A `!` among fields that marks no injection: only `!\$path*` and `!#name(…)*` stand there. */
+final case class SecretAmongFields(location: SourceLocation) extends PsiError {
+  def message: String = "'!' among fields, where it marks only an injection"
+
+  override def hint: Option[String] = Some("write it after the key, as in 'key: !\"value\"', or before '$path*'")
+}
+
 /** `@name(`: a tag takes no arguments. */
 final case class TagArguments(location: SourceLocation) extends PsiError {
   def message: String = "arguments to a tag, which takes none"

@@ -236,4 +236,56 @@ class MergeTest extends AnyFlatSpec with Matchers {
     the[IllegalStateException] thrownBy merge("a: #z*") should have message "#z at s0:1:4 was never expanded"
     the[IllegalStateException] thrownBy merge("a:\n  #z*\n  $b*") should have message "#z at s0:2:3 was never expanded"
   }
+
+  "Merge.hidden" should "make every scalar a value holds or will hold secret, at any depth, null aside" in {
+    val at = loc(1, 1)
+    val call = AST.Call("d", Vector.empty, at)
+    val x = Path(0, Id.Key("x", Id.Root))
+    val formatting = Token.Formatting(None, ::(Token.Join(", ", "join(', ')", at), Nil), None)
+    val sub = Tree.Substitution(x, optional = false, None, at)
+    val written = AST.Field(::(AST.Key("v", at), Nil), AST.Operator.Merge, AST.Scalar("y", None, at), None)
+    val map = Tree.Map(
+      Vector("c", "f", "s", "l", "k", "m", "n"),
+      immutable.Map(
+        "c" -> Tree.Concatenation(Vector(Token.Text("x")), None, at),
+        "f" -> Tree.FormattedBlock(Scalar("x", None, at), formatting),
+        "s" -> Tree.Sequence(Vector(Tree.Injection(x, optional = false, at), Tree.CalledElements(call)),
+          None, at),
+        "l" -> Tree.Layers(Tree.Kept(Scalar("x", None, at)), sub),
+        "k" -> Tree.Secret(sub),
+        "m" -> Tree.Called(call, None),
+        "n" -> Tree.Null(None, at)
+      ),
+      None,
+      at,
+      Vector(
+        Tree.Step.Injection(x, optional = false, at),
+        Tree.Step.Call(call),
+        Tree.Step.Statements(Vector(written)),
+        Tree.Step.Graft(Tree.Map(Vector("g"), immutable.Map("g" -> Scalar("x", None, at)), None, at))
+      )
+    )
+    Merge.hidden(map: Tree.Value) shouldBe map.copy(
+      entries = immutable.Map(
+        "c" -> Tree.Concatenation(Vector(Token.Text("x")), None, at, secret = true),
+        "f" -> Tree.FormattedBlock(Scalar("x", None, at, secret = true), formatting),
+        "s" -> Tree.Sequence(
+          Vector(Tree.Injection(x, optional = false, at, secret = true),
+            Tree.CalledElements(call, secret = true)),
+          None, at),
+        "l" -> Tree.Layers(Tree.Kept(Scalar("x", None, at, secret = true)), Tree.Secret(sub)),
+        "k" -> Tree.Secret(sub),
+        "m" -> Tree.Secret(Tree.Called(call, None)),
+        "n" -> Tree.Null(None, at)
+      ),
+      steps = Vector(
+        Tree.Step.Injection(x, optional = false, at, secret = true),
+        Tree.Step.Call(call, secret = true),
+        Tree.Step.Statements(Vector(written.copy(value = AST.Secret(written.value)))),
+        Tree.Step.Graft(Tree.Map(Vector("g"), immutable.Map("g" -> Scalar("x", None, at, secret = true)), None, at))
+      )
+    )
+    Tree.Secret(sub).location shouldBe at
+    AST.Secret(AST.Scalar("x", Some(Tag("t", at)), at)).location shouldBe at
+  }
 }
