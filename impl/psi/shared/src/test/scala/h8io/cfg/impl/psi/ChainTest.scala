@@ -158,6 +158,21 @@ class ChainTest extends AnyFlatSpec with Matchers {
       List(EncoderFailed(at(2, 10), "scala.Int", Problem("no text")))
   }
 
+  it should "be shown by its name alone when what it was given held a secret, which its error may quote" in {
+    errors("a: !'2'\nx: \"{$a; fromHex ~> failing ~> hex}\"") shouldBe
+      List(FailedOnSecret(at(2, 21), "transformer 'failing'"))
+    errors("a: ![1]\nx: \"{$a; upper}\"") shouldBe
+      List(FailedOnSecret(at(2, 5), "the default decoder of java.lang.String"))
+    val refusing = transformer[Int, String]()(_ => Left(Problem("no text")))
+    val loader = built(Psi.builder.withTransformer("length", lengthOf).withDefaultEncoder(refusing))
+    errors("a: !'abc'\nx: \"{$a; length}\"", loader) shouldBe
+      List(FailedOnSecret(at(2, 10), "the default encoder of scala.Int"))
+    errors("a: !x\nx: \"{$a; join(\",\")}\"".replace("!x", "!'x'")) shouldBe
+      List(FailedOnSecret(at(2, 10), "transformer 'join'"))
+    errors("a: !'x'\nx: \"{$a; join(\",\") ~> upper}\"") shouldBe
+      List(FailedOnSecret(at(2, 10), "transformer 'join'"))
+  }
+
   "A join before the end of a chain" should "count what it builds, and fail past the limit at its name" in {
     val shrink = transformer[String, String]()(_ => Right(""))
     def limited(characters: Int): PsiLoader =

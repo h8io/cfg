@@ -926,20 +926,32 @@ private[psi] final class Resolve(
       tooLong: SourceLocation)
       : Either[Failure, (String, Boolean)] = {
     val node = wrap(id, found)
+    // given a secret, no handler's error is shown, which may quote what it was given
+    val secret = holds(found)
     val decoded = formatting.decoder.fold[Either[Failure, Any]](Right(node)) { case Token.Coding(tpe, decode) =>
-      decode(node).fold(error => failed(DecoderFailed(at, tpe.toString, found.location, error)), Right(_))
+      decode(node).fold(
+        error =>
+          failed(
+            if (secret) FailedOnSecret(at, "the default decoder of " + tpe.toString)
+            else DecoderFailed(at, tpe.toString, found.location, error)),
+        Right(_))
     }
     val links = formatting.links
     links.last match {
       case join: Token.Join =>
-        links.init.foldLeft(decoded)(_ flatMap transformed(_)).flatMap(joined(join, _, tooLong)).map(_ -> true)
+        links.init.foldLeft(decoded)(_ flatMap transformed(_, secret)).flatMap(joined(join, _, tooLong, secret))
+          .map(_ -> true)
       case last =>
-        links.foldLeft(decoded)(_ flatMap transformed(_)).flatMap { value =>
+        links.foldLeft(decoded)(_ flatMap transformed(_, secret)).flatMap { value =>
           formatting.encoder match {
             case Some(Token.Coding(tpe, encode)) =>
               encode(value).fold(
-                error => failed(EncoderFailed(last.location, tpe.toString, error)),
-                text => Right(text.asInstanceOf[String] -> false))
+                error =>
+                  failed(
+                    if (secret) FailedOnSecret(last.location, "the default encoder of " + tpe.toString)
+                    else EncoderFailed(last.location, tpe.toString, error)),
+                text => Right(text.asInstanceOf[String] -> false)
+              )
             case None => Right(value.asInstanceOf[String] -> false)
           }
         }
@@ -949,21 +961,27 @@ private[psi] final class Resolve(
   /** What `link` gives for `value`, its failure reported at its name; a `join` before the end of a chain counts the
     * text it builds against the limit before it builds it, and past the limit fails at its name.
     */
-  private def transformed(link: Token.Link)(value: Any): Either[Failure, Any] =
+  private def transformed(link: Token.Link, secret: Boolean)(value: Any): Either[Failure, Any] =
     link match {
-      case join: Token.Join => joined(join, value, join.location)
+      case join: Token.Join => joined(join, value, join.location, secret)
       case Token.Handled(name, _, location, function) =>
-        function(value).fold(error => failed(TransformerFailed(location, name, error)), Right(_))
+        function(value).fold(error => failed(transformerFailed(location, name, error, secret)), Right(_))
     }
+
+  /** A transformer's failure at `location`, its error not shown when what it was given held a secret. */
+  private def transformerFailed(location: SourceLocation, name: String, error: TransformerError, secret: Boolean)
+      : PsiError =
+    if (secret) FailedOnSecret(location, "transformer " + Message.quote(name))
+    else TransformerFailed(location, name, error)
 
   /** What `join` gives for `value`, a node, its length counted against the limit before it is built, and past the limit
     * failing at `tooLong`; its failure reported at its name.
     */
-  private def joined(join: Token.Join, value: Any, tooLong: SourceLocation): Either[Failure, String] =
+  private def joined(join: Token.Join, value: Any, tooLong: SourceLocation, secret: Boolean): Either[Failure, String] =
     BuiltIn
       .measured(join.separator, value.asInstanceOf[Node.Some])
       .fold(
-        error => failed(TransformerFailed(join.location, join.name, error)),
+        error => failed(transformerFailed(join.location, join.name, error, secret)),
         joining =>
           grow(0, joining.length, ConcatenationTooLong(tooLong, limits.characterLimit)).map(_ => joining.text)
       )

@@ -33,6 +33,13 @@ private[psi] final class Lexer(
   // errors are forgotten from the end, often, as the parser reads ahead and comes back: an array drops a tail in place
   private val reported = mutable.ArrayBuffer.empty[PsiError]
 
+  /** How many values marked secret the parser is reading, one inside another: in any, an error names no text. */
+  private[psi] var masking = 0
+
+  /** `error`, or the error of `kind` of character in a secret, which names none, inside a value marked secret. */
+  private def character(error: SourceLocation => PsiError, kind: CharacterInSecret.Kind): SourceLocation => PsiError =
+    if (masking > 0) CharacterInSecret(_, kind) else error
+
   /** The errors found so far, in order. */
   def errors: List[PsiError] = reported.toList
 
@@ -201,15 +208,15 @@ private[psi] final class Lexer(
       offset += 1
       true
     } else if (has(offset) && isForeignLineBreak(text.charAt(offset))) {
-      report(ForeignLineBreak(_, text.charAt(offset)), offset)
+      report(character(ForeignLineBreak(_, text.charAt(offset)), CharacterInSecret.LineBreak), offset)
       offset += 1
       true
     } else if (has(offset) && isControl(text.charAt(offset))) {
-      report(ControlCharacter(_, text.charAt(offset)), offset)
+      report(character(ControlCharacter(_, text.charAt(offset)), CharacterInSecret.Control), offset)
       offset += 1
       true
     } else if (has(offset) && isInvisible(text.charAt(offset))) {
-      report(InvisibleCharacter(_, text.charAt(offset)), offset)
+      report(character(InvisibleCharacter(_, text.charAt(offset)), CharacterInSecret.Invisible), offset)
       offset += 1
       true
     } else false
@@ -234,7 +241,7 @@ private[psi] final class Lexer(
         offset += 1
       } else if (skipForbidden()) ()
       else if (isForeignSpace(text.charAt(offset))) {
-        report(ForeignWhitespace(_, text.charAt(offset)), offset)
+        report(character(ForeignWhitespace(_, text.charAt(offset)), CharacterInSecret.Whitespace), offset)
         offset += 1
       } else if (startsWith("//")) skipLineComment()
       else if (startsWith("/*") && !isDocComment) skipBlockComment().fold(())(_ => ())
@@ -399,7 +406,7 @@ private[psi] final class Lexer(
     val (read, end) = readEscape(text, start, has(start + 1) && !isNewline(start + 1))
     read match {
       case Some(escaped) => value ++= escaped
-      case None => report(InvalidEscape(_, text.substring(start, end)), start)
+      case None => report(InvalidEscape(_, if (masking > 0) Message.Hidden else text.substring(start, end)), start)
     }
     offset = end
   }
@@ -745,6 +752,7 @@ private[psi] final class Lexer(
   private def call(): Option[Part] = {
     val start = offset
     val lexer = new Lexer(source, transformers, limit, offset + 1, lineStop(offset + 2))
+    lexer.masking = masking
     new Parser(lexer, depth, limit).quoted(source.location(start)) match {
       case Right(call) =>
         offset = lexer.position

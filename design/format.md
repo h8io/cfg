@@ -1703,13 +1703,17 @@ mistake is worse than stopping.
   reader takes the errors listed as all there are.
 - **A handler's error is shown under its directive or transformer**,
   `#include: file:/…/x.psi is not found`: the name it was called by, then the handler's message.
-- **An error does not quote a secret** (session 60). An error read inside a value marked `!`, from the
-  `!` to the end of the value, shows `***` for any text of it that it would name, the `!` being read
-  before what it marks. An error a handler or a default decoder or encoder gives, called with a
-  secret, is reported as the failure of its name at its place, with neither its message nor its
-  hint, which may quote what it was given; the error itself is not kept, nothing being able to
-  stop its `toString` from writing the secret. Nothing else is needed of `PsiError`: what it holds
-  is masked as it is built.
+- **An error does not quote a secret** (session 60). An error read inside a value marked `!`, from
+  the `!` to the end of the value, shows `***` for any text of it that it would name, the `!` being
+  read before what it marks; a character the lexer refuses there, a control, invisible or foreign
+  one, is reported by its kind alone, `CharacterInSecret`, with no code point. An error a handler or
+  a default decoder or encoder gives, called with a secret, is reported as the failure of its name
+  at its place, `FailedOnSecret`, with neither its message nor its hint, which may quote what it was
+  given; the error itself is not kept, nothing being able to stop its `toString` from writing the
+  secret. So are the errors of a source a directive parses when given a secret, all of them one
+  `FailedOnSecret`: what it parses may be what it was given, and its name, a URL with its
+  credentials, may be too. Nothing else is needed of `PsiError`: what it holds is masked as it is
+  built.
 - **Messages are not a contract.** Tests assert their exact texts, but a program reads an error by
   its type and fields; a text may change in any release.
 
@@ -3886,3 +3890,9 @@ Fixed on a fifth review, put to the user with the fixes:
   secret only taken through a substitution and replaced outright is not checked, its `!` standing
   where it was taken from. Where layers wait anyway, a substitution, an injection or a call
   replacing a secret, the check waits with them. To `caveats.md` in step 8e.
+- **Errors masked, as coded** (session 60, step 8d). A character refused inside a secret is named by
+  its kind, `CharacterInSecret`, the code point of one in a password being as good as the password
+  to whoever guesses the rest. The errors of a source parsed by a directive given a secret collapse
+  into one `FailedOnSecret`: a handler parsing its argument would quote it, and one including a URL
+  given secret would name it in every location. The hint of `FailedOnSecret` says how to see the
+  error: give the handler a value not marked secret.

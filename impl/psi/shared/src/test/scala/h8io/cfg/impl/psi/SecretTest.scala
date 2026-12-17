@@ -249,7 +249,38 @@ class SecretTest extends AnyFlatSpec with Matchers {
   "A '!'" should "be refused twice, before a tag, or before a bare value" in {
     errors("a: !!\"x\"") shouldBe List(SecondSecret(at(1, 5)))
     errors("a: !@t \"x\"") shouldBe List(SecretBeforeTag(at(1, 5)))
-    errors("a: !!x") shouldBe List(SecretBareValue(at(1, 4), "'!x'"))
+    errors("a: !!x") shouldBe List(SecretBareValue(at(1, 4), "'***'"))
+  }
+
+  "An error inside a value marked secret" should "name no character of it" in {
+    errors("a: !\"x\u0001y\"") shouldBe List(CharacterInSecret(at(1, 7), CharacterInSecret.Control))
+    errors("a: !\"x\u2028y\"") shouldBe List(CharacterInSecret(at(1, 7), CharacterInSecret.LineBreak))
+    errors("a: !\"x\u200By\"") shouldBe List(CharacterInSecret(at(1, 7), CharacterInSecret.Invisible))
+    errors("a: ![x\u00A0]") shouldBe List(CharacterInSecret(at(1, 7), CharacterInSecret.Whitespace))
+    errors("a: \"x\u0001y\"") shouldBe List(ControlCharacter(at(1, 6), '\u0001'))
+  }
+
+  it should "quote no text of it" in {
+    errors("a: !\"p\\qs\"") shouldBe List(InvalidEscape(at(1, 7), "***"))
+    errors("a: ![x y]") shouldBe List(MissingSeparator(at(1, 8), "'***'"))
+    errors("a: !{ b: \"p\" \"q\" }") shouldBe List(MissingSeparator(at(1, 14), "a quoted string \"***\""))
+    errors("a: !\n  b: foo bar") shouldBe List(SpaceInValue(at(2, 10), "***"))
+    errors("a: !\"{#plain('p' 'q')}\"") shouldBe List(MissingSeparator(at(1, 18), "a quoted string \"***\""))
+    errors("a: !{ b: 1 [] }") shouldBe List(MissingSeparator(at(1, 12), "'['"))
+    errors("a: [x y]") shouldBe List(MissingSeparator(at(1, 7), "'y'"))
+    errors("a: !\"x\"\nb: [x y]") shouldBe List(MissingSeparator(at(2, 7), "'y'"))
+  }
+
+  "A handler given a secret" should "fail by its name alone" in {
+    errors("a: #plain(a: !{ x: 1 })") shouldBe List(FailedOnSecret(at(1, 4), "'#plain'"))
+    errors("p: !{ x: 1 }\na: #plain(a: $p)") shouldBe List(FailedOnSecret(at(2, 4), "'#plain'"))
+    errors("a: #parse(!\"b: c d\")") shouldBe List(FailedOnSecret(at(1, 4), "'#parse'"))
+    errors("a: #parse(\"b: c d\")") shouldBe List(SpaceInValue(SourceLocation("t", 1, 6), "d"))
+    secrets("a: #parse(!\"b: c\")") shouldBe List("a.b")
+    errors("a: #plain(a: { x: 1 })") match {
+      case List(DirectiveFailed(location, "plain", _)) => location shouldBe at(1, 4)
+      case other => fail(other.toString)
+    }
   }
 
   it should "be found where nothing else may stand, and told by its sign" in {

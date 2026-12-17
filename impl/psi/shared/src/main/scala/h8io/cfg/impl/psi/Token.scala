@@ -154,6 +154,14 @@ private[psi] object Token {
         if (quoted) "a quoted string " + Message.cut("\"" + text + "\"") else Message.quote(text)
     }
 
+  /** What a token is, as [[describe]] says, inside a value marked secret: a scalar's text hidden. */
+  def masked(kind: Kind): String =
+    kind match {
+      case Scalar(_, true, _) => "a quoted string \"" + Message.Hidden + "\""
+      case Scalar(_, false, _) => Message.quote(Message.Hidden)
+      case other => describe(other)
+    }
+
   /** A tag's or a directive's name as written after its sign, in backticks when it is not bare; nothing when it is
     * missing, the lexer having reported a `#` or an `@` with no name after it.
     */
