@@ -390,7 +390,15 @@ belongs: the format in `format.md`, the build and the conventions in `AGENTS.md`
    what `Render` and the views' `toString` write, and what `Psi.check` reports are.
 8. **Secrets** (`format.md` §5, §7, §11; session 60): `IScalar` a sealed trait of `IPlainScalar` and
    `ISecretScalar` in `cfg`, a break of the tree every loader gives, and the mark `!` in Psi,
-   designed and not yet coded. It comes before 1.0 for the first, the rest following with it.
+   designed and coded in steps, one PR each, green on `./test.sh`:
+   - **8a** `cfg`: `IScalar` a sealed trait of `IPlainScalar` and `ISecretScalar`, its extractors,
+     every loader building `IPlainScalar`. Done.
+   - **8b** Psi: `!` read by the lexer and the parser, its errors; marked values carried through
+     `Expand`, `Merge` and `Resolve`, spreading as `format.md` §5 says; `wrap` building
+     `ISecretScalar`, `Render` writing `!"***"`.
+   - **8c** Psi: a secret stays one, `SecretOverridden`, in `Merge` and in `Resolve`'s layers.
+   - **8d** Psi: errors that quote no secret, a handler's error given one reported by name.
+   - **8e** `@h8io/psi`, the docs and the examples; what the editor plugins follow named in the PR.
 
 Not in the way: the parked items of `format.md` §13 (1, 6, 15, 16, 17). What they wait for is an
 error or reserved in the syntax today (`@-name`, `^`), so each can come after 1.0 without breaking a
