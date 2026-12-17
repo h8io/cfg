@@ -601,8 +601,15 @@ key: !'C:\keys\k1'
   `!"***"`, which no longer reads back as the value, by design, and a scalar's own `toString` shows
   `***` for its text. There is no way to write the tree out with its secrets: one would end up in a
   log. Equality is untouched.
-- **In `cfg`.** `IScalar` carries `secret: Boolean`, `false` unless a loader sets it, so that the
-  property and its masking are one for every loader. Only `impl/psi` sets it for now; `impl/yaml`
+- **In `cfg`.** `IScalar` carries `secret: Boolean`, the last of its fields and `false` by default,
+  so that the property and its masking are one for every loader. A field rather than a node of its
+  own, `ISecret`, because a secret is read as any scalar is: a program's `case s: Node.IScalar[?]`
+  goes on reading a value a file has since marked, where a sibling of `IScalar` would turn it into
+  "not a scalar" and add a case to every exhaustive match over `ISome`; and `IScalar`, a final case
+  class, cannot be extended. Last and with a default, a node is still built as
+  `IScalar(id, tag, value, location)`; its extractor takes five, a break of every pattern
+  `IScalar(_, _, value, _)`. `copy` keeps the flag, equality counts it, a secret and the same text
+  in the clear being two values, and `toString` is overridden to show `***`. Only `impl/psi` sets it for now; `impl/yaml`
   and `impl/hocon` have no spelling for it (§13 item 17). A handler gives a secret scalar by setting
   it, as it gives a tag; in JavaScript, by a helper as `tagged(…)` is.
 - **Errors** do not quote a secret (§11).
@@ -3832,7 +3839,9 @@ Fixed on a fifth review, put to the user with the fixes:
   - It spreads conservatively, through grafts, strings, formatters and the results of directives
     given a secret, since a handler may give an argument back; `#env` and `#prop` mark nothing.
   - The property lives in `cfg`, `IScalar.secret`, so that masking is one for every loader;
-    `value` stays readable, and nothing writes a tree out with its secrets.
+    `value` stays readable, and nothing writes a tree out with its secrets. A field, not a node
+    `ISecret`, which every reader of a scalar would have to match apart; last, with a default, the
+    user's call, so that what builds a node compiles as it did.
   - Errors are masked as they are built, a handler's error given a secret replaced by its name and
     place, so that `PsiError` needs no flag and the question of its compatibility (`plan.md`,
     "Towards 1.0", item 4) is untouched.
@@ -3840,7 +3849,8 @@ Fixed on a fifth review, put to the user with the fixes:
   meaning to the loader; a loader's rule by key alone, which misses keys named otherwise and is not
   written in the file (§13 item 17).
 - **What follows**:
-  - `cfg`: `IScalar.secret`, its `toString`; a break, before 1.0;
+  - `cfg`: `IScalar.secret`, its last field, `false` by default, and its `toString`; the patterns
+    of four in the code, the tests and the docs (`extending.md`) take five; a break, before 1.0;
   - `impl/psi`: the lexer and the parser of `!`, the merge's check and `SecretOverridden`, the
     spreading in `Resolve` and `Expand`, `Render`, the masking of errors; the examples and
     `LimitsTest`'s matrix where they hold a secret;
