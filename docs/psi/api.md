@@ -76,19 +76,11 @@ for (root <- loaded)
 
 ### Secrets
 
-A value the source marked [secret](secrets.md) is a `Node.IScalar.Secret`, read as any scalar, `Node.IScalar(_, _,
-value, _)` matching it and `value` giving its text; its `toString` shows `***` for it, and the tree's writes it
-`!"***"`. It is no case class, so that nothing printing a `Product` field by field shows it either. A program in Scala
-that needs to tell one matches its type, which one in [Java](java.md) cannot:
-
-```scala mdoc
-for (root <- Psi.parse("app.psi", "password: !\"p@ss\"\nuser: app"))
-  root.iterator.foreach {
-    case secret: Node.IScalar.Secret[?] => println(secret.id.key + " is a secret, " + secret.value.length + " long")
-    case Node.IScalar(id, _, value, _) => println(id.key + " = " + value)
-    case other => println(other)
-  }
-```
+A value the source marked [secret](secrets.md) is read as any scalar, `Node.IScalar(_, _, value, _)` matching it and
+`value` giving its text: a program does not need to know it is one. What hides it is the tree: a secret's `toString`
+shows `***` for it, the tree's writes it `!"***"`, and it is no case class, so that nothing printing a `Product` field
+by field shows it either. Its class, `Node.IScalar.Secret`, is for a handler giving a secret of its own
+([Extending](extending.md)).
 
 ## Errors
 

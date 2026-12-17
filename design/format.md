@@ -604,8 +604,9 @@ key: !'C:\keys\k1'
 - **In `cfg`.** A secret is a kind of scalar: `IScalar` becomes a sealed trait, its `id`, `tag`,
   `value` and `location` `def`s, with two implementations, `IScalar.Plain`, a case class, and
   `IScalar.Secret`, so that the property and its masking are one for every loader. A program's `case
-  s: Node.IScalar[?]` goes on reading a value a file has since marked, and a decoder can tell a
-  secret by its type. The companions `IScalar` and `Scalar` keep an extractor of four, `IScalar(_,
+  s: Node.IScalar[?]` goes on reading a value a file has since marked: a program does not need to
+  know a scalar is a secret, the tree hiding it, and the type is for the loaders, `Render`, and a
+  handler building one. The companions `IScalar` and `Scalar` keep an extractor of four, `IScalar(_,
   _, value, _)` matching either kind as it matches a scalar now, and give no `apply`: a node is
   built as the one or the other class, the loader choosing. The extractor's result is a `Some`, so
   that a match on it stays exhaustive; `None`'s and `Null`'s become so too. `IScalar.Secret` is a
@@ -617,8 +618,8 @@ key: !'C:\keys\k1'
   17). A handler gives a secret by building an `IScalar.Secret`, as it gives a tag; in JavaScript,
   by a helper as `tagged(…)` is. The two classes nest in the companion `IScalar`, and their aliases
   with no path type, `Scalar.Plain` and `Scalar.Secret`, in `Scalar`: Java cannot name a class
-  nested in a Scala object, so that a program in Java cannot tell a secret by its type, and reads it
-  as any scalar. - **Errors** do not quote a secret (§11).
+  nested in a Scala object, which costs a program in Java nothing, none needing to tell a secret.
+- **Errors** do not quote a secret (§11).
 
 ## 6. Directives
 
@@ -3924,5 +3925,8 @@ Fixed on a fifth review, put to the user with the fixes:
   `IScalar.Plain` and `IScalar.Secret`, nested in `IScalar`'s companion, their aliases
   `Scalar.Plain` and `Scalar.Secret`, at the user's hand. Java cannot name a class nested in a Scala
   object (`Node.IScalar.Secret` is not found, nor `Node.IScalar$.Secret`), so that a program in Java
-  no longer tells a secret by its type; the user gave that up for the names, Java reading a secret
-  as any scalar and seeing `!"***"` in what a tree writes.
+  no longer tells a secret by its type. That costs nothing, the user holding that a program does not
+  need to know a scalar is a secret, the tree hiding it: the docs stopped showing how to tell one,
+  and the type is for the loaders and a handler building one. Nor does `Secret` become a case of an
+  `enum` in Scala 3: a case with parameters is a case class, a `Product`, which is what it is not,
+  so that no printer finds its value.
