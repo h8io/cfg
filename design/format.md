@@ -601,17 +601,21 @@ key: !'C:\keys\k1'
   `!"***"`, which no longer reads back as the value, by design, and a scalar's own `toString` shows
   `***` for its text. There is no way to write the tree out with its secrets: one would end up in a
   log. Equality is untouched.
-- **In `cfg`.** `IScalar` carries `secret: Boolean`, the last of its fields and `false` by default,
-  so that the property and its masking are one for every loader. A field rather than a node of its
-  own, `ISecret`, because a secret is read as any scalar is: a program's `case s: Node.IScalar[?]`
-  goes on reading a value a file has since marked, where a sibling of `IScalar` would turn it into
-  "not a scalar" and add a case to every exhaustive match over `ISome`; and `IScalar`, a final case
-  class, cannot be extended. Last and with a default, a node is still built as `IScalar(id, tag,
-  value, location)`; its extractor takes five, a break of every pattern `IScalar(_, _, value, _)`.
-  `copy` keeps the flag, equality counts it, a secret and the same text in the clear being two
-  values, and `toString` is overridden to show `***`. Only `impl/psi` sets it for now; `impl/yaml`
-  and `impl/hocon` have no spelling for it (§13 item 17). A handler gives a secret scalar by setting
-  it, as it gives a tag; in JavaScript, by a helper as `tagged(…)` is.
+- **In `cfg`.** A secret is a kind of scalar: `IScalar` becomes a sealed trait, its `id`, `tag`,
+  `value` and `location` `def`s, with two implementations, `IPlainScalar`, a case class, and
+  `ISecretScalar`, so that the property and its masking are one for every loader. A program's `case
+  s: Node.IScalar[?]` goes on reading a value a file has since marked, and a decoder can tell a
+  secret by its type. The companions `IScalar` and `Scalar` keep an extractor of four, `IScalar(_,
+  _, value, _)` matching either kind as it matches a scalar now, and give no `apply`: a node is
+  built as the one or the other class, the loader choosing. The extractor's result is a `Some`, so
+  that a match on it stays exhaustive; `None`'s and `Null`'s become so too. `ISecretScalar` is a
+  final class, not a case class: a case class is a `Product`, whose `productIterator` and
+  `productElement` hand the value to whatever prints through them — pprint, mdoc, structured
+  loggers, derived encoders — past any `toString`. Its `equals` and `hashCode` are its own, a secret
+  and the same text in the clear being two values, and its `toString` shows `***` for the text. Only
+  `impl/psi` builds secrets for now; `impl/yaml` and `impl/hocon` have no spelling for one (§13 item
+  17). A handler gives a secret by building an `ISecretScalar`, as it gives a tag; in JavaScript, by
+  a helper as `tagged(…)` is.
 - **Errors** do not quote a secret (§11).
 
 ## 6. Directives
@@ -3838,10 +3842,14 @@ Fixed on a fifth review, put to the user with the fixes:
     Replacing outright, `:=` included, is marked even when it drops the secret.
   - It spreads conservatively, through grafts, strings, formatters and the results of directives
     given a secret, since a handler may give an argument back; `#env` and `#prop` mark nothing.
-  - The property lives in `cfg`, `IScalar.secret`, so that masking is one for every loader;
-    `value` stays readable, and nothing writes a tree out with its secrets. A field, not a node
-    `ISecret`, which every reader of a scalar would have to match apart; last, with a default, the
-    user's call, so that what builds a node compiles as it did.
+  - The property lives in `cfg`, so that masking is one for every loader; `value` stays readable,
+    and nothing writes a tree out with its secrets. First a field, `IScalar.secret`, last and with a
+    default, over a sibling `ISecret`, which every reader of a scalar would have to match apart;
+    then the user's sketch, `IScalar` a sealed trait of `IPlainScalar` and `ISecretScalar`, which
+    reads as the field does and breaks no pattern. Mine, taken: the extractor of four kept in the
+    companions, its result a `Some`; `ISecretScalar` no case class, a `Product` printing its value
+    past `toString`; `def`s in the trait. The user's: the names, and no `apply` in `IScalar` or
+    `Scalar`, a node built by its class.
   - Errors are masked as they are built, a handler's error given a secret replaced by its name and
     place, so that `PsiError` needs no flag and the question of its compatibility (`plan.md`,
     "Towards 1.0", item 4) is untouched.
@@ -3849,8 +3857,9 @@ Fixed on a fifth review, put to the user with the fixes:
   meaning to the loader; a loader's rule by key alone, which misses keys named otherwise and is not
   written in the file (§13 item 17).
 - **What follows**:
-  - `cfg`: `IScalar.secret`, its last field, `false` by default, and its `toString`; the patterns
-    of four in the code, the tests and the docs (`extending.md`) take five; a break, before 1.0;
+  - `cfg`: `IScalar` a sealed trait, `IPlainScalar` and `ISecretScalar`, the extractors of
+    `IScalar`, `Scalar`, `Null` and `None` giving a `Some`; what builds `IScalar(…)` in the code,
+    the tests and the docs builds `IPlainScalar(…)`; a break, before 1.0;
   - `impl/psi`: the lexer and the parser of `!`, the merge's check and `SecretOverridden`, the
     spreading in `Resolve` and `Expand`, `Render`, the masking of errors; the examples and
     `LimitsTest`'s matrix where they hold a secret;
