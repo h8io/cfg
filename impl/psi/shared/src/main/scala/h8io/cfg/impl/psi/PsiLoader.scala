@@ -16,11 +16,13 @@ final class PsiLoader private[psi] (settings: Settings, transformers: Transforme
   private val disabled: Set[String] =
     settings.disabled.toSet ++ (if (reading) Nil else PsiLoader.ReadingDirectives)
 
-  /** The directives with the built-in ones among them, `#prop` reading the system properties as they are now. */
+  /** The directives of one load, the built-in ones among them: `#prop` reading the system properties as they are now,
+    * and `#now` the clock, once.
+    */
   private def handlers: Map[String, Directive] = {
     val prop = new Launch.Prop(settings.properties.getOrElse(sys.props.toMap))
     val env = new Launch.Env(settings.environment.getOrElse(sys.env))
-    directives ++ platformDirectives ++ Seq[(String, Directive)](prop.name -> prop, env.name -> env)
+    directives ++ platformDirectives(settings.platform) ++ Seq[(String, Directive)](prop.name -> prop, env.name -> env)
   }
 
   /** Loads a source held as `text`, named `name` in locations. */
@@ -84,7 +86,7 @@ private[psi] object PsiLoader {
   def DefaultDepthLimit: Int = 128
 
   /** The names of the built-in directives, which no handler may take. */
-  val BuiltInDirectives: Seq[String] = Seq("include", "text", "prop", "env")
+  val BuiltInDirectives: Seq[String] = Seq("include", "text", "prop", "env", "now")
 
   /** The names of the built-in directives that read, which `disableReading` disables. */
   val ReadingDirectives: Seq[String] = Seq("include", "text")

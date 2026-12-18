@@ -351,6 +351,18 @@ nothing to show why. Write the file with none, `printf %s s3cr3t > db_password`,
 secret, or drop it with a transformer of the program's in a string, `"{#text(file: db_password); trim}"`, `trim`
 being registered with [`withTransformer`](extending.md); none is built in.
 
+## The local zone of a container is UTC
+
+`#now` with no zone writes the moment in the system's ([the current time](directives.md#the-current-time)), and a
+container's is usually UTC whatever the machine it runs on says: the same image gives `…Z` there and `…+03:00` on a
+laptop. Name the zone where it matters, `#now("Europe/Moscow")`, or set the container's, `TZ=Europe/Moscow`.
+
+## A time in a file name
+
+`"app-{#now}.log"` holds colons, `2026-12-18T14:05:03.123+03:00`, which Windows takes in no file name, and which some
+tools read as a host or a drive. `#now` has no pattern to write it by: a transformer of the program's in the string
+does it, registered with [`withTransformer`](extending.md).
+
 ## Two references setting one key
 
 `standard()` and `withReferences` merge every `reference` on the class path, those of one name in the order of the

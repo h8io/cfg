@@ -23,7 +23,7 @@ parse("app.psi", "server { host: localhost, port: 8080 }");
   writes it `!"***"`, as errors quote none. `value`, `toJS()` and **`parse`** give it in the clear, nothing marking a
   string in JavaScript: log a node, never the plain value.
 - **Nothing is read.** A source is given as text; there is no `#include` or `#text`, and their names are reserved, so
-  that a source means the same on the JVM. `#prop` and `#env` read the `properties` and `environment` given to `loader`, nothing by
+  that a source means the same on the JVM. Nor is there `#now`, its name reserved too. `#prop` and `#env` read the `properties` and `environment` given to `loader`, nothing by
   default.
 
 ## A loader of its own

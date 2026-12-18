@@ -227,6 +227,13 @@ case object HiddenOrigin extends h8io.cfg.Location {
   override def toString: String = Message.Hidden
 }
 
+/** Where the value `#now` gives came from: the clock, read once a load. */
+case object ClockLocation extends h8io.cfg.Location {
+  def description: String = "the clock"
+
+  override def toString: String = description
+}
+
 /** The root of a load given no source at all, an empty map that was written nowhere. */
 case object NoSourceLocation extends PsiLocation {
   def description: String = "no source"

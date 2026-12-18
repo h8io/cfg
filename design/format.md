@@ -998,8 +998,8 @@ there: #now(zone: "Asia/Tokyo")       // 2026-12-18T20:05:03.123+09:00
 fixed: #now("+05:30")                 // 2026-12-18T16:35:03.123+05:30
 ```
 
-- **One moment a load**: the clock is read once, when the load starts, and every call of the load
-  gives that moment — in every source, in a source read twice, early and late. Two calls reading
+- **One moment a load**: the clock is read once, as the load's directives are made, before the
+  first runs, and every call of the load gives that moment — in every source, in a source read twice, early and late. Two calls reading
   the clock apart would give one run two times, `a: #now` and `b: #now` differing by microseconds.
 - **Written with its offset, always**, the user's call: `2026-12-18T14:05:03.123+03:00`, `Z` for
   UTC, never a local time with no offset, which names two moments in the hour a clock is turned
@@ -1016,7 +1016,8 @@ fixed: #now("+05:30")                 // 2026-12-18T16:35:03.123+05:30
 - **The clock** is the system's, or the one the builder is given, `withClock(clock)`, a
   `java.time.Clock`: a test fixes the moment through it, as a run that has to repeat an earlier one
   does; its zone is the default one.
-- **A scalar with no tag**, located at the call, and marking nothing; where it stands it does what
+- **A scalar with no tag**, located at the call with the clock behind it, `app.psi:1:10 (#now from
+  the clock)`, and marking nothing; where it stands it does what
   any call does (above), late too, `#now($zone)`. It reads nothing, so `disableReading` leaves it
   alone; `disableDirective("now")` turns it off, as any built-in.
 - **In JavaScript** there is no `java.time`, and taking it in, with its zones, is a dependency
@@ -4089,3 +4090,10 @@ Fixed on a fifth review, put to the user with the fixes:
   `Expand` and to the late calls, `withClock`, `UnknownZone`, their tests; `@h8io/psi` unchanged
   but `now` reserved; the docs: `directives.md`, `caveats.md`, `api.md`, `editors.md`; the editor
   plugins: `now` among the directive names they complete.
+- **Found in coding it**, mine, in the same PR: what `#now` gives is located at the call with the
+  clock behind it, `ClockLocation`, as `#env`'s value has the variable behind it; the clock is read
+  as the load's directives are made, once, which is after its sources are read, not before;
+  `withClock`, taking a `java.time.Clock`, is the JVM's part of the builder, as reading URLs is the
+  JVM's part of the loader. The zone is read as written: `UTC`, `Z` or an offset, `+` or `-` first,
+  or a name with a `/`, which every IANA name but those two has; the rest, `EST` and `GMT` among
+  them, which the JVM would take, is `UnknownZone`.
