@@ -361,7 +361,7 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 | 6 | Which artifacts 1.0 promises for | open |
 | 7 | What the contract covers | open |
 | 8 | Secrets in `cfg` and Psi | open |
-| 9 | `#text` and `disableReading` | open |
+| 9 | `#text` and `disableReading` | done, #283 |
 
 1. **A real consumer.** The API — `PsiBuilder`, `Directive`, `Transformer`, the errors, `Node` —
    has been used by no code but this repository's; the editor plugins call `Psi.check` alone, and

@@ -1,6 +1,6 @@
 package h8io.cfg.impl.psi
 
-/** The platform's part of [[PsiLoader]]: in JavaScript, which reads no URL, no `#include` either. */
+/** The platform's part of [[PsiLoader]]: in JavaScript, which reads no URL, no `#include` or `#text` either. */
 trait PsiLoaderPlatform {
 
   /** The built-in directives that read sources: none. */

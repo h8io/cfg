@@ -31,8 +31,8 @@ import h8io.cfg.{Id, Node}
   * ==Directives==
   * `#name(…)` is expanded by the handler registered for it, while its source is read; [[builder]] builds a loader with
   * handlers of its own. The built-in `#include(file: …)`, `#include(resource: …)` and `#include(url: …)` read another
-  * Psi source where the call stands, on the JVM alone, and `#prop` and `#env` a value set at launch. `cfg-psi-yaml` and
-  * `cfg-psi-hocon` give handlers that import a YAML or a HOCON file.
+  * Psi source where the call stands and `#text(…)` a file's text as one scalar, on the JVM alone, and `#prop` and
+  * `#env` a value set at launch. `cfg-psi-yaml` and `cfg-psi-hocon` give handlers that import a YAML or a HOCON file.
   *
   * ==Blocks==
   * A triple-quoted block's markers, `<`, `>`, `+` and a width, shape its lines; a formatter after them,

@@ -22,8 +22,8 @@ parse("app.psi", "server { host: localhost, port: 8080 }");
 - **Secrets.** A value written `!"…"` is a secret: its node says `secret: true`, and its `toString`, the tree's too,
   writes it `!"***"`, as errors quote none. `value`, `toJS()` and **`parse`** give it in the clear, nothing marking a
   string in JavaScript: log a node, never the plain value.
-- **Nothing is read.** A source is given as text; there is no `#include`, and its name is reserved, so that a source
-  means the same on the JVM. `#prop` and `#env` read the `properties` and `environment` given to `loader`, nothing by
+- **Nothing is read.** A source is given as text; there is no `#include` or `#text`, and their names are reserved, so
+  that a source means the same on the JVM. `#prop` and `#env` read the `properties` and `environment` given to `loader`, nothing by
   default.
 
 ## A loader of its own

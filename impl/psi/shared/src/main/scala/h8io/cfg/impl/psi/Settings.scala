@@ -13,6 +13,8 @@ import scala.concurrent.duration.FiniteDuration
   *   the system properties `#prop` reads, `sys.props` at every load when none
   * @param environment
   *   the environment variables `#env` reads, `sys.env` when none
+  * @param reading
+  *   whether a source may make the loader read, `#include`, `#text` and the directive context; not once turned off
   */
 private[psi] final case class Settings(
     directives: Vector[(String, Directive)] = Vector.empty,
@@ -22,6 +24,7 @@ private[psi] final case class Settings(
     encoders: Vector[Encoder[?]] = Vector.empty,
     properties: Option[Map[String, String]] = None,
     environment: Option[Map[String, String]] = None,
+    reading: Boolean = true,
     depthLimit: Int = PsiLoader.DefaultDepthLimit,
     nodeLimit: Int = PsiLoader.DefaultNodeLimit,
     characterLimit: Int = PsiLoader.DefaultCharacterLimit,

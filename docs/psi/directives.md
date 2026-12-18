@@ -8,7 +8,7 @@ import h8io.cfg.pages.Example
 A directive is `#name(arguments)`, or `#name` with none: a call the loader makes where it stands, which gives a value,
 or marked with a `*`, `#name(arguments)*`, the fields of a map among fields or the elements of a sequence among
 elements; in quotes, `{#name(arguments)}` puts what it gives in the string ([in a string](#in-a-string)). Psi has
-three, `#prop`, `#env` and `#include`, and a program can [add its own](extending.md) or turn one off. An argument is
+four, `#prop`, `#env`, `#include` and `#text`, and a program can [add its own](extending.md) or turn one off. An argument is
 any value a field can have, a substitution included ([arguments](#arguments)). Where a directive stands decides what
 it may give, as for a substitution: [injections](substitutions.md#injections) say how.
 
@@ -159,6 +159,49 @@ server.port: 9090
 ```scala mdoc:passthrough
 println("loads as\n\n```\n" + included.trim + "\n```")
 ```
+
+## A file as a value
+
+`#text` reads a file where it stands and gives its whole text as one scalar: a certificate, a query, a template, or a
+password a container is given as a file, `/run/secrets/…`, as Docker and Kubernetes advise rather than an environment
+variable.
+
+- The target is written as `#include`'s: `file`, `resource` or `url`, and `optional`. No extension is looked for:
+  `file: motd` reads `motd`.
+- The text is the file's as it is, decoded as UTF-8: a final line break stays, and so does `\r\n`. A byte order mark
+  at the start is skipped, as in a Psi source. A file that is not UTF-8 is an error, optional or not.
+- It gives a string with no tag, and is a secret only when marked: `!#text(…)`, as `!#env(…)`.
+- It stands where any call does: as a value, in a string, `"Bearer {#text(file: token)}"`, early or late.
+
+```scala mdoc:invisible
+// Writes the files of the example below, and loads the Psi one
+val texts = {
+  val dir = java.nio.file.Files.createTempDirectory("psi")
+  def write(name: String, text: String) = java.nio.file.Files.write(dir.resolve(name), text.getBytes("UTF-8"))
+  write("query.sql", "SELECT id, name\nFROM users\n")
+  write("db_password", "s3cr3t\n")
+  write(
+    "app.psi",
+    "query: #text(file: query.sql)\npassword: !#text(file: db_password)\n" +
+      "motd: #text(file: motd, optional: true)\n")
+  Psi(dir.resolve("app.psi").toUri.toURL).fold(_.message, _.toString)
+}
+```
+
+With `query.sql` and `db_password` next to it, each ending in a line break, and no `motd`,
+
+```
+query: #text(file: query.sql)
+password: !#text(file: db_password)
+motd: #text(file: motd, optional: true)
+```
+
+```scala mdoc:passthrough
+println("loads as\n\n```\n" + texts.trim + "\n```")
+```
+
+A password written by `echo` keeps its line break: [caveats](caveats.md#text-keeps-the-final-line-break) say what to
+do about it.
 
 ## Importing YAML and HOCON
 
