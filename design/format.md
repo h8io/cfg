@@ -873,8 +873,8 @@ its own when none is written, as a tag before a whole-value `$path` does with th
 `a: @t #include(…)`. Before an injection among fields or elements, `#d(…)*`, a tag is an error, the
 fields and elements keeping their own, and after a key, `a: @t #d(…)*`, it goes to the node made (§9).
 
-`#include` is built in, reserved and possibly disabled (above), as `#text`, `#prop` and `#env` are
-(below):
+`#include` is built in, reserved and possibly disabled (above), as `#text`, `#prop`, `#env` and
+`#now` are (below):
 
 ```
 #include(file: "conf.d/extra")*             // relative to the including file's URL
@@ -986,6 +986,44 @@ stands, which is the only way one reaches a source (§9).
   is given, `withSystemProperties(map)` and `withEnvironment(map)`. A loader for input it does not
   trust turns `#env` off, or gives it an empty map: the environment often holds secrets, and a
   value read is one a program may show.
+
+**`#now`** (session 62), the user's idea, is built in too: the moment the load started, written in
+ISO 8601 — a time a program stamps a run with, `started: #now`, or puts in a name,
+`"report-{#now("UTC")}.csv"`.
+
+```
+started: #now                         // 2026-12-18T14:05:03.123+03:00, the local zone's offset
+utc: #now("UTC")                      // 2026-12-18T11:05:03.123Z
+there: #now(zone: "Asia/Tokyo")       // 2026-12-18T20:05:03.123+09:00
+fixed: #now("+05:30")                 // 2026-12-18T16:35:03.123+05:30
+```
+
+- **One moment a load**: the clock is read once, when the load starts, and every call of the load
+  gives that moment — in every source, in a source read twice, early and late. Two calls reading
+  the clock apart would give one run two times, `a: #now` and `b: #now` differing by microseconds.
+- **Written with its offset, always**, the user's call: `2026-12-18T14:05:03.123+03:00`, `Z` for
+  UTC, never a local time with no offset, which names two moments in the hour a clock is turned
+  back and loses its meaning once it leaves the machine. **Cut to the millisecond, three digits
+  always**, as JavaScript's `toISOString` writes, so that values of one length compare as strings
+  and parse by one pattern — where Java's `toString` writes as many digits as the clock gives, and
+  none when they are zeros. No zone name in brackets, `[Europe/Moscow]`, which Java's
+  `ZonedDateTime` writes and ISO 8601 does not have.
+- **`zone`**, optional, positional or named, is where the moment is written: an IANA name,
+  `Europe/Moscow`, `UTC` or `Z`, or an offset, `+03:00`. Not given, the zone is the clock's, which
+  is the system's default unless the builder is given another (below); in a container that is
+  usually UTC, and `caveats.md` says so. An abbreviation, `MSK` or `EST`, is no zone, being
+  ambiguous, and a zone not known is an error at the call, `UnknownZone`.
+- **The clock** is the system's, or the one the builder is given, `withClock(clock)`, a
+  `java.time.Clock`: a test fixes the moment through it, as a run that has to repeat an earlier one
+  does; its zone is the default one.
+- **A scalar with no tag**, located at the call, and marking nothing; where it stands it does what
+  any call does (above), late too, `#now($zone)`. It reads nothing, so `disableReading` leaves it
+  alone; `disableDirective("now")` turns it off, as any built-in.
+- **In JavaScript** there is no `java.time`, and taking it in, with its zones, is a dependency
+  and the weight of a database of zones in the package: `#now`, as `#include`, is not there, its
+  name reserved, the user's call; one on `Date` and `Intl` can come when it is asked for.
+- **Not a file name on Windows**: `"app-{#now}.log"` holds colons, which Windows takes in no file
+  name; `caveats.md` says so. A pattern to write it by, a parameter added later, breaks no file.
 
 **Importing YAML and HOCON** (session 39): a YAML or a HOCON file read where the call stands, its
 tree what the call gives, by directives from two modules of their own, `cfg-psi-yaml` and
@@ -4024,3 +4062,30 @@ Fixed on a fifth review, put to the user with the fixes:
   is fixed for every handler — what a call standing in such a source builds names no origin, as
   what a call given a secret builds (§11), HOCON's locations being Typesafe Config's, which no
   name reaches; `#yaml` names what it reads by `nameOf` too.
+
+### Session 62 — 2026-12-18
+
+- **`#now`** (§6), the user's idea: the current time in ISO 8601, in the zone given, the local one
+  when none is. Settled with the user:
+  - **Written with its offset**, the user's call over a local time with none, mine argued: one
+    with no offset names two moments in the hour a clock is turned back, and means nothing once
+    it leaves the machine.
+  - **JVM only for now**, the user's call: Scala.js has no `java.time`, and `scala-java-time` is
+    a dependency, which Psi takes none of past `cfg` and `reflect`, with a database of zones that
+    would weigh on `@h8io/psi`. Rejected for now: an implementation of its own on `Date` and
+    `Intl`, a second one that has to write what the JVM's does byte for byte; it can come when
+    asked for, the name being reserved in JavaScript.
+  - Mine, taken with these: **built in**, its name fixed, for the reason session 61 gives for
+    `#text`; **one moment a load**, the clock read once, so that a run has one time; **three
+    digits of milliseconds always**, as `toISOString` writes, where Java's `toString` varies its
+    length; no bracketed zone name, which is Java's and not ISO 8601's; `zone` an IANA name, `UTC`,
+    `Z` or an offset, an abbreviation and a zone not known an error, `UnknownZone`;
+    **`withClock(clock)`** on the builder, without which neither a test nor a program fixes the
+    moment; no secret of its own.
+  - Raised by me and left to `caveats.md`: the local zone of a container is usually UTC, and a
+    time in a file name holds colons, which Windows refuses; a pattern to write it by waits for a
+    case.
+- **What follows**: `impl/psi`: `#now` on the JVM, the moment taken once a load and handed to
+  `Expand` and to the late calls, `withClock`, `UnknownZone`, their tests; `@h8io/psi` unchanged
+  but `now` reserved; the docs: `directives.md`, `caveats.md`, `api.md`, `editors.md`; the editor
+  plugins: `now` among the directive names they complete.
