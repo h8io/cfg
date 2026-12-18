@@ -10,8 +10,8 @@ import scala.collection.mutable
 final class PsiBuilder private (private[psi] val settings: Settings) extends PsiBuilderPlatform {
   private[psi] def update(settings: Settings): PsiBuilder = new PsiBuilder(settings)
 
-  /** Adds `directive`, called by `#name`, to those registered, the built-in `#include`, `#text`, `#prop`, `#env` and
-    * `#now` among them.
+  /** Adds `directive`, called by `#name`, to those registered, the built-in `#include`, `#text`, `#base64`, `#prop`,
+    * `#env` and `#now` among them.
     */
   def withDirective(name: String, directive: Directive): PsiBuilder =
     new PsiBuilder(settings.copy(directives = settings.directives :+ (name -> directive)))
@@ -21,10 +21,10 @@ final class PsiBuilder private (private[psi] val settings: Settings) extends Psi
     */
   def disableDirective(name: String): PsiBuilder = new PsiBuilder(settings.copy(disabled = settings.disabled :+ name))
 
-  /** Turns reading off for good, for a loader of input it does not trust: `#include` and `#text` are disabled, a call
-    * of either a [[DisabledDirective]], and the context of every directive refuses to look for a target or to read a
-    * URL, so that no handler reads either through it. What the loader is given itself, the URLs of `apply` and the
-    * class path's of `standard` and `withReferences`, is read as before.
+  /** Turns reading off for good, for a loader of input it does not trust: `#include`, `#text` and `#base64` are
+    * disabled, a call of any a [[DisabledDirective]], and the context of every directive refuses to look for a target
+    * or to read a URL, so that no handler reads either through it. What the loader is given itself, the URLs of `apply`
+    * and the class path's of `standard` and `withReferences`, is read as before.
     */
   def disableReading: PsiBuilder = new PsiBuilder(settings.copy(reading = false))
 
@@ -161,7 +161,8 @@ private[psi] object PsiBuilder {
 /** An error in the configuration of a [[PsiBuilder]]. */
 sealed trait PsiBuildError
 
-/** A directive registered under a name already taken, the built-in `include`, `text`, `prop`, `env` and `now` included.
+/** A directive registered under a name already taken, the built-in `include`, `text`, `base64`, `prop`, `env` and `now`
+  * included.
   */
 final case class DuplicateDirective(name: String) extends PsiBuildError
 

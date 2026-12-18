@@ -39,7 +39,7 @@ itself, Psi is the npm package `@h8io/psi`. Java has no edition of its own and c
 | Input it can take | anyone's | trusted only | anyone's, its directives that read off |
 | Dependencies | `snakeyaml-engine` | Typesafe Config, `typesafe-config-yaml` | none from outside: only our own `reflect` |
 
-Psi's own directives read: `#include` and `#text` files and URLs, `#prop` and `#env` the system properties and the
+Psi's own directives read: `#include`, `#text` and `#base64` files and URLs, `#prop` and `#env` the system properties and the
 environment. A source from someone else is loaded with reading turned off, `Psi.builder.disableReading`, which no
 directive reads past through its context, and `#prop` and `#env` disabled, `disableDirective(name)`
 ([Loading](psi/api.md#building-a-loader)). `cfg-psi` and `cfg-yaml` limit how deep input

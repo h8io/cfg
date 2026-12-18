@@ -1,7 +1,7 @@
 package h8io.cfg.impl.psi
 
 /** The platform's part of [[PsiLoader]]: in JavaScript, which reads no URL and has no `java.time`, no `#include`,
-  * `#text` or `#now` either.
+  * `#text`, `#base64` or `#now` either.
   */
 trait PsiLoaderPlatform {
 

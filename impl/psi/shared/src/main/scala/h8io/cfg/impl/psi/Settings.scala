@@ -14,7 +14,8 @@ import scala.concurrent.duration.FiniteDuration
   * @param environment
   *   the environment variables `#env` reads, `sys.env` when none
   * @param reading
-  *   whether a source may make the loader read, `#include`, `#text` and the directive context; not once turned off
+  *   whether a source may make the loader read, `#include`, `#text`, `#base64` and the directive context; not once
+  *   turned off
   * @param platform
   *   what the platform adds: on the JVM, the clock `#now` reads
   */
