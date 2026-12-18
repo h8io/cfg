@@ -4019,5 +4019,8 @@ Fixed on a fifth review, put to the user with the fixes:
   `#include` names a source it reads; `#text` is located and reports by it, where the URL would
   have shown a secret's directory. A target searched for with no extensions, `find(arguments,
   Nil)`, is read as written, where it found nothing. `Psi.check` needs nothing: it runs no
-  directive, and knows none's parameters. `#yaml` and `#hocon` still name what they read by its
-  URL, which a call in a source a secret named shows: left for the user to decide.
+  directive, and knows none's parameters. `#yaml` and `#hocon` named what they read by its URL,
+  which a call in a source a secret named showed: the user's call, fixed in the same PR, where it
+  is fixed for every handler — what a call standing in such a source builds names no origin, as
+  what a call given a secret builds (§11), HOCON's locations being Typesafe Config's, which no
+  name reaches; `#yaml` names what it reads by `nameOf` too.
