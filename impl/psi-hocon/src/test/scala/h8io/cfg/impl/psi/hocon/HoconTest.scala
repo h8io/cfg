@@ -148,7 +148,17 @@ class HoconTest extends AnyFlatSpec with Matchers {
     HoconInvalid("a.conf", "broken").message shouldBe "a.conf cannot be read as HOCON: broken"
   }
 
-  "#hocon in a source read from where a secret names it" should "name no file in its locations, early or late" in {
+  "#hocon in a source read from where a secret names it" should "fail by its name alone, late too, naming no file" in {
+    val dir = directory("late.psi" -> "l: #hocon(file: $n)", "bad.conf" -> "k: {")
+    val app = Files.write(
+      dir.resolve("app.psi"),
+      ("n: bad.conf\nx: #include(url: !\"" + dir.resolve("late.psi").toUri.toString + "\")")
+        .getBytes(StandardCharsets.UTF_8))
+    loader(app.toUri.toURL).left.map(_.errors) shouldBe
+      Left(List(FailedOnSecret(SourceLocation("***", 1, 4), Message.directive("hocon"))))
+  }
+
+  it should "name no file in its locations, early or late" in {
     val dir = directory("inner.psi" -> "n: s.conf\na: #hocon(file: s.conf)\nl: #hocon(file: $.n)", "s.conf" -> "k: v")
     val app = Files.write(
       dir.resolve("app.psi"),

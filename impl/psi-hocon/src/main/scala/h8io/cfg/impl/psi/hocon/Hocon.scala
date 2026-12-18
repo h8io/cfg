@@ -31,21 +31,21 @@ object Hocon extends Directive {
   val Extensions: Seq[String] = Seq(".conf", ".json", ".properties")
 
   def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
-    context.find(arguments, Extensions)(load).flatMap {
+    context.find(arguments, Extensions)(url => load(url, context.nameOf(url))).flatMap {
       case Some(loaded) => loaded.map(Fragment(_))
       case None => Right(Fragment.None)
     }
 
-  /** The file at `url`, or its error; not there, as the context takes it, when Typesafe Config finds the file itself
-    * missing, not one it includes.
+  /** The file at `url`, named `name` in its error, or its error; not there, as the context takes it, when Typesafe
+    * Config finds the file itself missing, not one it includes.
     */
-  private def load(url: URL): Either[IOException, Either[DirectiveError, Node.IMap[Id.Root]]] =
+  private def load(url: URL, name: String): Either[IOException, Either[DirectiveError, Node.IMap[Id.Root]]] =
     try Right(Right(HOCON.isolated(url)))
     catch {
-      case e: ConfigException.IO if missing(e, url) => Left(new FileNotFoundException(url.toString))
-      case e: ConfigException => Right(Left(HoconInvalid(url.toString, e.getMessage)))
+      case e: ConfigException.IO if missing(e, url) => Left(new FileNotFoundException(name))
+      case e: ConfigException => Right(Left(HoconInvalid(name, e.getMessage)))
       // Typesafe Config lets out what `java.util.Properties` throws for an escape it cannot take, "\u12XZ"
-      case e: IllegalArgumentException => Right(Left(HoconInvalid(url.toString, e.toString)))
+      case e: IllegalArgumentException => Right(Left(HoconInvalid(name, e.toString)))
     }
 
   private def missing(e: ConfigException.IO, url: URL): Boolean =

@@ -93,7 +93,7 @@ Psi has six directives of its own, each named below:
 | [`#base64`](#a-file-in-base64) | a file's bytes in Base64, as one scalar | not there | disables it |
 | [`#prop`](#values-set-at-launch) | a system property, or a block of those under its name | from `withSystemProperties` | leaves it |
 | [`#env`](#values-set-at-launch) | an environment variable | from `withEnvironment` | leaves it |
-| [`#now`](#the-current-time) | the moment the load started, in ISO 8601 | not there | leaves it |
+| [`#now`](#the-current-time) | the moment of the load, in ISO 8601 | not there | leaves it |
 
 Their names are fixed: a program cannot register a directive of its own under one, so that a source means the same
 whichever loader reads it, and where one is not there, in JavaScript, a call of it is an unknown directive, its name
@@ -260,7 +260,7 @@ db {
 
 ### The current time
 
-`#now` gives the moment the load started, in ISO 8601: a time to stamp a run with, `started: #now`, or to put in a
+`#now` gives the moment of the load, one for all of it, in ISO 8601: a time to stamp a run with, `started: #now`, or to put in a
 name, `"report-{#now(UTC)}.csv"`.
 
 - It is written with its offset, always, and to the millisecond, three digits always: `2026-12-18T14:05:03.123+03:00`,
@@ -268,7 +268,8 @@ name, `"report-{#now(UTC)}.csv"`.
 - `zone`, optional, is where the moment is written: an IANA name, `Europe/Moscow`, `UTC` or `Z`, or an offset,
   `+05:30`. With none it is the local zone, the system's. An abbreviation, `MSK` or `EST`, names no zone, being
   ambiguous, and is an error, as a zone not known is.
-- The clock is read once a load: every `#now` of one load gives one moment, in every source, early or late.
+- The clock is read once a load, after the sources the loader is given are read and before any directive runs: every
+  `#now` of one load gives one moment, in every source, early or late.
 - It gives a string with no tag, and stands where any call does. `withClock` on the builder gives it another clock
   than the system's, which a test fixes the moment with ([Loading](api.md#building-a-loader)).
 - It is the JVM's alone: in JavaScript its name is reserved.
