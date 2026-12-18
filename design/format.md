@@ -1011,7 +1011,7 @@ stands, which is the only way one reaches a source (§9).
   trust turns `#env` off, or gives it an empty map: the environment often holds secrets, and a
   value read is one a program may show.
 
-**`#now`** (session 62), the user's idea, is built in too: the moment the load started, written in
+**`#now`** (session 62), the user's idea, is built in too: the moment of the load, one for all of it, written in
 ISO 8601 — a time a program stamps a run with, `started: #now`, or puts in a name,
 `"report-{#now("UTC")}.csv"`.
 
@@ -1022,8 +1022,8 @@ there: #now(zone: "Asia/Tokyo")       // 2026-12-18T20:05:03.123+09:00
 fixed: #now("+05:30")                 // 2026-12-18T16:35:03.123+05:30
 ```
 
-- **One moment a load**: the clock is read once, as the load's directives are made, before the
-  first runs, and every call of the load gives that moment — in every source, in a source read twice, early and late. Two calls reading
+- **One moment a load**: the clock and its zone are read once, as the load's directives are made,
+  after the sources the loader is given are read and before the first directive runs, and every call of the load gives that moment — in every source, in a source read twice, early and late. Two calls reading
   the clock apart would give one run two times, `a: #now` and `b: #now` differing by microseconds.
 - **Written with its offset, always**, the user's call: `2026-12-18T14:05:03.123+03:00`, `Z` for
   UTC, never a local time with no offset, which names two moments in the hour a clock is turned
@@ -1833,11 +1833,14 @@ mistake is worse than stopping.
   credentials, may be too. A source a directive reads where a secret names it, `#include(url:
   !"https://u:token@host/x.psi")`, is named `***`, in the location of every node it gives and every
   error later found in it, and so is any source it reads in turn; its line and column stay. A call
-  standing inside a value marked `!` is as one given a secret, whatever its arguments, and a
+  standing inside a value marked `!` is as one given a secret, whatever its arguments, and so is
+  one standing in a source a secret named, early or late, the name of what it read there being
+  free to be what named the source, and a
   directive given a secret, or standing there, names no origin for what it built: its location says
   `(#name from ***)`, the file or the variable it read being free to be what it was given. A
   formatter's chain becomes a secret where a link gives a node holding one, and what fails after it
-  fails by its name alone. Nothing else is needed of `PsiError`: what it holds is masked as it is
+  fails by its name alone; a formatter standing inside a value marked `!` is secret from its start,
+  its arguments being secret too, and every link of it, its decoder and its encoder fail so. Nothing else is needed of `PsiError`: what it holds is masked as it is
   built.
 - **Messages are not a contract.** Tests assert their exact texts, but a program reads an error by
   its type and fields; a text may change in any release.
@@ -4143,3 +4146,23 @@ Fixed on a fifth review, put to the user with the fixes:
   editor plugins: `base64` among the directive names they complete. Design and code in one PR, the
   user's call.
 
+
+### Session 64 — 2026-12-18
+
+- **Three findings of an outside review**, reproduced and fixed in one PR, the user's call:
+  - A formatter inside a value marked `!`, `!"{$a; t(x)}"`, showed the error its transformer
+    gave as the value was built, quoting the argument: `Resolve` hid it only when what the
+    formatter was given held a secret. Now a formatter standing there is secret from its start
+    (§5), as `errors.md` already said; a transformer refusing its arguments as the source is read
+    was hidden already.
+  - A late call in a source a secret named, its arguments from outside that source, showed its
+    handler's error, and `#hocon`'s quoted the file's URL, under the secret, through its own name
+    and Typesafe Config's message. The user's call, over fixing `#hocon` alone: `Expand` hides the
+    error of any handler in such a source, early or late, as it hides that of a handler given a
+    secret, for a handler of a loader may name what it read as it likes; early ones were hidden
+    already, by the `#include` that parsed the source. `#hocon` names the file by
+    `DirectiveContext.nameOf` too.
+  - `#now` was described as the moment the load started, where the clock is read after the
+    sources the loader is given are read. The user's call: what matters is that one load has one
+    moment, not which; the description follows the code, and the zone is read once with the
+    moment.

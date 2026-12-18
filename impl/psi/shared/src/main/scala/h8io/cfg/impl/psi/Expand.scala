@@ -286,7 +286,9 @@ private[psi] final class Expand private (
       }
 
   /** The fragment `directive` gives for `call` with `arguments`, [[Fragment.None]] when it gives nothing or fails;
-    * `secret` when it is given a secret, or stands in a value marked secret, which its errors may then quote.
+    * `secret` when it is given a secret, or stands in a value marked secret, which its errors may then quote. Its
+    * errors are hidden then, and in a source a secret named too, early or late: what it read there is named by the
+    * secret.
     */
   private def invoke(
       call: AST.Call,
@@ -294,20 +296,23 @@ private[psi] final class Expand private (
       arguments: Node.IMap[Id.Root],
       stack: List[Source],
       base: Int,
-      secret: Boolean): Fragment =
-    directive(arguments, new Context(call, stack, base, secret || stack.head.hidden)) match {
+      secret: Boolean): Fragment = {
+    // in a source a secret named, its error may quote that name, in what it read from there
+    val hidden = secret || stack.head.hidden
+    directive(arguments, new Context(call, stack, base, hidden)) match {
       // its error may quote an argument
-      case Left(_) if secret =>
+      case Left(_) if hidden =>
         report(FailedOnSecret(call.location, Message.directive(call.name)))
         Fragment.None
       case Left(error) =>
         report(DirectiveFailed(call.location, call.name, error))
         Fragment.None
       // what it parsed may be what it was given, named by it as well
-      case Right(parsed @ Fragment.Parsed(_, _, _ :: _, _)) if secret =>
+      case Right(parsed @ Fragment.Parsed(_, _, _ :: _, _)) if hidden =>
         parsed.copy(errors = FailedOnSecret(call.location, Message.directive(call.name)) :: Nil)
       case Right(fragment) => fragment
     }
+  }
 
   /** The arguments of `call` by parameter — positional ones in order, then named ones — the calls in them expanded;
     * none when one goes to no parameter, or to one already given, or a required one is missing, every such argument

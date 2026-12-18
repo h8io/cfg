@@ -173,6 +173,31 @@ class ChainTest extends AnyFlatSpec with Matchers {
       List(FailedOnSecret(at(2, 10), "transformer 'join'"))
   }
 
+  it should "be shown by its name alone inside a value marked secret, whose arguments are secret too" in {
+    errors("a: 2\nx: !\"{$a; fromHex ~> failing ~> hex}\"") shouldBe
+      List(FailedOnSecret(at(2, 22), "transformer 'failing'"))
+    errors("a: [1]\nx: !\"{$a; upper}\"") shouldBe
+      List(FailedOnSecret(at(2, 6), "the default decoder of java.lang.String"))
+    val refusing = transformer[Int, String]()(_ => Left(Problem("no text")))
+    val encoding = built(Psi.builder.withTransformer("length", lengthOf).withDefaultEncoder(refusing))
+    errors("a: abc\nx: !\"{$a; length}\"", encoding) shouldBe
+      List(FailedOnSecret(at(2, 11), "the default encoder of scala.Int"))
+    errors("a: x\nx: !\"{$a; join(\",\") ~> upper}\"") shouldBe
+      List(FailedOnSecret(at(2, 11), "transformer 'join'"))
+    errors("a: 2\nx: !{ y: \"{$a; fromHex ~> failing ~> hex}\" }") shouldBe
+      List(FailedOnSecret(at(2, 27), "transformer 'failing'"))
+    val called = built(
+      Psi.builder
+        .withTransformer("fromHex", fromHex)
+        .withTransformer("failing", failing)
+        .withTransformer("hex", hex)
+        .withSystemProperties(Map("p" -> "2")))
+    errors("x: !\"{#prop(p); fromHex ~> failing ~> hex}\"", called) shouldBe
+      List(FailedOnSecret(at(1, 28), "transformer 'failing'"))
+    errors("a: p\nx: !\"{#prop($a); fromHex ~> failing ~> hex}\"", called) shouldBe
+      List(FailedOnSecret(at(2, 29), "transformer 'failing'"))
+  }
+
   "A join before the end of a chain" should "count what it builds, and fail past the limit at its name" in {
     val shrink = transformer[String, String]()(_ => Right(""))
     def limited(characters: Int): PsiLoader =

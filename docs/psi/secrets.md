@@ -75,11 +75,13 @@ written: see [Caveats](caveats.md#a-secret-taken-by-a-substitution-is-not-checke
 - **The tree** writes a secret `!"***"`, its `toString` and every node's; a secret scalar's own `toString` shows
   `***` for its text. Nothing writes a tree out with its secrets.
 - **Errors** quote no text of a value marked `!`, a character refused there is named by its kind alone, and a handler,
-  a transformer, or a default decoder or encoder that fails when given a secret is reported by its name and place
-  only, its message being free to quote what it was given: [Errors](errors.md#secrets).
+  a transformer, or a default decoder or encoder that fails when given a secret, or standing inside a value marked
+  `!`, is reported by its name and place only, its message being free to quote what it was given:
+  [Errors](errors.md#secrets).
 - **A source read where a secret names it**, `#include(url: !"https://u:token@host/app.psi")`, is named `***` in the
   location of every node it gives and every error found in it, and so is what it reads in turn, `#text`, `#base64`,
-  `#yaml` and `#hocon` included. A directive given a secret, or standing inside a value marked `!` or in such a source, names no
+  `#yaml` and `#hocon` included, and a directive that fails there, early or late, is reported by its name and place
+  only, as one given a secret. A directive given a secret, or standing inside a value marked `!` or in such a source, names no
   origin for what it builds either: `#env(!"DB_PASSWORD")`
   gives a value located `(#env from ***)`, the variable's name hidden as well.
 

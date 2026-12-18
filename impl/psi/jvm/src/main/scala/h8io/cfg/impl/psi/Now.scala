@@ -5,18 +5,20 @@ import h8io.cfg.{Id, Node}
 import java.time.format.DateTimeFormatter
 import java.time.{Clock, DateTimeException, Instant, ZoneId, ZoneOffset}
 
-/** The built-in `#now`: the moment `clock` gives, read once, here, so that every call of a load gives one moment;
-  * written in ISO 8601, to the millisecond, with its offset, in the zone the call names or the clock's.
+/** The built-in `#now`: the moment `clock` gives and its zone, read once, here, so that every call of a load gives one
+  * moment, written alike; written in ISO 8601, to the millisecond, with its offset, in the zone the call names or the
+  * clock's.
   */
 private[psi] final class Now(clock: Clock) extends Directive {
   private val moment: Instant = clock.instant()
+  private val local: ZoneId = clock.getZone
 
   def parameters: Seq[Parameter] = Now.Parameters
 
   def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
     Directive.text(arguments, "zone").flatMap {
       case Some(zone) => Now.zone(zone)
-      case None => Right(clock.getZone)
+      case None => Right(local)
     }.map { zone =>
       Fragment(Node.IScalar.Plain(Id.Root, None, Now.Format.format(moment.atZone(zone)), ClockLocation))
     }

@@ -408,8 +408,8 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
    file's text, as it is, as one scalar, and one switch on the builder turning reading off, the
    two built-ins that read and the context's reading for every handler. One PR, green on
    `./test.sh`, the docs and the examples with it.
-10. **`#now`** (`format.md` §6; session 62): a built-in directive giving the moment the load
-   started, in ISO 8601 with its offset, to the millisecond, in the zone given or the clock's;
+10. **`#now`** (`format.md` §6; session 62): a built-in directive giving the moment of the
+   load, in ISO 8601 with its offset, to the millisecond, in the zone given or the clock's;
    `withClock` on the builder; the JVM only, the name reserved in JavaScript. One PR, green on
    `./test.sh`, the docs and the examples with it.
 11. **`#base64`** (`format.md` §6; session 63): a built-in directive giving any file's bytes in

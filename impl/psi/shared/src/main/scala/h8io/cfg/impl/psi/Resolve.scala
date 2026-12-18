@@ -173,7 +173,8 @@ private[psi] final class Resolve(
       case other => throw new IllegalStateException("A formatter on a non-scalar at " + other.location.description)
     }
     text.flatMap { scalar =>
-      format(formatting, scalar, id, formatting.links.head.location, formatting.links.last.location).map {
+      format(
+        formatting, scalar, id, formatting.links.head.location, formatting.links.last.location, marked = false).map {
         case (formatted, _, secret) => Some(scalar.copy(value = formatted, secret = secret))
       }
     }
@@ -871,14 +872,17 @@ private[psi] final class Resolve(
         case Token.Formatted(Token.Reference(path, optional, location), formatting) =>
           aimed(path, optional, location, around(id)).flatMap {
             case Some((target, found)) =>
-              format(formatting, found, target, location, at).map { case (text, counted, secret) =>
-                Found(text, counted, Some(ReferenceLocation(location, path.written, found.location)), secret)
+              format(formatting, found, target, location, at, concatenation.secret).map {
+                case (text, counted, secret) =>
+                  Found(text, counted, Some(ReferenceLocation(location, path.written, found.location)), secret)
               }
             case None => Right(Found.Nothing)
           }
         case Token.Calling(late, Some(formatting)) =>
-          call(id, around(id), late)(_.value(late, _, None, depth(id))).flatMap(formatted(id, late, _, formatting, at))
-        case Token.Gave(call, value, formatting) => formatted(id, call, Some(value), formatting, at)
+          call(id, around(id), late)(_.value(late, _, None, depth(id)))
+            .flatMap(formatted(id, late, _, formatting, at, concatenation.secret))
+        case Token.Gave(call, value, formatting) =>
+          formatted(id, call, Some(value), formatting, at, concatenation.secret)
       }
       found.flatMap { found =>
         (if (found.counted) Right(()) else grow(0, found.text.length, ConcatenationTooLong(at, limits.characterLimit)))
@@ -896,15 +900,16 @@ private[psi] final class Resolve(
   }
 
   /** What `call` in a string at `id` gave, `value`, resolved below it and formatted by `formatting`, a `join` at its
-    * end failing past the limit at `at`; nothing, which calls no formatter, the empty string. Whether its text is
-    * counted already comes with it.
+    * end failing past the limit at `at`, inside a value `marked` secret or not; nothing, which calls no formatter, the
+    * empty string. Whether its text is counted already comes with it.
     */
   private def formatted(
       id: Id,
       call: AST.Call,
       value: Option[AST.Value],
       formatting: Token.Formatting,
-      at: SourceLocation): Either[Failure, Found] =
+      at: SourceLocation,
+      marked: Boolean): Either[Failure, Found] =
     value.fold[Either[Failure, Found]](Right(Found.Nothing)) { value =>
       // what a call gives is a block, a sequence or a node built, never a substitution that could find nothing
       val position = Id.Key(Gave + call.location.toString, id)
@@ -912,25 +917,30 @@ private[psi] final class Resolve(
       standing(position) = tree
       formattedAt += position
       resolve(position, tree).map(_.get).flatMap { found =>
-        format(formatting, found, Id.Root, call.location, at).map { case (text, counted, secret) =>
+        format(formatting, found, Id.Root, call.location, at, marked).map { case (text, counted, secret) =>
           Found(text, counted, Some(DirectiveLocation(call.location, call.name, found.location)), secret)
         }
       }
     }
 
   /** The text `formatting` gives for `found`, the node at `id`, which the substitution or the call at `at` found,
-    * whether it is counted against the limit already, and whether it is a secret: when `found` held one, or a node a
-    * link gave did. Each link is given what the one before gave, the default decoder put before them and the default
-    * encoder after them if any. A `join` at the end counts its text before it builds it, failing past the limit at
-    * `tooLong`; any other text is the caller's to count. A failure of a link is reported at its name, of the decoder at
-    * `at`, and of the encoder at the last link's name, none of them with its error once a secret has been seen, which
-    * it may quote; the types were checked along the chain when it was read.
+    * whether it is counted against the limit already, and whether it is a secret: when `found` held one, a node a link
+    * gave did, or the formatter stands in a value `marked` secret, whose arguments are then secret too. Each link is
+    * given what the one before gave, the default decoder put before them and the default encoder after them if any. A
+    * `join` at the end counts its text before it builds it, failing past the limit at `tooLong`; any other text is the
+    * caller's to count. A failure of a link is reported at its name, of the decoder at `at`, and of the encoder at the
+    * last link's name, none of them with its error once a secret has been seen, which it may quote; the types were
+    * checked along the chain when it was read.
     */
-  private def format(formatting: Token.Formatting, found: Tree.Value, id: Id, at: SourceLocation,
-      tooLong: SourceLocation)
-      : Either[Failure, (String, Boolean, Boolean)] = {
+  private def format(
+      formatting: Token.Formatting,
+      found: Tree.Value,
+      id: Id,
+      at: SourceLocation,
+      tooLong: SourceLocation,
+      marked: Boolean): Either[Failure, (String, Boolean, Boolean)] = {
     val node = wrap(id, found)
-    val secret = holds(found)
+    val secret = marked || holds(found)
     val decoded = formatting.decoder.fold[Either[Failure, Any]](Right(node)) { case Token.Coding(tpe, decode) =>
       decode(node).fold(
         error =>
@@ -979,7 +989,9 @@ private[psi] final class Resolve(
         function(value).fold(error => failed(transformerFailed(location, name, error, secret)), Right(_))
     }
 
-  /** A transformer's failure at `location`, its error not shown when what it was given held a secret. */
+  /** A transformer's failure at `location`, its error not shown when what it was given held a secret or it stands in a
+    * value marked secret.
+    */
   private def transformerFailed(location: SourceLocation, name: String, error: TransformerError, secret: Boolean)
       : PsiError =
     if (secret) FailedOnSecret(location, "transformer " + Message.quote(name))

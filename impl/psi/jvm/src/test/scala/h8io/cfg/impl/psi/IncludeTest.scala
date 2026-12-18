@@ -426,6 +426,16 @@ class IncludeTest extends AnyFlatSpec with Matchers {
     errors(failing) shouldBe List(UnresolvedSubstitution(SourceLocation("***", 1, 4), "nope"))
   }
 
+  it should "show a directive failing in it, late too, by its name alone, what it read named by the secret" in {
+    val dir = Files.createTempDirectory("psi")
+    write(dir, "late.psi", "r: #include(file: $n)")
+    val main = write(dir, "main.psi", "n: gone.psi\ns: #include(url: !\"" + url(dir.resolve("late.psi")) + "\")")
+    errors(main) shouldBe List(FailedOnSecret(SourceLocation("***", 1, 4), Message.directive("include")))
+    write(dir, "early.psi", "r: #include(file: gone.psi)")
+    val early = write(dir, "early-main.psi", "s: #include(url: !\"" + url(dir.resolve("early.psi")) + "\")")
+    errors(early) shouldBe List(FailedOnSecret(SourceLocation(url(early), 1, 4), Message.directive("include")))
+  }
+
   "Sources named '***'" should "keep apart the late calls standing at one place in each" in {
     val dir = Files.createTempDirectory("psi")
     val a = write(dir, "a.psi", "db { #prop($a)* }")

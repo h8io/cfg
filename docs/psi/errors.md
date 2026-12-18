@@ -27,7 +27,7 @@ An error quotes no text of a value marked `!`, from the `!` to the end of the va
 refused there, a control, invisible or foreign one, is named by its kind alone. A directive, a transformer, or a default
 decoder or encoder that fails when given a secret, or standing inside a value marked `!`, is reported by its name and
 place, `FailedOnSecret`, without its own message, which may quote what it was given; so are the errors of a source a
-directive parses when given one. To see that error, give it a value not marked secret ([secrets](secrets.md)).
+directive parses when given one, and those of a directive in a source read where a secret names it. To see that error, give it a value not marked secret ([secrets](secrets.md)).
 
 ```scala mdoc:passthrough
 Example.psi("""
