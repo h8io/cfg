@@ -8,7 +8,7 @@ import h8io.cfg.pages.Example
 A directive is `#name(arguments)`, or `#name` with none: a call the loader makes where it stands, which gives a value,
 or marked with a `*`, `#name(arguments)*`, the fields of a map among fields or the elements of a sequence among
 elements; in quotes, `{#name(arguments)}` puts what it gives in the string ([in a string](#in-a-string)). Psi has
-six, `#prop`, `#env`, `#include`, `#text`, `#base64` and `#now`, and a program can [add its own](extending.md) or turn one off. An argument is
+six [built in](#built-in-directives), and a program can [add its own](extending.md) or turn one off. An argument is
 any value a field can have, a substitution included ([arguments](#arguments)). Where a directive stands decides what
 it may give, as for a substitution: [injections](substitutions.md#injections) say how.
 
@@ -54,38 +54,6 @@ db {
   Psi.builder.withEnvironment(Map("ORDERS_USER" -> "app")).build.toOption.get)
 ```
 
-## Values set at launch
-
-Nothing set at launch reaches a source on its own: no system property overrides a value, and the environment is not
-read. A source takes such a value where it says so:
-
-| Call | Gives |
-|---|---|
-| `#prop("db.host")` | the system property `db.host`; a name with a dot is quoted |
-| `#prop(java)` | with no property `java`, a block of every property under `java.`: `version`, `vm { name, … }` |
-| `#env(HOME)` | the environment variable `HOME` |
-| `…, default: localhost` | the default when it is not set |
-| `…, optional: true` | nothing when it is not set, so that the field is left out |
-
-Nothing read is a secret of itself: a password read from the environment is marked where it is read,
-`password: !#env(DB_PASSWORD)` ([secrets](secrets.md)).
-
-A value not set is an error otherwise. Left out, a field leaves an earlier definition of its key standing, which makes a
-default of its own. With `-Ddb.host=db.prod`, and no `DB_PORT` in the environment:
-
-```scala mdoc:passthrough
-Example.psi(
-  """
-db {
-  host: localhost
-  host: #prop("db.host", optional: true)
-  port: #env(DB_PORT, default: 5432)
-  url: "{$db.host}:{$db.port}"
-}
-""",
-  Psi.builder.withSystemProperties(Map("db.host" -> "db.prod")).withEnvironment(Map.empty).build.toOption.get)
-```
-
 ## In a string
 
 Inside `"…"` and `"""…"""`, `{#name(arguments)}` puts what the call gives in the string, as `{$path}` puts what a
@@ -114,7 +82,25 @@ template: '{{#if user}}hi{{/if}}'
   Psi.builder.withSystemProperties(Map.empty).withEnvironment(Map("LOG_DIR" -> "/srv/log")).build.toOption.get)
 ```
 
-## Including other sources
+## Built-in directives
+
+Psi has six directives of its own, each named below:
+
+| Directive | Gives | In JavaScript | `disableReading` |
+|---|---|---|---|
+| [`#include`](#including-other-sources) | another Psi source: its fields among fields, a block as a value | not there | disables it |
+| [`#text`](#a-file-as-a-value) | a file's text, as it is, as one scalar | not there | disables it |
+| [`#base64`](#a-file-in-base64) | a file's bytes in Base64, as one scalar | not there | disables it |
+| [`#prop`](#values-set-at-launch) | a system property, or a block of those under its name | from `withSystemProperties` | leaves it |
+| [`#env`](#values-set-at-launch) | an environment variable | from `withEnvironment` | leaves it |
+| [`#now`](#the-current-time) | the moment the load started, in ISO 8601 | not there | leaves it |
+
+Their names are fixed: a program cannot register a directive of its own under one, so that a source means the same
+whichever loader reads it, and where one is not there, in JavaScript, a call of it is an unknown directive, its name
+still reserved. A loader turns any of them off with `disableDirective(name)`, and those that read, with every read a
+directive makes through its context, with `disableReading` ([Loading](api.md#building-a-loader)).
+
+### Including other sources
 
 `#include` reads another Psi source where it stands. Among fields, marked, `#include(file: "x")*`, it merges the
 source's fields into the block, so the fields after it override them; as a value it makes the source a block.
@@ -160,7 +146,7 @@ server.port: 9090
 println("loads as\n\n```\n" + included.trim + "\n```")
 ```
 
-## A file as a value
+### A file as a value
 
 `#text` reads a file where it stands and gives its whole text as one scalar: a certificate, a query, a template, or a
 password a container is given as a file, `/run/secrets/…`, as Docker and Kubernetes advise rather than an environment
@@ -203,7 +189,7 @@ println("loads as\n\n```\n" + texts.trim + "\n```")
 A password written by `echo` keeps its line break: [caveats](caveats.md#text-keeps-the-final-line-break) say what to
 do about it.
 
-## A file in Base64
+### A file in Base64
 
 `#base64` reads a file where it stands, any file, and gives its bytes in Base64 as one scalar: a keystore, `.p12` or
 `.jks`, a certificate in DER, a key, anything a program decodes back to bytes.
@@ -240,7 +226,39 @@ println("loads as\n\n```\n" + encoded.trim + "\n```")
 
 the keystore written `!"***"`, being a secret; the program reads it as `MIIK/wIBAw==` and decodes it.
 
-## The current time
+### Values set at launch
+
+Nothing set at launch reaches a source on its own: no system property overrides a value, and the environment is not
+read. A source takes such a value where it says so:
+
+| Call | Gives |
+|---|---|
+| `#prop("db.host")` | the system property `db.host`; a name with a dot is quoted |
+| `#prop(java)` | with no property `java`, a block of every property under `java.`: `version`, `vm { name, … }` |
+| `#env(HOME)` | the environment variable `HOME` |
+| `…, default: localhost` | the default when it is not set |
+| `…, optional: true` | nothing when it is not set, so that the field is left out |
+
+Nothing read is a secret of itself: a password read from the environment is marked where it is read,
+`password: !#env(DB_PASSWORD)` ([secrets](secrets.md)).
+
+A value not set is an error otherwise. Left out, a field leaves an earlier definition of its key standing, which makes a
+default of its own. With `-Ddb.host=db.prod`, and no `DB_PORT` in the environment:
+
+```scala mdoc:passthrough
+Example.psi(
+  """
+db {
+  host: localhost
+  host: #prop("db.host", optional: true)
+  port: #env(DB_PORT, default: 5432)
+  url: "{$db.host}:{$db.port}"
+}
+""",
+  Psi.builder.withSystemProperties(Map("db.host" -> "db.prod")).withEnvironment(Map.empty).build.toOption.get)
+```
+
+### The current time
 
 `#now` gives the moment the load started, in ISO 8601: a time to stamp a run with, `started: #now`, or to put in a
 name, `"report-{#now(UTC)}.csv"`.
