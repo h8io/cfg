@@ -347,9 +347,9 @@ below are settled when it starts. The rest of this section is the step as first 
 Drawn up in session 60 (2026-12-17), the steps above long done and the format changing only point
 by point: what separates the project from 1.0. sbt-dynver gives every artifact one version, so
 `cfg`, `cfg-hocon`, `cfg-yaml`, `cfg-psi`, its companions and `@h8io/psi` reach it together. Items
-1–4 are the user's to decide; 5–7 follow from them; 8 is decided, to be coded. An item's status
-turns to `done`, with its PR, once it is done or decided, and a decision is recorded where it
-belongs: the format in `format.md`, the build and the conventions in `AGENTS.md`.
+1–4 are the user's to decide; 5–7 follow from them; 8 and 9 are decided, to be coded. An item's
+status turns to `done`, with its PR, once it is done or decided, and a decision is recorded where
+it belongs: the format in `format.md`, the build and the conventions in `AGENTS.md`.
 
 | # | Item | Status |
 |---|---|---|
@@ -361,6 +361,7 @@ belongs: the format in `format.md`, the build and the conventions in `AGENTS.md`
 | 6 | Which artifacts 1.0 promises for | open |
 | 7 | What the contract covers | open |
 | 8 | Secrets in `cfg` and Psi | open |
+| 9 | `#text` and `disableReading` | open |
 
 1. **A real consumer.** The API — `PsiBuilder`, `Directive`, `Transformer`, the errors, `Node` —
    has been used by no code but this repository's; the editor plugins call `Psi.check` alone, and
@@ -401,6 +402,10 @@ belongs: the format in `format.md`, the build and the conventions in `AGENTS.md`
    - **8d** Psi: errors that quote no secret, a handler's error given one reported by name. Done.
    - **8e** `@h8io/psi`, the docs and the examples; what the editor plugins follow named in the PR; a
      source read where a secret names it named `***`. Done.
+9. **`#text` and `disableReading`** (`format.md` §6; session 61): a built-in directive giving a
+   file's text, as it is, as one scalar, and one switch on the builder turning reading off, the
+   two built-ins that read and the context's reading for every handler. One PR, green on
+   `./test.sh`, the docs and the examples with it.
 
 Not in the way: the parked items of `format.md` §13 (1, 6, 15, 16, 17). What they wait for is an
 error or reserved in the syntax today (`@-name`, `^`), so each can come after 1.0 without breaking a

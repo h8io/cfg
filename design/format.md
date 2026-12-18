@@ -53,6 +53,7 @@ loader path.
 | Includes | Yes, but as a **directive**, not a keyword |
 | Include placement | Anywhere in the tree, not just at file top level |
 | Include sources | Relative paths, classpath resources; optional variant that tolerates a missing file |
+| A file as a value | `#text(…)`, built in: a file's text, as it is, one scalar (§6) |
 | Comments | `//` and nesting `/* */`; `/** */` reserved for doc comments (§3) |
 | Multi-line strings | Triple quotes, with the escapes of `"…"`, `{$…}` and `{#…}`; always a block; indent markers, Java's rule by default (§5) |
 | Raw strings | `'…'` and `'''…'''`, as Perl's single quotes: no substitutions, `\'` and `\\` the only escapes (§5) |
@@ -769,7 +770,7 @@ late, so `#d(x: #include(file: y))` is late when `y` holds a substitution.
 - **Every directive may be called late** (session 50), the user's call: a rule with exceptions
   would have to be looked up to be known, where one for all is known once read. No handler
   declares that it takes late calls, and a loader has no switch to refuse them: one for input it
-  does not trust disables `#include` (below), which covers the late call with the early. So
+  does not trust turns reading off (below), which covers the late call with the early. So
   `#include(url: $endpoint)` reads a URL the config computes, which no line of the text shows; a
   handler written with literals in mind gets a map or a sequence from a late call, and reports
   what it cannot take as an error of its own.
@@ -796,11 +797,12 @@ can instead *disable* a name, whether a handler for it exists or not: a call of 
 `DisabledDirective`, not an `UnknownDirective`, so a reader learns that the directive was turned off
 rather than misspelled. Disabling is final. Registering a disabled name, before or after disabling
 it, is an error when the loader is built, so a handler cannot bring a directive back; disabling a
-name twice counts once. This is how a loader for input it does not trust leaves out `#include`. Both
-restrictions can be lifted later without breaking a v1 file.
+name twice counts once. A loader for input it does not trust turns reading off as a whole instead,
+`disableReading` (below), which disables `#include` and `#text` and every read through the context.
+Both restrictions can be lifted later without breaking a v1 file.
 
 **The loader is built by a builder** (session 19): `Psi.builder.withDirective(name, handler)
-.disableDirective(…).withSystemProperties(…).build`, the formatters joining in session 38 (§9), and
+.disableDirective(…).disableReading.withSystemProperties(…).build`, the formatters joining in session 38 (§9), and
 the markers in plan step 10b until session 59. **The name a handler is called by is given where it is registered**
 (session 38), `withDirective("yaml", Yaml)`, `withTransformer(name, handler)` (`withFormatter`
 until session 56), not held by the handler: the
@@ -871,7 +873,8 @@ its own when none is written, as a tag before a whole-value `$path` does with th
 `a: @t #include(…)`. Before an injection among fields or elements, `#d(…)*`, a tag is an error, the
 fields and elements keeping their own, and after a key, `a: @t #d(…)*`, it goes to the node made (§9).
 
-`#include` is the only built-in, reserved and possibly disabled (above):
+`#include` is built in, reserved and possibly disabled (above), as `#text`, `#prop` and `#env` are
+(below):
 
 ```
 #include(file: "conf.d/extra")*             // relative to the including file's URL
@@ -910,6 +913,53 @@ when not given (session 20):
 - The source it reads is named in locations by the URL it resolves to, extension included (§10).
 
 Include cycles are reported as an error rather than looping, as every directive's are (above).
+
+**`#text`** (session 61), the user's idea, is built in too: a file read where the call stands, its
+whole text one scalar — a certificate, a query, a template, or a password a container is given as a
+file, `/run/secrets/…`, which is how Docker and Kubernetes advise passing one rather than in the
+environment.
+
+```
+cert: #text(file: "tls/ca.pem")                         // relative to the calling source's URL
+password: !#text(file: "/run/secrets/db_password")      // a secret, as `!#env(…)` is
+motd: #text(resource: "motd.txt", optional: true)       // not there: the field is left out
+```
+
+- **The target is written as `#include`'s is** (above): exactly one of `file`, `resource` and
+  `url`, and `optional: true` for one that is not there; resolved, read with the timeouts and
+  through the read limit (§11), and failing with the same errors. **No extension is looked for**:
+  `file: motd` reads `motd`, text having no extension of its own to try.
+- **The text is the file's as it is**, the user's call: its bytes decoded as UTF-8 and nothing
+  changed — a final line break, a byte order mark, `\r\n` and any other character stay in the value,
+  as they stay in what `#env` gives. So `echo pw > pw` gives `pw` and a line break, and dropping it
+  takes a transformer of the program's (§9); `caveats.md` says so. A file that is not UTF-8 is an
+  error, optional or not. Binary content waits for a case: a parameter for it, `encoding: base64`
+  say, added later, breaks no file.
+- **A scalar with no tag**, located at the call with the file behind it (§10): `app.psi:1:7
+  (#text from motd:1:1)`. It marks nothing of its own: a secret is written `!#text(…)`, as a secret
+  from the environment is `!#env(…)`, and standing in a value marked `!` the call names no origin,
+  `(#text from ***)`, as any call there (§11).
+- **Where it stands it does what any call does** (above): a value at a key or in a sequence, a part
+  of a string, `"Bearer {#text(file: token)}"`, what a formatter is given, early or late. A scalar
+  among fields, `#text(…)*`, or among elements, `- #text(…)*`, is an error, as for any call giving
+  one.
+- **In JavaScript** no file is read: `#text`, as `#include`, is not there, its name reserved.
+
+**Reading turned off** (session 61), the user's call: `disableReading` on the builder is the one
+switch a loader for input it does not trust needs, where disabling `include` by name would let in
+every directive that reads and is added later, `#text` the first.
+
+- It disables `#include` and `#text`, a call of either a `DisabledDirective`, as
+  `disableDirective` of each would, and as final: neither name can be registered anyway.
+- It turns off the context's reading (above), the search for a target and the reading of a URL's
+  bytes, for every handler, mine: a loader's `#yaml`, `#hocon` or one of the program's own reads
+  nothing either, the context failing it as a target that cannot be read, with a message saying
+  that reading is turned off, which the handler reports as its failure at the call. A handler that
+  opens a URL past the context is the program's own code, which no switch reaches.
+- What the program gives the loader itself is read as before — `apply(urls*)`, `standard()`'s
+  references, `withReferences(…)`: the switch is about what a source makes the loader read.
+- `#prop` and `#env` read no file, and are turned off apart, by the maps the builder is given
+  (below).
 
 **`#prop` and `#env`** (session 25) are built in too: a value set at launch, read where the call
 stands, which is the only way one reaches a source (§9).
@@ -3930,3 +3980,33 @@ Fixed on a fifth review, put to the user with the fixes:
   and the type is for the loaders and a handler building one. Nor does `Secret` become a case of an
   `enum` in Scala 3: a case with parameters is a case class, a `Product`, which is what it is not,
   so that no printer finds its value.
+
+### Session 61 — 2026-12-18
+
+- **`#text`** (§6), the user's idea: a directive reading a file, a resource or a URL into one
+  scalar. Settled with the user:
+  - **Built in**, as `#include`, its name fixed: a library's `reference`, read by the program's
+    loader (§8), can then count on it, which it cannot on a directive each program registers, the
+    reason session 60 gives for fixing the built-in names. A loader that registers `text` itself no
+    longer builds, a break before 1.0; the example of `docs/psi/extending.md`, a `Text` directive of
+    the program's, takes another.
+  - **The name**, the user's, mine weighed against it: `#text` names how the file is read, as
+    `#include`, `#yaml` and `#hocon` do; `#file` fights its own parameter, `#file(file: x)`;
+    `#raw` would read as Psi's raw strings; `#read` fits every directive that reads; `#contents`,
+    the runner-up, names what any of them gives.
+  - **The file as it is**, the user's call over my proposal to drop one final line break, the
+    POSIX reading of a text file: nothing is changed, a final line break and a byte order mark
+    included, and a password written by `echo` keeps its line break, which `caveats.md` will say.
+  - Mine, taken: the target as `#include`'s, with no extension looked for; UTF-8 only, binary
+    content waiting for a case; no secret of its own, `!#text(…)` as `!#env(…)`.
+- **`disableReading`** (§6), raised by me: a loader for input it does not trust disabled
+  `#include` by name, and would gain `#text` with the release that adds it. The user's call, a
+  switch on the builder over a word in the docs: it disables both names, and every name of the
+  kind added later. Mine, written in for review: it also turns off the context's reading for
+  every handler, `#yaml` and `#hocon` included, and leaves alone what the program gives the loader
+  itself.
+- **What follows**: `impl/psi`: `#text` and `disableReading`, the context refusing to read, their
+  tests and `LimitsTest`'s matrix (a read counted); `Psi.check` knowing `#text`'s parameters as it
+  knows `#include`'s; `@h8io/psi` unchanged, nothing being read there; the docs: `directives.md`,
+  `caveats.md` (the final line break), `extending.md` (another example), `api.md` (the switch),
+  `editors.md`; the editor plugins: `text` among the directive names they complete.
