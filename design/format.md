@@ -930,8 +930,9 @@ motd: #text(resource: "motd.txt", optional: true)       // not there: the field 
   through the read limit (§11), and failing with the same errors. **No extension is looked for**:
   `file: motd` reads `motd`, text having no extension of its own to try.
 - **The text is the file's as it is**, the user's call: its bytes decoded as UTF-8 and nothing
-  changed — a final line break, a byte order mark, `\r\n` and any other character stay in the value,
-  as they stay in what `#env` gives. So `echo pw > pw` gives `pw` and a line break, and dropping it
+  changed but a byte order mark at its start, skipped as at the start of a source (§3), being how
+  the file is encoded and not what it says — a final line break, `\r\n`, U+FEFF past the start and
+  any other character stay in the value, as they stay in what `#env` gives. So `echo pw > pw` gives `pw` and a line break, and dropping it
   takes a transformer of the program's (§9); `caveats.md` says so. A file that is not UTF-8 is an
   error, optional or not. Binary content waits for a case: a parameter for it, `encoding: base64`
   say, added later, breaks no file.
@@ -3995,8 +3996,10 @@ Fixed on a fifth review, put to the user with the fixes:
     `#raw` would read as Psi's raw strings; `#read` fits every directive that reads; `#contents`,
     the runner-up, names what any of them gives.
   - **The file as it is**, the user's call over my proposal to drop one final line break, the
-    POSIX reading of a text file: nothing is changed, a final line break and a byte order mark
-    included, and a password written by `echo` keeps its line break, which `caveats.md` will say.
+    POSIX reading of a text file: a final line break is kept, and a password written by `echo`
+    keeps it, which `caveats.md` will say. A byte order mark at the start is the one thing
+    dropped, the user's call too, made after the first draft kept it: it is how the file is
+    encoded, not its text, and a source skips it alike (§3); one past the start stays.
   - Mine, taken: the target as `#include`'s, with no extension looked for; UTF-8 only, binary
     content waiting for a case; no secret of its own, `!#text(…)` as `!#env(…)`.
 - **`disableReading`** (§6), raised by me: a loader for input it does not trust disabled
