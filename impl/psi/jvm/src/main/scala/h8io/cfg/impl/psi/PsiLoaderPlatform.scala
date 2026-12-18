@@ -4,18 +4,27 @@ import h8io.cfg.{Id, Node}
 
 import java.io.IOException
 import java.net.URL
+import java.time.Clock
 import scala.annotation.varargs
 import scala.jdk.CollectionConverters.*
 
-/** The JVM's part of [[PsiLoader]]: sources read from URLs, the class path's among them, `#include` and `#text`. */
+/** The JVM's part of [[PsiLoader]]: sources read from URLs, the class path's among them, `#include`, `#text` and
+  * `#now`.
+  */
 trait PsiLoaderPlatform {
   private[psi] def limits(): Limits
 
   private[psi] def load(sources: Seq[Either[PsiError, Source]], limits: Limits)
       : Either[PsiErrors, Node.IMap[Id.Root]]
 
-  /** The built-in directives that read sources. */
-  private[psi] def platformDirectives: Seq[(String, Directive)] = Seq(Include.name -> Include, Text.name -> Text)
+  /** The built-in directives of one load that the JVM alone has: those that read sources, and `#now`, which reads the
+    * clock `settings` give, or the system's in its default zone, here, once.
+    */
+  private[psi] def platformDirectives(settings: PlatformSettings): Seq[(String, Directive)] =
+    Seq(
+      Include.name -> Include,
+      Text.name -> Text,
+      Now.name -> new Now(settings.clock.getOrElse(Clock.systemDefaultZone())))
 
   /** Loads and merges the sources at `urls`, in order, each named in locations by its URL as given. */
   @varargs def apply(urls: URL*): Either[PsiErrors, Node.IMap[Id.Root]] = read(urls.map(Right(_)))

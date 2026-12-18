@@ -7,10 +7,11 @@ import scala.concurrent.duration.FiniteDuration
 import scala.collection.mutable
 
 /** Builds a [[PsiLoader]]: every method gives a new builder. */
-final class PsiBuilder private (settings: Settings) {
+final class PsiBuilder private (private[psi] val settings: Settings) extends PsiBuilderPlatform {
+  private[psi] def update(settings: Settings): PsiBuilder = new PsiBuilder(settings)
 
-  /** Adds `directive`, called by `#name`, to those registered, the built-in `#include`, `#text`, `#prop` and `#env`
-    * among them.
+  /** Adds `directive`, called by `#name`, to those registered, the built-in `#include`, `#text`, `#prop`, `#env` and
+    * `#now` among them.
     */
   def withDirective(name: String, directive: Directive): PsiBuilder =
     new PsiBuilder(settings.copy(directives = settings.directives :+ (name -> directive)))
@@ -160,7 +161,8 @@ private[psi] object PsiBuilder {
 /** An error in the configuration of a [[PsiBuilder]]. */
 sealed trait PsiBuildError
 
-/** A directive registered under a name already taken, the built-in `include`, `text`, `prop` and `env` included. */
+/** A directive registered under a name already taken, the built-in `include`, `text`, `prop`, `env` and `now` included.
+  */
 final case class DuplicateDirective(name: String) extends PsiBuildError
 
 /** A directive registered under a name that is disabled. */

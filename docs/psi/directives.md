@@ -8,7 +8,7 @@ import h8io.cfg.pages.Example
 A directive is `#name(arguments)`, or `#name` with none: a call the loader makes where it stands, which gives a value,
 or marked with a `*`, `#name(arguments)*`, the fields of a map among fields or the elements of a sequence among
 elements; in quotes, `{#name(arguments)}` puts what it gives in the string ([in a string](#in-a-string)). Psi has
-four, `#prop`, `#env`, `#include` and `#text`, and a program can [add its own](extending.md) or turn one off. An argument is
+five, `#prop`, `#env`, `#include`, `#text` and `#now`, and a program can [add its own](extending.md) or turn one off. An argument is
 any value a field can have, a substitution included ([arguments](#arguments)). Where a directive stands decides what
 it may give, as for a substitution: [injections](substitutions.md#injections) say how.
 
@@ -202,6 +202,49 @@ println("loads as\n\n```\n" + texts.trim + "\n```")
 
 A password written by `echo` keeps its line break: [caveats](caveats.md#text-keeps-the-final-line-break) say what to
 do about it.
+
+## The current time
+
+`#now` gives the moment the load started, in ISO 8601: a time to stamp a run with, `started: #now`, or to put in a
+name, `"report-{#now(UTC)}.csv"`.
+
+- It is written with its offset, always, and to the millisecond, three digits always: `2026-12-18T14:05:03.123+03:00`,
+  `Z` for UTC.
+- `zone`, optional, is where the moment is written: an IANA name, `Europe/Moscow`, `UTC` or `Z`, or an offset,
+  `+05:30`. With none it is the local zone, the system's. An abbreviation, `MSK` or `EST`, names no zone, being
+  ambiguous, and is an error, as a zone not known is.
+- The clock is read once a load: every `#now` of one load gives one moment, in every source, early or late.
+- It gives a string with no tag, and stands where any call does. `withClock` on the builder gives it another clock
+  than the system's, which a test fixes the moment with ([Loading](api.md#building-a-loader)).
+- It is the JVM's alone: in JavaScript its name is reserved.
+
+```scala mdoc:invisible
+// Loads the example below with a clock fixed at a moment, in Moscow
+val now = {
+  val clock = java.time.Clock.fixed(
+    java.time.Instant.parse("2026-12-18T11:05:03.123Z"), java.time.ZoneId.of("Europe/Moscow"))
+  Psi.builder.withClock(clock).build.toOption.get.parse(
+    "app.psi",
+    "started: #now\nutc: #now(UTC)\ntokyo: #now(zone: \"Asia/Tokyo\")\nreport: \"report-{#now(\"+05:30\")}.csv\"\n"
+  ).fold(_.message, _.toString)
+}
+```
+
+With the clock at 14:05:03.123 in Moscow,
+
+```
+started: #now
+utc: #now(UTC)
+tokyo: #now(zone: "Asia/Tokyo")
+report: "report-{#now("+05:30")}.csv"
+```
+
+```scala mdoc:passthrough
+println("loads as\n\n```\n" + now.trim + "\n```")
+```
+
+The local zone of a container is usually UTC, and a time does not go into a file name on Windows:
+[caveats](caveats.md#the-local-zone-of-a-container-is-utc).
 
 ## Importing YAML and HOCON
 

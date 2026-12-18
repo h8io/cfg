@@ -1,0 +1,7 @@
+3 errors in 1 source
+source.psi
+  2:10: '#now': no zone is named 'MSK'
+        hint: name a zone as Europe/Moscow, or write UTC, Z or an offset as +03:00; an abbreviation names no zone
+  3:8: '#now': no zone is named 'Mars/Olympus'
+       hint: name a zone as Europe/Moscow, or write UTC, Z or an offset as +03:00; an abbreviation names no zone
+  4:8: '#now': argument 'zone' takes a scalar, not a sequence
