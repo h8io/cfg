@@ -9,7 +9,12 @@ final class PsiLoader private[psi] (settings: Settings, transformers: Transforme
 
   private val directives: Map[String, Directive] = settings.directives.toMap
 
-  private val disabled: Set[String] = settings.disabled.toSet
+  /** Whether a source may make the loader read: not once `disableReading` turned it off. */
+  private def reading: Boolean = settings.reading
+
+  /** The disabled names, with those of the built-in directives that read when reading is turned off. */
+  private val disabled: Set[String] =
+    settings.disabled.toSet ++ (if (reading) Nil else PsiLoader.ReadingDirectives)
 
   /** The directives with the built-in ones among them, `#prop` reading the system properties as they are now. */
   private def handlers: Map[String, Directive] = {
@@ -44,7 +49,7 @@ final class PsiLoader private[psi] (settings: Settings, transformers: Transforme
     val handlers = this.handlers
     val parsed = Result.sequence(sources.map {
       case Right(source) =>
-        Expand(source, handlers, disabled, transformers, limits).map {
+        Expand(source, handlers, disabled, reading, transformers, limits).map {
           case (document, included) =>
             Some((document, source.name, included))
         }
@@ -57,7 +62,7 @@ final class PsiLoader private[psi] (settings: Settings, transformers: Transforme
         case (document, name, included) :: rest =>
           val located = rest.map { case (document, name, _) => (document, SourceLocation(name, 1, 1)) }
           val calls =
-            new Expand.Calls(handlers, disabled, transformers, limits)
+            new Expand.Calls(handlers, disabled, reading, transformers, limits)
           val tree = Merge(::((document, SourceLocation(name, 1, 1)), located))
           val (merged, late) = Resolve.within(tree.value, limits, calls)
           // merging and resolving go by key, not by source: the errors are put back in the order of the sources,
@@ -79,7 +84,10 @@ private[psi] object PsiLoader {
   def DefaultDepthLimit: Int = 128
 
   /** The names of the built-in directives, which no handler may take. */
-  val BuiltInDirectives: Seq[String] = Seq("include", "prop", "env")
+  val BuiltInDirectives: Seq[String] = Seq("include", "text", "prop", "env")
+
+  /** The names of the built-in directives that read, which `disableReading` disables. */
+  val ReadingDirectives: Seq[String] = Seq("include", "text")
 
   /** The names of the built-in transformers, which no handler may take. */
   val BuiltInTransformers: Seq[String] = Seq("join")

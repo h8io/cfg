@@ -15,19 +15,21 @@ private[psi] object Include extends Directive {
   def parameters: Seq[Parameter] = Target.parameters
 
   def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
-    find(arguments, Extensions, context.url)(context.parse).map(_.getOrElse(Fragment.None))
+    context.find(arguments, Extensions)(context.parse).map(_.getOrElse(Fragment.None))
 
   /** Psi's extensions, in the order a file or a resource with none is looked for with them. */
   val Extensions: Seq[String] = Seq(".Ψ", ".ψ", ".psi")
 
   /** The target `arguments` name, opened by `open` (`DirectiveContext.find`): the first candidate it opens, a file or a
-    * resource with no extension looked for with each of `extensions`, a relative file against `base`; none when no
-    * candidate is there and the target is optional.
+    * resource with no extension looked for with each of `extensions`, as written with none, a relative file against
+    * `base`; none when no candidate is there and the target is optional. Unless the loader `reads`, a target written
+    * right cannot be read, optional or not, and nothing is looked for: whether a file is there is not told either.
     */
-  def find[A](arguments: Node.IMap[Id.Root], extensions: Seq[String], base: Option[URL])(
+  def find[A](arguments: Node.IMap[Id.Root], extensions: Seq[String], base: Option[URL], reads: Boolean)(
       open: URL => Either[IOException, A]): Either[DirectiveError, Option[A]] =
     for {
       written <- this.written(arguments)
+      _ <- if (reads) Right(()) else Left(IncludeUnreadable(written._2, new ReadingDisabled))
       candidates <- urls(written._1, written._2, extensions, base)
       found <- opened(written._2, candidates, written._3)(open)
     } yield found
@@ -78,9 +80,11 @@ private[psi] object Include extends Directive {
   /** What a resource is looked for with: the thread's context class loader, or with none the one that loaded Psi. */
   def classLoader: ClassLoader = Option(Thread.currentThread.getContextClassLoader).getOrElse(getClass.getClassLoader)
 
-  /** A path or a name with no extension, with each of `extensions`; one with an extension, as it is. */
+  /** A path or a name with no extension, with each of `extensions`; one with an extension, or with none to try, as it
+    * is.
+    */
   private def extended(target: String, extension: Boolean, extensions: Seq[String]): List[String] =
-    if (extension) target :: Nil
+    if (extension || extensions.isEmpty) target :: Nil
     else extensions.toList.map(target + _)
 
   /** A path: absolute, a file; relative, against the including source's URL, or the working directory with none. */

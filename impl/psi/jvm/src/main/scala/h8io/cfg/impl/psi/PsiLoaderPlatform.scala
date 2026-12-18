@@ -7,7 +7,7 @@ import java.net.URL
 import scala.annotation.varargs
 import scala.jdk.CollectionConverters.*
 
-/** The JVM's part of [[PsiLoader]]: sources read from URLs, the class path's among them, and `#include`. */
+/** The JVM's part of [[PsiLoader]]: sources read from URLs, the class path's among them, `#include` and `#text`. */
 trait PsiLoaderPlatform {
   private[psi] def limits(): Limits
 
@@ -15,7 +15,7 @@ trait PsiLoaderPlatform {
       : Either[PsiErrors, Node.IMap[Id.Root]]
 
   /** The built-in directives that read sources. */
-  private[psi] def platformDirectives: Seq[(String, Directive)] = Seq(Include.name -> Include)
+  private[psi] def platformDirectives: Seq[(String, Directive)] = Seq(Include.name -> Include, Text.name -> Text)
 
   /** Loads and merges the sources at `urls`, in order, each named in locations by its URL as given. */
   @varargs def apply(urls: URL*): Either[PsiErrors, Node.IMap[Id.Root]] = read(urls.map(Right(_)))

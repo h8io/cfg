@@ -343,6 +343,14 @@ only that one ([importing](directives.md#importing-yaml-and-hocon)). Typesafe Co
 one of them, `.conf` over `.json` over `.properties`. To have that, write one `#hocon` for each, with its extension, in
 that order from `.properties` to `.conf`, so that the later wins, and `optional: true` on those that may be missing.
 
+## `#text` keeps the final line break
+
+`#text` gives a file's text as it is ([a file as a value](directives.md#a-file-as-a-value)), and `echo s3cr3t >
+db_password` writes `s3cr3t` and a line break: the password read is seven characters, and a login with it fails with
+nothing to show why. Write the file with none, `printf %s s3cr3t > db_password`, as Kubernetes writes the keys of a
+secret, or drop it with a transformer of the program's in a string, `"{#text(file: db_password); trim}"`, `trim`
+being registered with [`withTransformer`](extending.md); none is built in.
+
 ## Two references setting one key
 
 `standard()` and `withReferences` merge every `reference` on the class path, those of one name in the order of the

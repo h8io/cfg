@@ -374,6 +374,37 @@ class DirectiveTest extends AnyFlatSpec with Matchers {
     found.reverse shouldBe List(Right(Some("x")), Right(None))
   }
 
+  it should "refuse to read once reading is turned off, telling nothing of what is there" in {
+    var results: List[Any] = Nil
+    val reading = directive("reading", Target.parameters*) { (arguments, context) =>
+      val there = context.url.getOrElse(fail("no URL"))
+      results = List(
+        context.find(arguments, Nil)(url => Right(url)),
+        context.read(there).left.map(_.toString),
+        context.parse(there).left.map(_.toString))
+      Right(Fragment.None)
+    }
+    val off =
+      Psi.builder.withDirective("reading", reading._2).disableReading.build.fold(e => fail(e.toString), identity)
+    val dir = Files.createTempDirectory("psi")
+    write(dir, "a.psi", "a: 1")
+    def tried(call: String): List[Any] = {
+      results = Nil
+      off(write(dir, "app.psi", call).toUri.toURL).isRight shouldBe true
+      results
+    }
+    val refused = Left("reading is turned off in this loader")
+    for (target <- List("a.psi", "missing.psi"))
+      tried("#reading(file: \"" + target + "\", optional: true)*") match {
+        case List(Left(IncludeUnreadable(`target`, cause)), `refused`, `refused`) =>
+          cause shouldBe a[ReadingDisabled]
+          DirectiveFailed(at(1, 1), "reading", IncludeUnreadable(target, cause)).message should endWith(
+            target + " cannot be read: reading is turned off in this loader")
+        case other => fail(other.toString)
+      }
+    tried("#reading(file: x, url: y)*").head shouldBe Left(IncludeTargets(List("file", "url")))
+  }
+
   "A fragment a handler built" should "count its nodes against the node limit, grafts after them" in {
     val three = node("p: 1\nq: 2")
     val giving = directive("three")((_, _) => Right(Fragment(three)))

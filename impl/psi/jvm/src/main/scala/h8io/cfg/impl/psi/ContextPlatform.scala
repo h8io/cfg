@@ -13,6 +13,9 @@ private[psi] trait ContextPlatform extends DirectiveContextPlatform {
 
   protected def budget: ReadBudget
 
+  /** Whether the loader reads: once `disableReading` turned it off, every read fails as [[ReadingDisabled]]. */
+  protected def reads: Boolean
+
   protected def nested(source: Source): Fragment
 
   /** The name of a source read from `name`, hidden when a secret named it. */
@@ -20,22 +23,27 @@ private[psi] trait ContextPlatform extends DirectiveContextPlatform {
 
   def url: Option[URL] = current.url
 
-  def parse(url: URL): Either[IOException, Fragment] = {
-    val name = named(url.toString)
-    Source.read(name, url, budget) match {
-      case Right(Some(source)) => Right(nested(source))
-      // the load's budget gone, which the load reports: nothing to give, and no error of the fragment's
-      case Right(None) =>
-        Right(Fragment.Parsed(AST.Document(Vector.empty), SourceLocation(name, 1, 1), Nil, Nil))
-      case Left(SourceUnreadable(_, cause)) => Left(cause)
-      case Left(error) =>
-        Right(Fragment.Parsed(AST.Document(Vector.empty), SourceLocation(name, 1, 1), error :: Nil, Nil))
+  def parse(url: URL): Either[IOException, Fragment] =
+    if (!reads) Left(new ReadingDisabled)
+    else {
+      val name = nameOf(url)
+      Source.read(name, url, budget) match {
+        case Right(Some(source)) => Right(nested(source))
+        // the load's budget gone, which the load reports: nothing to give, and no error of the fragment's
+        case Right(None) =>
+          Right(Fragment.Parsed(AST.Document(Vector.empty), SourceLocation(name, 1, 1), Nil, Nil))
+        case Left(SourceUnreadable(_, cause)) => Left(cause)
+        case Left(error) =>
+          Right(Fragment.Parsed(AST.Document(Vector.empty), SourceLocation(name, 1, 1), error :: Nil, Nil))
+      }
     }
-  }
 
   def find[A](arguments: Node.IMap[Id.Root], extensions: Seq[String])(
       open: URL => Either[IOException, A]): Either[DirectiveError, Option[A]] =
-    Include.find(arguments, extensions, url)(open)
+    Include.find(arguments, extensions, url, reads)(open)
 
-  def read(url: URL): Either[IOException, Option[Array[Byte]]] = Source.bytes(named(url.toString), url, budget)
+  def read(url: URL): Either[IOException, Option[Array[Byte]]] =
+    if (reads) Source.bytes(nameOf(url), url, budget) else Left(new ReadingDisabled)
+
+  def nameOf(url: URL): String = named(url.toString)
 }

@@ -932,8 +932,9 @@ motd: #text(resource: "motd.txt", optional: true)       // not there: the field 
 - **The text is the file's as it is**, the user's call: its bytes decoded as UTF-8 and nothing
   changed but a byte order mark at its start, skipped as at the start of a source (§3), being how
   the file is encoded and not what it says — a final line break, `\r\n`, U+FEFF past the start and
-  any other character stay in the value, as they stay in what `#env` gives. So `echo pw > pw` gives `pw` and a line break, and dropping it
-  takes a transformer of the program's (§9); `caveats.md` says so. A file that is not UTF-8 is an
+  any other character stay in the value, as they stay in what `#env` gives. So `echo pw > pw`
+  gives `pw` and a line break, and dropping it takes a transformer of the program's (§9);
+  `caveats.md` says so. A file that is not UTF-8 is an
   error, optional or not. Binary content waits for a case: a parameter for it, `encoding: base64`
   say, added later, breaks no file.
 - **A scalar with no tag**, located at the call with the file behind it (§10): `app.psi:1:7
@@ -4013,3 +4014,10 @@ Fixed on a fifth review, put to the user with the fixes:
   knows `#include`'s; `@h8io/psi` unchanged, nothing being read there; the docs: `directives.md`,
   `caveats.md` (the final line break), `extending.md` (another example), `api.md` (the switch),
   `editors.md`; the editor plugins: `text` among the directive names they complete.
+- **Found in coding it**, mine, in the same PR: the context names what it reads, `nameOf(url)`,
+  the URL or `***` where a secret named the target or the source the call stands in, as
+  `#include` names a source it reads; `#text` is located and reports by it, where the URL would
+  have shown a secret's directory. A target searched for with no extensions, `find(arguments,
+  Nil)`, is read as written, where it found nothing. `Psi.check` needs nothing: it runs no
+  directive, and knows none's parameters. `#yaml` and `#hocon` still name what they read by its
+  URL, which a call in a source a secret named shows: left for the user to decide.

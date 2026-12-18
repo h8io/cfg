@@ -14,7 +14,9 @@ A handler declares its parameters and gets the arguments as a map keyed by them,
 reads one as text, an error for anything but a scalar, which a handler that takes text gives back. It also gets a
 context: where the call stands, the name and URL of the source holding it, a way to parse another Psi source, a search
 for the target its arguments name as `#include`'s do, each candidate opened by a function of the handler's (`find`,
-with `Target.parameters`), and a way to read a URL's bytes under the load's limits on reading (`read`). It gives back
+with `Target.parameters`), a way to read a URL's bytes under the load's limits on reading (`read`), and the name what it reads goes by
+(`nameOf`). A loader built with [`disableReading`](api.md#building-a-loader) reads nothing through it: `find` fails as
+a target that cannot be read, and `parse` and `read` as `ReadingDisabled`. It gives back
 an error of its own or a `Fragment`: a Psi source the context parsed, any `cfg` node, `Fragment(node)`, or nothing,
 `Fragment.None`, which adds no field among fields, leaves the field or element out as a value, and is the empty
 string in quotes, `{#name(…)}`, where anything but a scalar `Node` is an error. The nodes of a
@@ -25,30 +27,34 @@ A [secret](secrets.md) among the arguments makes all a handler gives secret, eac
 argument back; a handler gives a secret of its own as a `Node.IScalar.Secret`. A handler given a secret that fails is
 reported by its name and place alone, its error left out, as it may quote the secret; a transformer is too.
 
-This one reads a text file as one value, its target written as `#include`'s is; `cfg-psi-yaml` and `cfg-psi-hocon`
-are built the same way ([Directives](directives.md#importing-yaml-and-hocon)):
+This one reads a binary file, a keystore say, as one value, its bytes in Base64, which `#text` leaves to a program;
+its target is written as `#include`'s is, and `cfg-psi-yaml` and `cfg-psi-hocon` are built the same way
+([Directives](directives.md#importing-yaml-and-hocon)). `nameOf` gives the name what it read goes by, `***` when a
+secret named it, which is what the value's location names:
 
 ```scala mdoc:silent:reset-object
 import h8io.cfg.{Id, Node}
 import h8io.cfg.impl.psi.*
 
-import java.nio.charset.{CharacterCodingException, CodingErrorAction, StandardCharsets}
-import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 
-final case class NotText(source: String) extends DirectiveError {
-  def message: String = source + " is not UTF-8 text"
+final case class EmptyFile(source: String) extends DirectiveError {
+  def message: String = source + " is empty"
 }
 
-object Text extends Directive {
+object Binary extends Directive {
   def parameters: Seq[Parameter] = Target.parameters
 
   def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
-    // each candidate opened in turn, a URL from elsewhere not there when reading it fails as not found
-    context.find(arguments, Seq(".txt"))(url => context.read(url).map(_.map(url -> _))).flatMap {
+    // no extension looked for; each candidate opened in turn, a URL from elsewhere not there when reading it fails
+    // as not found
+    context.find(arguments, Nil)(url => context.read(url).map(_.map(url -> _))).flatMap {
       case Some(Some((url, bytes))) =>
-        val decoder = StandardCharsets.UTF_8.newDecoder.onMalformedInput(CodingErrorAction.REPORT)
-        try Right(Fragment(Node.IScalar.Plain(Id.Root, None, decoder.decode(ByteBuffer.wrap(bytes)).toString, context.location)))
-        catch { case _: CharacterCodingException => Left(NotText(url.toString)) }
+        val name = context.nameOf(url)
+        if (bytes.isEmpty) Left(EmptyFile(name))
+        else Right(Fragment(Node.IScalar.Plain(Id.Root, None, Base64.getEncoder.encodeToString(bytes),
+          SourceLocation(name, 1, 1))))
       // an optional target not there, or the load's limit on reading gone, which the load reports
       case _ => Right(Fragment.None)
     }
@@ -61,7 +67,7 @@ and reaches the program that loads. A node a fragment brings keeps its own locat
 
 An error is compared by value: a source included from two places is parsed twice, its calls with it, and two errors
 equal at one call are reported once. One holding an exception, which equals only itself, would be reported twice, so
-the example keeps the exception's text instead.
+a handler keeps the exception's text instead.
 
 ## Transformers
 
@@ -176,7 +182,7 @@ object Hex extends Transformer[Int, String] {
 ```scala mdoc:silent
 val loader =
   Psi.builder
-    .withDirective("text", Text)
+    .withDirective("binary", Binary)
     .withTransformer("base64", Base64Text)
     .withTransformer("pad", Pad)
     .withTransformer("hex", Hex)
@@ -190,20 +196,20 @@ val loader =
 val app = {
   val dir = java.nio.file.Files.createTempDirectory("psi")
   def write(name: String, text: String) = java.nio.file.Files.write(dir.resolve(name), text.getBytes("UTF-8"))
-  write("motd.txt", "Hello")
+  write("key.bin", "Hello")
   write(
     "app.psi",
-    "motd: #text(file: motd)\nport: 5432\npadded: \"{$port; pad(8, with: 0)}\"\n" +
+    "key: #binary(file: key.bin)\nport: 5432\npadded: \"{$port; pad(8, with: 0)}\"\n" +
       "address: \"0x{$port; hex ~> pad(8, with: 0)}\"\n" +
       "greeting: \"\"\"; base64\n  aGVsbG8sIHdvcmxk\n  \"\"\"\n")
   dir.resolve("app.psi").toUri.toURL
 }
 ```
 
-With `motd.txt` holding `Hello`, and `app.psi` next to it:
+With `key.bin` holding the bytes of `Hello`, and `app.psi` next to it:
 
 ```
-motd: #text(file: motd)
+key: #binary(file: key.bin)
 port: 5432
 padded: "{$port; pad(8, with: 0)}"
 address: "0x{$port; hex ~> pad(8, with: 0)}"
@@ -234,8 +240,8 @@ A builder reports every error of its configuration at once:
 
 ```scala mdoc
 Psi.builder
-  .withDirective("text", Text)
-  .withDirective("text", Text)
+  .withDirective("binary", Binary)
+  .withDirective("binary", Binary)
   .withTransformer("base64", Base64Text)
   .withTransformer("base64", Base64Text)
   .withTransformer("join", Pad)
