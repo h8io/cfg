@@ -147,4 +147,25 @@ class HoconTest extends AnyFlatSpec with Matchers {
   "HoconInvalid" should "say what Typesafe Config said" in {
     HoconInvalid("a.conf", "broken").message shouldBe "a.conf cannot be read as HOCON: broken"
   }
+
+  "#hocon in a source read from where a secret names it" should "name no file in its locations, early or late" in {
+    val dir = directory("inner.psi" -> "n: s.conf\na: #hocon(file: s.conf)\nl: #hocon(file: $.n)", "s.conf" -> "k: v")
+    val app = Files.write(
+      dir.resolve("app.psi"),
+      ("x: #include(url: !\"" + dir.resolve("inner.psi").toUri.toString + "\")").getBytes(StandardCharsets.UTF_8))
+    loader(app.toUri.toURL).fold(e => fail(e.message), x => x)("x") match {
+      case x: Node.IMap[?] =>
+        for (key <- List("a", "l"))
+          x(key) match {
+            case m: Node.IMap[?] =>
+              m("k") match {
+                case k: Node.IScalar.Secret[?] =>
+                  k.location.description should (include("***") and not include dir.getFileName.toString)
+                case other => fail(other.toString)
+              }
+            case other => fail(other.toString)
+          }
+      case other => fail(other.toString)
+    }
+  }
 }

@@ -131,7 +131,7 @@ class TextTest extends AnyFlatSpec with Matchers {
       case s: Node.IMap[?] =>
         s("t") match {
           case t: Node.IScalar.Secret[?] =>
-            t.location shouldBe DirectiveLocation(SourceLocation("***", 1, 4), "text", SourceLocation("***", 1, 1))
+            t.location shouldBe DirectiveLocation(SourceLocation("***", 1, 4), "text", HiddenOrigin)
           case other => fail(other.toString)
         }
       case other => fail(other.toString)

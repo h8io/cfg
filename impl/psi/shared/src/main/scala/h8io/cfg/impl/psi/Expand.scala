@@ -275,7 +275,8 @@ private[psi] final class Expand private (
             case Some(arguments) =>
               handed(call, arguments).fold(none) { handed =>
                 val secret = masking > 0 || Expand.holds(handed)
-                invoke(call, directive, handed, stack, base, secret).fold(none)(early(_, secret))
+                // what it gives in a source a secret named names no origin either, the source's name hidden
+                invoke(call, directive, handed, stack, base, secret).fold(none)(early(_, secret || stack.head.hidden))
               }
             case None => none
           }
@@ -441,7 +442,7 @@ private[psi] object Expand {
       val bound = late.bound.get
       val secret = bound.marked || holds(arguments)
       val fragment = expand.invoke(late, bound.directive, arguments, bound.stack, base, secret)
-      val value = fragment.fold(none)(put(expand, _, secret))
+      val value = fragment.fold(none)(put(expand, _, secret || bound.stack.head.hidden))
       Made(value, expand.errors.toList, expand.included.toList)
     }
 

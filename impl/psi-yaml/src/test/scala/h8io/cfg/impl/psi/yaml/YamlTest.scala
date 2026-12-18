@@ -184,6 +184,27 @@ class YamlTest extends AnyFlatSpec with Matchers {
     }
   }
 
+  "#yaml in a source read from where a secret names it" should "name no file in its locations, early or late" in {
+    val dir = directory("inner.psi" -> "n: s.yaml\na: #yaml(file: s.yaml)\nl: #yaml(file: $.n)", "s.yaml" -> "k: v")
+    val app = Files.write(
+      dir.resolve("app.psi"),
+      ("x: #include(url: !\"" + dir.resolve("inner.psi").toUri.toString + "\")").getBytes(StandardCharsets.UTF_8))
+    loader()(app.toUri.toURL).fold(e => fail(e.message), x => x)("x") match {
+      case x: Node.IMap[?] =>
+        for (key <- List("a", "l"))
+          x(key) match {
+            case m: Node.IMap[?] =>
+              m("k") match {
+                case k: Node.IScalar.Secret[?] =>
+                  k.location.description should (include("***") and not include dir.getFileName.toString)
+                case other => fail(other.toString)
+              }
+            case other => fail(other.toString)
+          }
+      case other => fail(other.toString)
+    }
+  }
+
   "YamlInvalid" should "say what the parser said" in {
     YamlInvalid("a.yaml", "broken").message shouldBe "a.yaml cannot be read as YAML: broken"
   }
