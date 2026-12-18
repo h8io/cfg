@@ -798,7 +798,8 @@ can instead *disable* a name, whether a handler for it exists or not: a call of 
 rather than misspelled. Disabling is final. Registering a disabled name, before or after disabling
 it, is an error when the loader is built, so a handler cannot bring a directive back; disabling a
 name twice counts once. A loader for input it does not trust turns reading off as a whole instead,
-`disableReading` (below), which disables `#include` and `#text` and every read through the context.
+`disableReading` (below), which disables `#include`, `#text` and `#base64` and every read through the
+context.
 Both restrictions can be lifted later without breaking a v1 file.
 
 **The loader is built by a builder** (session 19): `Psi.builder.withDirective(name, handler)
@@ -873,8 +874,8 @@ its own when none is written, as a tag before a whole-value `$path` does with th
 `a: @t #include(…)`. Before an injection among fields or elements, `#d(…)*`, a tag is an error, the
 fields and elements keeping their own, and after a key, `a: @t #d(…)*`, it goes to the node made (§9).
 
-`#include` is built in, reserved and possibly disabled (above), as `#text`, `#prop`, `#env` and
-`#now` are (below):
+`#include` is built in, reserved and possibly disabled (above), as `#text`, `#base64`, `#prop`,
+`#env` and `#now` are (below):
 
 ```
 #include(file: "conf.d/extra")*             // relative to the including file's URL
@@ -935,8 +936,7 @@ motd: #text(resource: "motd.txt", optional: true)       // not there: the field 
   any other character stay in the value, as they stay in what `#env` gives. So `echo pw > pw`
   gives `pw` and a line break, and dropping it takes a transformer of the program's (§9);
   `caveats.md` says so. A file that is not UTF-8 is an
-  error, optional or not. Binary content waits for a case: a parameter for it, `encoding: base64`
-  say, added later, breaks no file.
+  error, optional or not. Binary content is `#base64`'s (below), session 63 taking it out of `#text`.
 - **A scalar with no tag**, located at the call with the file behind it (§10): `app.psi:1:7
   (#text from motd:1:1)`. It marks nothing of its own: a secret is written `!#text(…)`, as a secret
   from the environment is `!#env(…)`, and standing in a value marked `!` the call names no origin,
@@ -947,12 +947,36 @@ motd: #text(resource: "motd.txt", optional: true)       // not there: the field 
   one.
 - **In JavaScript** no file is read: `#text`, as `#include`, is not there, its name reserved.
 
+**`#base64`** (session 63), the user's idea, is built in too: any file read where the call stands,
+its bytes in Base64 as one scalar — a keystore, `.p12` or `.jks`, a certificate in DER, a key,
+what a program decodes back to bytes, and how Kubernetes writes a secret's data.
+
+```
+keystore: !#base64(file: "tls/store.p12")               // a secret, as `!#text(…)` is
+trust: #base64(resource: "trust.jks", optional: true)   // not there: the field is left out
+```
+
+- **The target is written as `#text`'s is** (above): as `#include`'s, with no extension looked for.
+- **The bytes as they are**: nothing skipped, a byte order mark included, nothing checked; an empty
+  file gives the empty string.
+- **The standard Base64 of RFC 4648**, mine: the alphabet with `+` and `/`, padded with `=`, on one
+  line — what Java's `Base64.getDecoder`, JavaScript's `atob` and `base64 -d` read. The URL-safe
+  alphabet and MIME's lines of 76 characters wait for a case: a parameter for either, added later,
+  breaks no file, though not one named `url`, a target's.
+- **A scalar with no tag**, located at the call with the file behind it (§10), `app.psi:1:11
+  (#base64 from store.p12:1:1)`, marking nothing of its own: a secret is written `!#base64(…)`,
+  as what such a file holds usually is. Where it stands it does what any call does, as `#text`.
+- **Its size** is a third more than the file's, and nothing bounds it but the read limit (§11),
+  which counts the file's bytes.
+- **In JavaScript** no file is read: `#base64`, as `#text`, is not there, its name reserved.
+
 **Reading turned off** (session 61), the user's call: `disableReading` on the builder is the one
 switch a loader for input it does not trust needs, where disabling `include` by name would let in
 every directive that reads and is added later, `#text` the first.
 
-- It disables `#include` and `#text`, a call of either a `DisabledDirective`, as
-  `disableDirective` of each would, and as final: neither name can be registered anyway.
+- It disables `#include`, `#text` and `#base64` (session 63), a call of any a
+  `DisabledDirective`, as `disableDirective` of each would, and as final: no such name can be
+  registered anyway.
 - It turns off the context's reading (above), the search for a target and the reading of a URL's
   bytes, for every handler, mine: a loader's `#yaml`, `#hocon` or one of the program's own reads
   nothing either, the context failing it as a target that cannot be read, with a message saying
@@ -4097,3 +4121,25 @@ Fixed on a fifth review, put to the user with the fixes:
   JVM's part of the loader. The zone is read as written: `UTC`, `Z` or an offset, `+` or `-` first,
   or a name with a `/`, which every IANA name but those two has; the rest, `EST` and `GMT` among
   them, which the JVM would take, is `UnknownZone`.
+
+### Session 63 — 2026-12-18
+
+- **`#base64`** (§6), the user's idea: as `#text`, but any file, its bytes in Base64 as one scalar.
+  Settled with the user:
+  - **The name**, mine, taken: `#base64` says how the file reaches the value, as `#text`, `#yaml`
+    and `#hocon` do. Rejected: `#text(…, encoding: base64)`, the parameter session 61 left room
+    for, which would make `#text`, the file's text as it is, also what is no text, its byte order
+    mark rule meaningless there; `#binary` and `#bytes`, which name what the file holds and not
+    what the value is.
+  - Mine, taken with it: built in, its name fixed, for the reason session 61 gives; the target as
+    `#text`'s; the bytes as they are; standard Base64 padded on one line, the URL-safe alphabet and
+    MIME's lines waiting for a case; no secret of its own; `disableReading` disabling it, a third
+    built-in that reads; JavaScript without it, the name reserved.
+  - **The example of `docs/psi/extending.md`**, the `#binary` directive session 61 put there, which
+    did what `#base64` now does: the user's pick of the ones I offered, `#hostname`, the host's
+    name or its first label, which reads nothing, its lookup given so that a test fixes it.
+- **What follows**: `impl/psi`: `#base64`, its tests and `ReadLimitTest` (a read counted); the
+  docs: `directives.md`, `api.md`, `editors.md`, `secrets.md`, `extending.md`, the npm README; the
+  editor plugins: `base64` among the directive names they complete. Design and code in one PR, the
+  user's call.
+

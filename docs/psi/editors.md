@@ -25,8 +25,8 @@ the syntax as `cfg-psi` does, with its messages and hints, and both follow its r
 
 - [Secrets](secrets.md), the mark `!`, are newer than both plugins: until one follows the release of `cfg-psi` that
   reads them, it shows `!"…"` as an error, and a block marked `key: !` as a value `!`.
-- [`#text`](directives.md#a-file-as-a-value) and [`#now`](directives.md#the-current-time) are newer than both plugins
-  too: until one follows the release that adds them, it does not complete their names after `#`.
+- [`#text`](directives.md#a-file-as-a-value), [`#base64`](directives.md#a-file-in-base64) and
+  [`#now`](directives.md#the-current-time) are newer than both plugins too: until one follows the release that adds them, it does not complete their names after `#`.
 
 An editor checks a source alone, as it is written: it reads no other file and runs no directive. So:
 

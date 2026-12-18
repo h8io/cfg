@@ -65,6 +65,15 @@ class ReadLimitTest extends AnyFlatSpec with Matchers {
     errors(loader(size + 7)(url(main))) shouldBe List(ReadLimitExceeded(url(token).toString, size + 7))
   }
 
+  it should "count the files #base64 reads" in {
+    val dir = Files.createTempDirectory("psi")
+    val key = write(dir, "key", "abcd")
+    val main = write(dir, "main.psi", "a: #base64(file: key)\nb: #base64(file: key)")
+    val size = Files.size(main).toInt
+    loader(size + 8)(url(main)).map(_.size) shouldBe Right(2)
+    errors(loader(size + 7)(url(main))) shouldBe List(ReadLimitExceeded(url(key).toString, size + 7))
+  }
+
   it should "count the entry of a jar it reads, and the whole of a jar it fetches" in {
     val dir = Files.createTempDirectory("psi")
     val jar = dir.resolve("c.jar")

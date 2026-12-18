@@ -86,10 +86,10 @@ private[psi] object PsiLoader {
   def DefaultDepthLimit: Int = 128
 
   /** The names of the built-in directives, which no handler may take. */
-  val BuiltInDirectives: Seq[String] = Seq("include", "text", "prop", "env", "now")
+  val BuiltInDirectives: Seq[String] = Seq("include", "text", "base64", "prop", "env", "now")
 
   /** The names of the built-in directives that read, which `disableReading` disables. */
-  val ReadingDirectives: Seq[String] = Seq("include", "text")
+  val ReadingDirectives: Seq[String] = Seq("include", "text", "base64")
 
   /** The names of the built-in transformers, which no handler may take. */
   val BuiltInTransformers: Seq[String] = Seq("join")

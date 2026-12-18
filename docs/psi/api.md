@@ -26,7 +26,7 @@ val loaded = Psi.parse("app.psi", "server { host: localhost, port: 8080 }")
 
 `cfg-psi` is built for Scala.js too (`"io.h8" %%% "cfg-psi"`), where no URL is read: `Psi.parse`, `Psi.check` and
 `Psi.builder` are there, with directives and transformers of a program's own; `Psi(urls*)`, `Psi.standard()`,
-`Psi.withReferences`, the URL methods of `DirectiveContext` and `Target` are not. Neither are `#include`, `#text` and `#now`, JavaScript
+`Psi.withReferences`, the URL methods of `DirectiveContext` and `Target` are not. Neither are `#include`, `#text`, `#base64` and `#now`, JavaScript
 having no `java.time` for the last: a call to any is an unknown directive, and their names stay reserved, so that a source means the same wherever it is loaded. `#prop`
 and `#env` read what `withSystemProperties` and `withEnvironment` give, JavaScript having almost no system properties
 and no environment of its own. A character an error points at is written by its code alone, `U+00A0`, with no name.
@@ -118,7 +118,7 @@ Psi.check("app.psi", "a: 1\nb:c\nd: $nowhere")
 | `withSystemProperties(map)` | gives `#prop` the properties of `map` rather than `sys.props` |
 | `withEnvironment(map)` | gives `#env` the variables of `map` rather than `sys.env` |
 | `withClock(clock)` | gives `#now` a `java.time.Clock` rather than the system's, read once a load, its zone the one `#now` writes in when the call names none: a test fixes the moment through it; the JVM's alone |
-| `disableReading` | turns reading off for good, as a loader for input it does not trust needs: `#include` and `#text` are disabled, and no directive reads through its context, `#yaml` and `#hocon` included; what the loader is given itself, `apply(urls*)` and the class path, is read as before |
+| `disableReading` | turns reading off for good, as a loader for input it does not trust needs: `#include`, `#text` and `#base64` are disabled, and no directive reads through its context, `#yaml` and `#hocon` included; what the loader is given itself, `apply(urls*)` and the class path, is read as before |
 | `disableDirective(name)` | turns a directive off for good, as a loader for input it does not trust turns off `env` |
 | `withDepthLimit(n)` | limits depth to `n` rather than 128: lower for a thread with a smaller stack than the JVM's default, higher only on a larger one, since a load deeper than its thread's stack holds overflows it |
 | `withReadLimit(bytes, time)` | limits reading the sources of a load, every read counted, rather than to 10 000 000 bytes and 60 seconds; `time` a `FiniteDuration` |
@@ -129,7 +129,7 @@ Psi.check("app.psi", "a: 1\nb:c\nd: $nowhere")
 | `withDefaultEncoder(encoder)` | adds the default encoder of the type it takes, put after a formatter whose last link gives that type ([Extending](extending.md#transformers)) |
 
 `build` gives the `PsiLoader`, with `apply(urls*)`, `parse(name, text)` and `check(name, text)` as `Psi` has, or every error of its
-configuration at once: a name registered twice, the built-in directives `include`, `text`, `prop`, `env` and `now` and the built-in
+configuration at once: a name registered twice, the built-in directives `include`, `text`, `base64`, `prop`, `env` and `now` and the built-in
 transformer `join` included,
 a disabled name registered, a parameter declared twice, a second default of a type, the built-in decoder of `String`
 included, a default declaring a parameter or refusing to be called with none, a depth limit

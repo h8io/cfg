@@ -8,8 +8,8 @@ import java.time.Clock
 import scala.annotation.varargs
 import scala.jdk.CollectionConverters.*
 
-/** The JVM's part of [[PsiLoader]]: sources read from URLs, the class path's among them, `#include`, `#text` and
-  * `#now`.
+/** The JVM's part of [[PsiLoader]]: sources read from URLs, the class path's among them, `#include`, `#text`, `#base64`
+  * and `#now`.
   */
 trait PsiLoaderPlatform {
   private[psi] def limits(): Limits
@@ -24,6 +24,7 @@ trait PsiLoaderPlatform {
     Seq(
       Include.name -> Include,
       Text.name -> Text,
+      Base64File.name -> Base64File,
       Now.name -> new Now(settings.clock.getOrElse(Clock.systemDefaultZone())))
 
   /** Loads and merges the sources at `urls`, in order, each named in locations by its URL as given. */

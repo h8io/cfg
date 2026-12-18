@@ -8,7 +8,7 @@ import h8io.cfg.pages.Example
 A directive is `#name(arguments)`, or `#name` with none: a call the loader makes where it stands, which gives a value,
 or marked with a `*`, `#name(arguments)*`, the fields of a map among fields or the elements of a sequence among
 elements; in quotes, `{#name(arguments)}` puts what it gives in the string ([in a string](#in-a-string)). Psi has
-five, `#prop`, `#env`, `#include`, `#text` and `#now`, and a program can [add its own](extending.md) or turn one off. An argument is
+six, `#prop`, `#env`, `#include`, `#text`, `#base64` and `#now`, and a program can [add its own](extending.md) or turn one off. An argument is
 any value a field can have, a substitution included ([arguments](#arguments)). Where a directive stands decides what
 it may give, as for a substitution: [injections](substitutions.md#injections) say how.
 
@@ -202,6 +202,43 @@ println("loads as\n\n```\n" + texts.trim + "\n```")
 
 A password written by `echo` keeps its line break: [caveats](caveats.md#text-keeps-the-final-line-break) say what to
 do about it.
+
+## A file in Base64
+
+`#base64` reads a file where it stands, any file, and gives its bytes in Base64 as one scalar: a keystore, `.p12` or
+`.jks`, a certificate in DER, a key, anything a program decodes back to bytes.
+
+- The target is written as `#include`'s: `file`, `resource` or `url`, and `optional`. No extension is looked for.
+- The bytes are taken as they are, a byte order mark included, and written in the standard alphabet, `+` and `/`,
+  padded with `=`, on one line: what Java's `Base64.getDecoder`, JavaScript's `atob` and `base64 -d` read. An empty
+  file gives the empty string.
+- It gives a string with no tag, and is a secret only when marked: `!#base64(…)`, as what such a file holds usually is.
+- It stands where any call does: as a value, in a string, early or late.
+
+```scala mdoc:invisible
+// Writes the file of the example below, and loads the Psi one
+val encoded = {
+  val dir = java.nio.file.Files.createTempDirectory("psi")
+  java.nio.file.Files.write(dir.resolve("store.p12"), Array(0x30, 0x82, 0x0a, 0xff, 0x02, 0x01, 0x03).map(_.toByte))
+  java.nio.file.Files.write(
+    dir.resolve("app.psi"),
+    "keystore: !#base64(file: store.p12)\ntrust: #base64(file: trust.p12, optional: true)\n".getBytes("UTF-8"))
+  Psi(dir.resolve("app.psi").toUri.toURL).fold(_.message, _.toString)
+}
+```
+
+With `store.p12` next to it, and no `trust.p12`,
+
+```
+keystore: !#base64(file: store.p12)
+trust: #base64(file: trust.p12, optional: true)
+```
+
+```scala mdoc:passthrough
+println("loads as\n\n```\n" + encoded.trim + "\n```")
+```
+
+the keystore written `!"***"`, being a secret; the program reads it as `MIIK/wIBAw==` and decodes it.
 
 ## The current time
 

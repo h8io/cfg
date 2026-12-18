@@ -27,39 +27,53 @@ A [secret](secrets.md) among the arguments makes all a handler gives secret, eac
 argument back; a handler gives a secret of its own as a `Node.IScalar.Secret`. A handler given a secret that fails is
 reported by its name and place alone, its error left out, as it may quote the secret; a transformer is too.
 
-This one reads a binary file, a keystore say, as one value, its bytes in Base64, which `#text` leaves to a program;
-its target is written as `#include`'s is, and `cfg-psi-yaml` and `cfg-psi-hocon` are built the same way
-([Directives](directives.md#importing-yaml-and-hocon)). `nameOf` gives the name what it read goes by, `***` when a
-secret named it, which is what the value's location names:
+This one gives the name of the host the program runs on, `#hostname`, or its first label alone,
+`#hostname(short: true)`: a value of the machine's, as `#env` gives one of the environment. It reads nothing; one that
+reads, as `#text` does, finds its target and reads it through the context, `find`, `read` and `nameOf` above, and
+`cfg-psi-yaml` and `cfg-psi-hocon` are built that way ([Directives](directives.md#importing-yaml-and-hocon)). The name
+comes from a function it is given, so that a test, and this page, fix it, as `withClock` fixes `#now`'s moment; what
+it gives is located at the call with the host behind it, `(#hostname from the host)`:
 
 ```scala mdoc:silent:reset-object
-import h8io.cfg.{Id, Node}
+import h8io.cfg.{Id, Location, Node}
 import h8io.cfg.impl.psi.*
 
+import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
-import java.util.Base64
 
-final case class EmptyFile(source: String) extends DirectiveError {
-  def message: String = source + " is empty"
+final case class ShortNotFlag(value: String) extends DirectiveError {
+  def message: String = "short is true or false, not " + value
 }
 
-object Binary extends Directive {
-  def parameters: Seq[Parameter] = Target.parameters
+final case class HostUnknown(reason: String) extends DirectiveError {
+  def message: String = "the name of the host is not known: " + reason
+
+  override def hint: Option[String] = Some("give the host a name, or the call a default of the source's")
+}
+
+case object TheHost extends Location {
+  def description: String = "the host"
+}
+
+final class Hostname(lookup: () => String) extends Directive {
+  def parameters: Seq[Parameter] = Seq(Parameter("short", required = false))
 
   def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
-    // no extension looked for; each candidate opened in turn, a URL from elsewhere not there when reading it fails
-    // as not found
-    context.find(arguments, Nil)(url => context.read(url).map(_.map(url -> _))).flatMap {
-      case Some(Some((url, bytes))) =>
-        val name = context.nameOf(url)
-        if (bytes.isEmpty) Left(EmptyFile(name))
-        else Right(Fragment(Node.IScalar.Plain(Id.Root, None, Base64.getEncoder.encodeToString(bytes),
-          SourceLocation(name, 1, 1))))
-      // an optional target not there, or the load's limit on reading gone, which the load reports
-      case _ => Right(Fragment.None)
+    Directive.text(arguments, "short").flatMap {
+      case None | Some("false") => Right(false)
+      case Some("true") => Right(true)
+      case Some(other) => Left(ShortNotFlag(other))
+    }.flatMap { short =>
+      // the exception's text kept, not the exception, which equals none but itself
+      try {
+        val name = lookup()
+        Right(Fragment(Node.IScalar.Plain(Id.Root, None, if (short) name.takeWhile(_ != '.') else name, TheHost)))
+      } catch { case e: UnknownHostException => Left(HostUnknown(e.getMessage)) }
     }
 }
 ```
+
+A program registers it with the system's lookup, `new Hostname(() => java.net.InetAddress.getLocalHost.getHostName)`.
 
 Nothing a source holds should make a handler throw: what it fails with is reported at the call, its `message` and
 `hint` under the directive's name, and the call gives nothing; loading goes on. What a handler throws is not caught,
@@ -182,7 +196,7 @@ object Hex extends Transformer[Int, String] {
 ```scala mdoc:silent
 val loader =
   Psi.builder
-    .withDirective("binary", Binary)
+    .withDirective("hostname", new Hostname(() => "web-01.example.com"))
     .withTransformer("base64", Base64Text)
     .withTransformer("pad", Pad)
     .withTransformer("hex", Hex)
@@ -192,24 +206,17 @@ val loader =
 ```
 
 ```scala mdoc:invisible
-// Writes the two files the example below loads, as `app`
-val app = {
-  val dir = java.nio.file.Files.createTempDirectory("psi")
-  def write(name: String, text: String) = java.nio.file.Files.write(dir.resolve(name), text.getBytes("UTF-8"))
-  write("key.bin", "Hello")
-  write(
-    "app.psi",
-    "key: #binary(file: key.bin)\nport: 5432\npadded: \"{$port; pad(8, with: 0)}\"\n" +
-      "address: \"0x{$port; hex ~> pad(8, with: 0)}\"\n" +
-      "greeting: \"\"\"; base64\n  aGVsbG8sIHdvcmxk\n  \"\"\"\n")
-  dir.resolve("app.psi").toUri.toURL
-}
+// The source the example below loads, as `app`: a Scala string cannot hold three double quotes, QQQ stands for them
+val app =
+  ("host: #hostname\nlog: \"/var/log/{#hostname(short: true)}.log\"\nport: 5432\npadded: \"{$port; pad(8, with: 0)}\"\n" +
+    "address: \"0x{$port; hex ~> pad(8, with: 0)}\"\ngreeting: QQQ; base64\n  aGVsbG8sIHdvcmxk\n  QQQ\n").replace("QQQ", "\"\"\"")
 ```
 
-With `key.bin` holding the bytes of `Hello`, and `app.psi` next to it:
+With the host named `web-01.example.com`:
 
 ```
-key: #binary(file: key.bin)
+host: #hostname
+log: "/var/log/{#hostname(short: true)}.log"
 port: 5432
 padded: "{$port; pad(8, with: 0)}"
 address: "0x{$port; hex ~> pad(8, with: 0)}"
@@ -219,13 +226,14 @@ greeting: """; base64
 ```
 
 ```scala mdoc
-println(loader(app).fold(_.message, _.toString))
+println(loader.parse("app.psi", app).fold(_.message, _.toString))
 ```
 
 A transformer that fails is reported at its name, with its handler's message and hint, whichever step it fails at,
 on a block too, and so is a chain whose types do not meet. Arguments it refuses are reported with the errors of the
 syntax, before any substitution is resolved, so the second error waits for the first to be fixed; a default decoder
-fails at the substitution, saying where what it decodes is:
+fails at the substitution, saying where what it decodes is; a directive's own error, the last, at the call under
+its name:
 
 ```scala mdoc
 // a Scala string cannot hold three double quotes: QQQ stands for them
@@ -234,14 +242,15 @@ println(loader.parse("app.psi", "a: \"{$b; pad(-1)}\"\nb: x\nc: \"{$d; pad(3)}\"
 println(loader.parse("app.psi", "b: x\nc: \"{$d; pad(3)}\"\nd: [x]").fold(_.message, _.toString))
 println(loader.parse("app.psi", "a: \"{$b; pad(3) ~> hex}\"\nb: x").fold(_.message, _.toString))
 println(loader.parse("app.psi", "c: \"{$d; hex}\"\nd: x").fold(_.message, _.toString))
+println(loader.parse("app.psi", "h: #hostname(short: maybe)").fold(_.message, _.toString))
 ```
 
 A builder reports every error of its configuration at once:
 
 ```scala mdoc
 Psi.builder
-  .withDirective("binary", Binary)
-  .withDirective("binary", Binary)
+  .withDirective("hostname", new Hostname(() => "web-01"))
+  .withDirective("hostname", new Hostname(() => "web-01"))
   .withTransformer("base64", Base64Text)
   .withTransformer("base64", Base64Text)
   .withTransformer("join", Pad)
