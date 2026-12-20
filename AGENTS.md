@@ -251,6 +251,9 @@ sbt 2 differs from sbt 1 in ways that matter here:
 - Write Scala 3 syntax. The scalafmt dialect is `scala213source3` and scalac runs with `-Xsource:3`, so use
   `import a.b.*` for wildcards and `import a.b.{C as D}` for renames — never `._` or `{C => D}`. Max line length 120.
 - Scalac options include `-Xfatal-warnings`; all warnings are errors.
+- An acronym in a name is written in capitals: `YAML`, `HOCON`, `URL`, `DirectiveJS`, `YAMLInvalid`. Psi is a name, not
+  an acronym. Psi's directives for YAML and HOCON are `YAML` and `HOCON`, as the loaders they call are, and import
+  them renamed (`import h8io.cfg.impl.yaml.YAML as YAMLLoader`).
 - A constant is a `def` when calling it creates no object — an `Int`, a `Long`, a `String` literal — and a `val`
   when it would create one on every call: a collection, a `Duration`, a loader, a function.
 - Explicit `None` for HOCON tags (never omit or infer).

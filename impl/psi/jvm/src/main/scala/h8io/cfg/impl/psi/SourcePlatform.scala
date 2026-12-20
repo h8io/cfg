@@ -202,5 +202,5 @@ private[psi] trait SourcePlatform {
 private[psi] object SourcePlatform {
 
   /** Where a source is read from. */
-  type Url = URL
+  type URL = java.net.URL
 }

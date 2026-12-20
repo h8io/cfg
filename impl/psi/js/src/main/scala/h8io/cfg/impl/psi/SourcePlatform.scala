@@ -6,5 +6,5 @@ private[psi] trait SourcePlatform
 private[psi] object SourcePlatform {
 
   /** Where a source is read from: nowhere. */
-  type Url = Nothing
+  type URL = Nothing
 }

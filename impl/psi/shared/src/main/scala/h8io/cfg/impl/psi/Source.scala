@@ -18,7 +18,7 @@ import java.util.Arrays
 private[psi] final class Source private[psi] (
     val name: String,
     val text: String,
-    val url: Option[SourcePlatform.Url],
+    val url: Option[SourcePlatform.URL],
     val key: String) {
 
   /** Whether its name is hidden, as a source read where a secret named it is: the sources it reads are as well. */
