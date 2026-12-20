@@ -805,7 +805,7 @@ Both restrictions can be lifted later without breaking a v1 file.
 **The loader is built by a builder** (session 19): `Psi.builder.withDirective(name, handler)
 .disableDirective(…).disableReading.withSystemProperties(…).build`, the formatters joining in session 38 (§9), and
 the markers in plan step 10b until session 59. **The name a handler is called by is given where it is registered**
-(session 38), `withDirective("yaml", Yaml)`, `withTransformer(name, handler)` (`withFormatter`
+(session 38), `withDirective("yaml", YAML)`, `withTransformer(name, handler)` (`withFormatter`
 until session 56), not held by the handler: the
 name is the syntax of the files, and the files are the loader's, so the author of a handler does
 not dictate it, and one handler may be registered under two names. A handler's own message

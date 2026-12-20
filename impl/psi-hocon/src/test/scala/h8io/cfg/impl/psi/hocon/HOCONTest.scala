@@ -10,9 +10,9 @@ import java.net.{InetAddress, InetSocketAddress}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
 
-class HoconTest extends AnyFlatSpec with Matchers {
+class HOCONTest extends AnyFlatSpec with Matchers {
   private val loader: PsiLoader =
-    Psi.builder.withDirective("hocon", Hocon).withSystemProperties(Map.empty).build.fold(e => fail(e.toString), x => x)
+    Psi.builder.withDirective("hocon", HOCON).withSystemProperties(Map.empty).build.fold(e => fail(e.toString), x => x)
 
   private def directory(files: (String, String)*): Path = {
     val dir = Files.createTempDirectory("psi-hocon")
@@ -71,11 +71,11 @@ class HoconTest extends AnyFlatSpec with Matchers {
     val home = sys.props.contains("user.home") && sys.env.contains("PATH")
     home shouldBe true
     errors("a: #hocon(file: \"p.conf\")", "p.conf" -> "h: ${user.home}") match {
-      case DirectiveFailed(_, "hocon", HoconInvalid(source, _)) :: Nil => source should endWith("/p.conf")
+      case DirectiveFailed(_, "hocon", HOCONInvalid(source, _)) :: Nil => source should endWith("/p.conf")
       case other => fail(other.toString)
     }
     errors("a: #hocon(file: \"e.conf\")", "e.conf" -> "h: ${PATH}") match {
-      case DirectiveFailed(_, "hocon", HoconInvalid(source, _)) :: Nil => source should endWith("/e.conf")
+      case DirectiveFailed(_, "hocon", HOCONInvalid(source, _)) :: Nil => source should endWith("/e.conf")
       case other => fail(other.toString)
     }
     loaded("a: #hocon(file: \"o.conf\")", "o.conf" -> "h: ${?PATH}\nk: v").toString shouldBe "a:\n  k: v\n"
@@ -88,11 +88,11 @@ class HoconTest extends AnyFlatSpec with Matchers {
       case other => fail(other.toString)
     }
     errors("a: #hocon(file: \"bad.conf\")", "bad.conf" -> "a: [") match {
-      case DirectiveFailed(_, "hocon", HoconInvalid(source, _)) :: Nil => source should endWith("/bad.conf")
+      case DirectiveFailed(_, "hocon", HOCONInvalid(source, _)) :: Nil => source should endWith("/bad.conf")
       case other => fail(other.toString)
     }
     errors("a: #hocon(file: \"bad.properties\")", "bad.properties" -> "x=\\u12XZ") match {
-      case DirectiveFailed(_, "hocon", HoconInvalid(source, reason)) :: Nil =>
+      case DirectiveFailed(_, "hocon", HOCONInvalid(source, reason)) :: Nil =>
         source should endWith("/bad.properties")
         reason should include("Malformed")
       case other => fail(other.toString)
@@ -101,7 +101,7 @@ class HoconTest extends AnyFlatSpec with Matchers {
     errors(
       "a: #hocon(file: \"i.conf\", optional: true)",
       "i.conf" -> "include required(file(\"gone.conf\"))") match {
-      case DirectiveFailed(_, "hocon", HoconInvalid(source, _)) :: Nil => source should endWith("/i.conf")
+      case DirectiveFailed(_, "hocon", HOCONInvalid(source, _)) :: Nil => source should endWith("/i.conf")
       case other => fail(other.toString)
     }
   }
@@ -138,14 +138,14 @@ class HoconTest extends AnyFlatSpec with Matchers {
         case other => fail(other.toString)
       }
       parse("a: #hocon(url: \"" + base + "/fail.conf\", optional: true)").left.map(_.errors) match {
-        case Left(DirectiveFailed(_, "hocon", HoconInvalid(_, _)) :: Nil) => succeed
+        case Left(DirectiveFailed(_, "hocon", HOCONInvalid(_, _)) :: Nil) => succeed
         case other => fail(other.toString)
       }
     } finally server.stop(0)
   }
 
-  "HoconInvalid" should "say what Typesafe Config said" in {
-    HoconInvalid("a.conf", "broken").message shouldBe "a.conf cannot be read as HOCON: broken"
+  "HOCONInvalid" should "say what Typesafe Config said" in {
+    HOCONInvalid("a.conf", "broken").message shouldBe "a.conf cannot be read as HOCON: broken"
   }
 
   "#hocon in a source read from where a secret names it" should "fail by its name alone, late too, naming no file" in {

@@ -12,9 +12,9 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.nio.file.{Files, Path}
 import scala.concurrent.duration.DurationInt
 
-class YamlTest extends AnyFlatSpec with Matchers {
+class YAMLTest extends AnyFlatSpec with Matchers {
   private def loader(build: PsiBuilder => PsiBuilder = identity): PsiLoader =
-    build(Psi.builder.withDirective("yaml", Yaml).withSystemProperties(Map.empty)).build
+    build(Psi.builder.withDirective("yaml", YAML).withSystemProperties(Map.empty)).build
       .fold(e => fail(e.toString), x => x)
 
   private def directory(files: (String, String)*): Path = {
@@ -81,13 +81,13 @@ class YamlTest extends AnyFlatSpec with Matchers {
 
   it should "fail on a file that is no YAML, or cannot be read" in {
     errors("a: #yaml(file: \"bad.yaml\")", "bad.yaml" -> "a: [") match {
-      case DirectiveFailed(_, "yaml", YamlInvalid(source, reason)) :: Nil =>
+      case DirectiveFailed(_, "yaml", YAMLInvalid(source, reason)) :: Nil =>
         source should endWith("/bad.yaml")
         reason should include("bad.yaml")
       case other => fail(other.toString)
     }
     errors("a: #yaml(file: \"escape.yaml\")", "escape.yaml" -> "a: \"\\UFFFFFFFF\"") match {
-      case DirectiveFailed(_, "yaml", YamlInvalid(source, reason)) :: Nil =>
+      case DirectiveFailed(_, "yaml", YAMLInvalid(source, reason)) :: Nil =>
         source should endWith("/escape.yaml")
         reason should include("FFFFFFFF")
       case other => fail(other.toString)
@@ -166,7 +166,7 @@ class YamlTest extends AnyFlatSpec with Matchers {
 
   it should "fail on a merge key that makes a mapping contain itself, before snakeyaml-engine follows it" in {
     errors("a: #yaml(file: \"m.yaml\")", "m.yaml" -> "a: &a {<<: *a}") match {
-      case DirectiveFailed(_, "yaml", YamlInvalid(_, reason)) :: Nil => reason should include("contain itself")
+      case DirectiveFailed(_, "yaml", YAMLInvalid(_, reason)) :: Nil => reason should include("contain itself")
       case other => fail(other.toString)
     }
   }
@@ -205,7 +205,7 @@ class YamlTest extends AnyFlatSpec with Matchers {
     }
   }
 
-  "YamlInvalid" should "say what the parser said" in {
-    YamlInvalid("a.yaml", "broken").message shouldBe "a.yaml cannot be read as YAML: broken"
+  "YAMLInvalid" should "say what the parser said" in {
+    YAMLInvalid("a.yaml", "broken").message shouldBe "a.yaml cannot be read as YAML: broken"
   }
 }

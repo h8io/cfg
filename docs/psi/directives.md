@@ -310,7 +310,7 @@ reads a Psi one: `cfg-psi-yaml` and `cfg-psi-hocon`. Each is registered under th
 ```scala
 libraryDependencies += "io.h8" %% "cfg-psi-yaml" % "@VERSION@"
 
-val loader = Psi.builder.withDirective("yaml", h8io.cfg.impl.psi.yaml.Yaml).build
+val loader = Psi.builder.withDirective("yaml", h8io.cfg.impl.psi.yaml.YAML).build
 ```
 
 - The target is written as `#include`'s: `file`, `resource` or `url`, and `optional`. A file or a resource with no
@@ -336,8 +336,8 @@ val imported = {
   write("cache.conf", "size: 100\nttl: ${size}s\n")
   write("app.psi", "db: #yaml(file: db)\nhosts: #yaml(file: hosts)\ncache: #hocon(file: cache)\ndb.host: db.prod\n")
   Psi.builder
-    .withDirective("yaml", h8io.cfg.impl.psi.yaml.Yaml)
-    .withDirective("hocon", h8io.cfg.impl.psi.hocon.Hocon)
+    .withDirective("yaml", h8io.cfg.impl.psi.yaml.YAML)
+    .withDirective("hocon", h8io.cfg.impl.psi.hocon.HOCON)
     .build
     .flatMap(_(dir.resolve("app.psi").toUri.toURL))
     .fold(e => e.toString, _.toString)
