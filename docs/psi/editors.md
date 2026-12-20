@@ -15,6 +15,8 @@ the syntax as `cfg-psi` does, with its messages and hints, and both follow its r
   values, and a key is told from a value as the format tells them, `url: http://host:8080` being one value.
 - Errors in the syntax, as [`Psi.check`](api.md#checking-a-source) reports them: the IDEA plugin runs `cfg-psi`, the
   VS Code one the same parser compiled to JavaScript, `@h8io/psi`.
+- The mark of a [secret](secrets.md), `!`, painted as a tag is, in a colour of its own, and shown in the outline; `!`
+  before a bare word stays text, as `cfg-psi` reads it.
 - An outline of the keys, and folding of maps, sequences, blocks opened by indentation, block strings and comments.
 - Going to the key a substitution refers to, `$server.port` or `"{$server.port}"`, relative paths
   ([`$.port`, `$..host`](substitutions.md#paths)) included; completing keys in a substitution and directive names
@@ -22,11 +24,6 @@ the syntax as `cfg-psi` does, with its messages and hints, and both follow its r
 - `//` and nested `/* */` comments, matching brackets and quotes.
 
 ## What they do not see
-
-- [Secrets](secrets.md), the mark `!`, are newer than both plugins: until one follows the release of `cfg-psi` that
-  reads them, it shows `!"…"` as an error, and a block marked `key: !` as a value `!`.
-- [`#text`](directives.md#a-file-as-a-value), [`#base64`](directives.md#a-file-in-base64) and
-  [`#now`](directives.md#the-current-time) are newer than both plugins too: until one follows the release that adds them, it does not complete their names after `#`.
 
 An editor checks a source alone, as it is written: it reads no other file and runs no directive. So:
 
