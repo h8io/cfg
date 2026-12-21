@@ -343,6 +343,12 @@ only that one ([importing](directives.md#importing-yaml-and-hocon)). Typesafe Co
 one of them, `.conf` over `.json` over `.properties`. To have that, write one `#hocon` for each, with its extension, in
 that order from `.properties` to `.conf`, so that the later wins, and `optional: true` on those that may be missing.
 
+## `#hocon` keeps no order of keys
+
+Psi keeps keys in the order they first appear in ([merging](merging.md)), and so does `#yaml`. Typesafe Config keeps
+none, so the keys `#hocon` adds come in an order the file does not fix, and a program that goes through them in order,
+or a map written back, may see them in another. Keys a source defined before the import keep their places.
+
 ## `#text` keeps the final line break
 
 `#text` gives a file's text as it is ([a file as a value](directives.md#a-file-as-a-value)), and `echo s3cr3t >

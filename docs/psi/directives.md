@@ -320,6 +320,8 @@ val loader = Psi.builder.withDirective("yaml", h8io.cfg.impl.psi.yaml.YAML).buil
   or a single value as well as a mapping, and keeps the tags written in it.
 - A HOCON file is resolved on its own: its substitutions inside it, with no system property, no environment variable
   and no `reference.conf` reaching it. A value set at launch comes in by `#prop` and `#env` only, as everywhere in Psi.
+- A YAML file's keys come in the order written in it. A HOCON file's come in no fixed order, Typesafe Config keeping
+  none ([merging](merging.md)).
 - Psi's substitutions refer to what an import gives as to anything else, once it is merged; they do not reach into the
   file while it is read.
 - A file that cannot be read or parsed is the directive's error, with what the reader said of it.

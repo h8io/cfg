@@ -18,6 +18,23 @@ cache := { size: 10 }
 """)
 ```
 
+Keys keep the order they first appear in. A key merged or replaced, by `:=` too, stays where it first stood, and a new
+one goes last, whether it comes from the same source, a later one, an `#include` or an injection. A program going
+through a map sees its keys in that order, and so does a map written back as Psi.
+
+```scala mdoc:passthrough
+Example.psi("""
+pool { min: 1, max: 10 }
+cache { size: 100 }
+pool { idle: 30s, max: 4 }
+""")
+```
+
+What an import adds comes in the order its format gives: a YAML file's keys as written, the block `#prop` gives sorted
+by name. HOCON gives none, Typesafe Config keeping no order of keys, so the keys `#hocon` brings come in an order
+neither the file nor the library fixes ([importing](directives.md#importing-yaml-and-hocon)). Keys already there keep
+their places even so; only those the import adds are in its order.
+
 Merged maps keep the tag of the later if one is written there, and the earlier's otherwise, located where it was
 written. A value that replaces another comes with its own tag only, a map after `:=` too: `timeout: @duration 5s`
 followed by `timeout: 10s` leaves `timeout` with no tag, which has to be written again.

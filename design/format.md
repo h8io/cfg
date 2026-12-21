@@ -1099,7 +1099,9 @@ is a nest of blocks — `a.b.c: v` is `a { b { c: v } }`, each block standing wh
 is written — so `a.b.c: 1` and `a.b.d: 2` define `a` and `b` twice each, and merge them.
 
 **Key order** is the order of first appearance, as in `impl/yaml`. A key keeps its place when a
-later value replaces its own, `:=` included.
+later value replaces its own, `:=` included. What an import adds comes in the order its format
+gives: a YAML file's as written, `#prop`'s block sorted by name, a HOCON file's in none, Typesafe
+Config keeping its objects in hash maps.
 
 **Location of a merged map.** A map defined in one place carries that place: the `{` of its block,
 or its key segment in a dotted key. A map defined in several, merged, carries every one of them,
