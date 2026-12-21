@@ -2003,6 +2003,25 @@ mistake is worse than stopping.
     write it with. A loader's rule by key, `password`, `*secret*`, `token`, as Spring Boot masks by,
     would serve all three, and misses a key named otherwise. Not before a case needs it; adding
     either breaks no file.
+18. **Assigning by index** (session 65), the user's interest: a field whose key addresses an
+    element, `servers[0].port: 8080`, as `Id.path` writes the address, so that a later source
+    changes one element without restating the sequence. Nothing is decided. A `[` after a key is
+    `ExpectedColon` today, so adding it breaks no file. Open:
+    - **An index past the end**: `a[2]` of two elements, appending or an error, and `a[5]`, which
+      would leave holes. My proposal, not taken: an error both, an index only an address,
+      appending left to injections.
+    - **When the length is known**: an injection or a late call in the sequence moves the
+      indices only once resolved, so the assignment would wait for `Resolve`, as a merge with a
+      substitution waits (§7); otherwise `a[1]` names one element before it and another after.
+    - **Merging**: `a[0]: { … }` merging into the element and `a[0] := …` replacing it, the rules
+      of `:` and `:=` with an address for a key; an element, or a sequence, not there yet —
+      presumably an error, not made.
+    - **Order**: a later `a: [ … ]` replaces the whole sequence, and an earlier `a[0]: …` with it,
+      as anything before `:=` goes; consistent, and may surprise.
+    - **Which keys**: an index anywhere in a dotted key (`a[0].b[1]: x`, `a[0][1]: x`), and the
+      block form after one, `a[0] { … }`.
+    - **The editor plugins**: neither reads an index in a field's key, the IDEA plugin's parser
+      nor the VS Code plugin's TextMate grammar.
 
 ## 14. Decision log
 
@@ -4166,3 +4185,15 @@ Fixed on a fifth review, put to the user with the fixes:
     sources the loader is given are read. The user's call: what matters is that one load has one
     moment, not which; the description follows the code, and the zone is read once with the
     moment.
+
+### Session 65 — 2026-12-21
+
+- **`key [ … ]` with no `:`, rejected.** The user asked why the block form exists for `{` and not
+  for `[`. `key [ … ]` would be `key: [ … ]` as `key { … }` is `key: { … }`, with nothing new in
+  merging, but `key[…]` touching reads as an address, the index `Id.path` writes and paths take
+  (§9): `servers[0] { … }` would be `servers: [0]` and an error at the `{`, and `ports[8080]`
+  silently `ports: [8080]`. My proposal, a space required before the `[` and `key[` an error with
+  a hint, the user declined too: the form without `:` would confuse. A sequence after a key keeps
+  its `:`, and a `[` touching a key stays free for an address.
+- **Assigning by index**, `a[0]: x`, which came up there, the user liked: recorded as open (§13
+  item 18), nothing decided.
