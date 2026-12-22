@@ -90,7 +90,8 @@ release. `PsiErrors.message`, and its `toString`, is the report, the errors grou
 
 From 1.0 on, those three members are what stays compatible. Each error is a case class, and a program may match on it,
 but which errors there are, and the fields of each, may change in any release: `PsiError` is not sealed, so give such a
-match a case for the rest, which the compiler does not ask for.
+match a case for the rest, which the compiler does not ask for. The same holds of the errors a built-in directive fails
+with, carried by `DirectiveFailed`, of which `message` and `hint` are kept, and of `PsiBuildError`, of which `message` is.
 
 ```scala mdoc
 Psi.parse("app.psi", "a = 1").left.map(_.errors)
@@ -136,7 +137,7 @@ configuration at once: a name registered twice, the built-in directives `include
 transformer `join` included,
 a disabled name registered, a parameter declared twice, a second default of a type, the built-in decoder of `String`
 included, a default declaring a parameter or refusing to be called with none, a depth limit
-below 1, a size or read limit below 0.
+below 1, a size or read limit below 0. Each is a `PsiBuildError`, its `message` saying what is wrong.
 
 ```scala mdoc:silent
 val untrusted = Psi.builder.disableReading.disableDirective("env").withSystemProperties(Map.empty).build

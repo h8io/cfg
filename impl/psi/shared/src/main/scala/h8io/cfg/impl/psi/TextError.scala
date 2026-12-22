@@ -2,7 +2,7 @@ package h8io.cfg.impl.psi
 
 /** Why `#text` failed, besides the errors of its target, `#include`'s, carried by the [[DirectiveFailed]] at the call.
   */
-sealed trait TextError extends DirectiveError
+trait TextError extends DirectiveError
 
 /** A file `#text` read that is not UTF-8: `source` holds a byte that is not, at `line` and `column` of what it decodes
   * to.

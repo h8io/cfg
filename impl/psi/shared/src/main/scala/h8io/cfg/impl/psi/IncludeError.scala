@@ -3,7 +3,7 @@ package h8io.cfg.impl.psi
 import java.io.IOException
 
 /** Why `#include` failed, carried by the [[DirectiveFailed]] at the call. */
-sealed trait IncludeError extends DirectiveError
+trait IncludeError extends DirectiveError
 
 /** No target, or more than one: `targets` names the ones given, of `file`, `resource` and `url`. */
 final case class IncludeTargets(targets: List[String]) extends IncludeError {

@@ -9,8 +9,8 @@ import scala.scalajs.js.annotation.JSExportTopLevel
 /** An error a load found, as JavaScript sees it. */
 final class PsiErrorJS private[npm] (error: PsiError) extends js.Object {
 
-  /** The error's type as cfg-psi names it, `UnknownMarker` or `ExpectedColon`: what a program reads it by, its message
-    * being for people. Every `PsiError` is a case class.
+  /** The error's type as cfg-psi names it, `UnknownMarker` or `ExpectedColon`: for a program to tell errors apart,
+    * though which there are may change in any release. Every error of cfg-psi is a case class.
     */
   val kind: String = error.asInstanceOf[Product].productPrefix
   val source: String = error.location.source
@@ -39,38 +39,11 @@ final class PsiBuildErrorsJS(report: String, val errors: js.Array[String]) exten
 
 private[npm] object PsiBuildErrorsJS {
   def apply(errors: PsiBuildErrors): PsiBuildErrorsJS = {
-    val messages = errors.errors.map(message)
+    val messages = errors.errors.map(_.message)
     val count = messages.size.toString + (if (messages.size == 1) " error" else " errors")
     new PsiBuildErrorsJS((count + " in the loader's configuration" :: messages.map("  " + _)).mkString("\n"),
       messages.toJSArray)
   }
-
-  private def quoted(name: String): String = "'" + name + "'"
-
-  def message(error: PsiBuildError): String =
-    error match {
-      case DuplicateDirective(name) =>
-        "directive " + quoted(name) + " is taken already, by a built-in one or another registered"
-      case DisabledDirectiveRegistered(name) => "directive " + quoted(name) + " is registered and disabled"
-      case DuplicateParameter(directive, parameter) =>
-        "directive " + quoted(directive) + " declares parameter " + quoted(parameter) + " twice"
-      case DuplicateTransformer(name) =>
-        "transformer " + quoted(name) + " is taken already, by a built-in one or another registered"
-      case DuplicateTransformerParameter(transformer, parameter) =>
-        "transformer " + quoted(transformer) + " declares parameter " + quoted(parameter) + " twice"
-      // the defaults are registered by type, which JavaScript cannot name
-      case DuplicateDecoder(tpe) => "a default decoder of " + tpe + " is registered already"
-      case DecoderWithParameters(tpe) => "the default decoder of " + tpe + " declares parameters"
-      case DecoderRefused(tpe, error) => "the default decoder of " + tpe + " refused to be called: " + error.message
-      case DuplicateEncoder(tpe) => "a default encoder of " + tpe + " is registered already"
-      case EncoderWithParameters(tpe) => "the default encoder of " + tpe + " declares parameters"
-      case EncoderRefused(tpe, error) => "the default encoder of " + tpe + " refused to be called: " + error.message
-      case InvalidDepthLimit(limit) => "depthLimit is " + limit.toString + ", below 1"
-      case InvalidSizeLimit(nodes, characters) =>
-        "nodeLimit is " + nodes.toString + " and characterLimit " + characters.toString + ", either below 0"
-      case InvalidReadLimit(bytes, time) =>
-        "the read limit is " + bytes.toString + " bytes and " + time.toString + ", either below 0"
-    }
 }
 
 /** Thrown by a handler to fail: reported at the call, with `hint` under it. */
