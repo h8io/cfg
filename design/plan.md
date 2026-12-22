@@ -358,8 +358,8 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 | 3 | Scala 3 idioms before or never | open |
 | 4 | Compatibility of the errors | done, #291 |
 | 5 | MiMa and tasty-mima | open |
-| 6 | Which artifacts 1.0 promises for | done, #PRNUM |
-| 7 | What the contract covers | done, #PRNUM |
+| 6 | Which artifacts 1.0 promises for | done, #292 |
+| 7 | What the contract covers | done, #292 |
 | 8 | Secrets in `cfg` and Psi | open |
 | 9 | `#text` and `disableReading` | done, #283 |
 | 10 | `#now` | done, #284 |
