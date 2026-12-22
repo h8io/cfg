@@ -356,7 +356,7 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 | 1 | A real consumer: xi on cfg | open |
 | 2 | `h8io.reflect` at 1.0 | open |
 | 3 | Scala 3 idioms before or never | open |
-| 4 | Compatibility of the errors | done, #PRNUM |
+| 4 | Compatibility of the errors | done, #291 |
 | 5 | MiMa and tasty-mima | open |
 | 6 | Which artifacts 1.0 promises for | open |
 | 7 | What the contract covers | open |
