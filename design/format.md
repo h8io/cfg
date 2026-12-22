@@ -1874,6 +1874,12 @@ mistake is worse than stopping.
   levels, are raised or left, never lowered; what `Psi.check` reports is no contract. It holds for
   every artifact on Maven Central, for `cfg-hocon` and `cfg-psi-hocon` on trusted input only, and
   for `@h8io/psi` by its declarations, which nothing checks.
+- **Files stay compatible from 1.0 on** (session 66): one that loads goes on loading as the same
+  tree, locations aside, so a change of the format only lifts a restriction. A directive, a
+  transformer or a default decoder or encoder built in after 1.0 therefore gives way to one the
+  program registers under its name or for its type, where those built in at 1.0 refuse it
+  (`DuplicateDirective` and its like); one that reads is disabled by `disableReading`, as the
+  others are.
 
 ## 13. Open questions
 
@@ -4236,3 +4242,9 @@ Fixed on a fifth review, put to the user with the fixes:
   - The default limits only go up: lowering one refuses a file that loaded. Raising the depth
     costs stack, so a program on a small one sets its own.
   - `Psi.check` may report other errors, more or fewer, as recovery gets better.
+- **Files stay compatible from 1.0 on** (§12), which "Towards 1.0" took for granted and nothing
+  said. My proposal, the user agreeing, with what follows from it: a name built in after 1.0 would
+  fail, as `DuplicateDirective`, a loader whose program had registered it, so the program's goes
+  before it. The names fixed at 1.0 stay fixed, for session 60's reasons; a later one can be the
+  program's, so a reader of a file who does not have the loader cannot tell which it is, the cost
+  taken. Nothing to code until the first such name.

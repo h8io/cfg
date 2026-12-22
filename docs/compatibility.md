@@ -5,8 +5,8 @@ What stays as it is from 1.0 on, until a 2.0. A release before 1.0 may change an
 ## Artifacts
 
 Every artifact has one version, and they are released together. The promise holds for each on Maven Central: `cfg`,
-`cfg-yaml`, `cfg-hocon`, `cfg-psi`, `cfg-psi-yaml` and `cfg-psi-hocon`. A program compiled against one release runs with
-a later one of the same major version.
+`cfg-yaml`, `cfg-hocon`, `cfg-psi`, `cfg-psi-yaml` and `cfg-psi-hocon`. A program compiled against one release runs
+with a later one of the same major version.
 
 - **`cfg-hocon` and `cfg-psi-hocon`** are held to it for [trusted input](hocon.md#trusted-input-only) only: that deep
   input overflows the stack there is no broken promise.
@@ -15,8 +15,19 @@ a later one of the same major version.
 
 ## Errors
 
-A Psi error keeps its `location`, `message` and `hint`. Which errors there are, and the fields of each, may change in any
-release, and so may the texts ([Loading](psi/api.md#errors)).
+A Psi error keeps its `location`, `message` and `hint`. Which errors there are, and the fields of each, may change in
+any release, and so may the texts ([Loading](psi/api.md#errors)).
+
+## Psi files
+
+A Psi file that loads goes on loading as the same tree, its locations aside: a later release only accepts what an
+earlier one refused. What a directive reads is its own matter, a variable, a clock or a file, as is what the YAML and
+HOCON libraries make of a file imported, and a fault, a file loading otherwise than these pages say, may be fixed.
+
+A later release may bring a built-in directive, a built-in transformer or a default decoder or encoder of one more
+type. One that a program registers itself under that name, or for that type, goes before it, so that the program's
+loader builds as it did and its files mean what they meant. Those built in at 1.0 stay as they are: `include`, `text`,
+`base64`, `prop`, `env` and `now`, the transformer `join` and the decoder of `String` cannot be replaced.
 
 ## Behaviour
 
