@@ -84,10 +84,13 @@ by field shows it either. Its class, `Node.IScalar.Secret`, is for a handler giv
 
 ## Errors
 
-`PsiErrors.errors` holds the errors, each a case class of the sealed `PsiError` with a `location`, a `message` saying
-what is wrong and naming what was found, and a `hint` saying what to do, when there is one. A program reads an error
-by its type and fields; the texts are for people and may change in any release. `PsiErrors.message`, and its
-`toString`, is the report, the errors grouped by source:
+`PsiErrors.errors` holds the errors, each a `PsiError` with a `location`, a `message` saying what is wrong and
+naming what was found, and a `hint` saying what to do, when there is one. The texts are for people and may change in any
+release. `PsiErrors.message`, and its `toString`, is the report, the errors grouped by source.
+
+From 1.0 on, those three members are what stays compatible. Each error is a case class, and a program may match on it,
+but which errors there are, and the fields of each, may change in any release: `PsiError` is not sealed, so give such a
+match a case for the rest, which the compiler does not ask for.
 
 ```scala mdoc
 Psi.parse("app.psi", "a = 1").left.map(_.errors)

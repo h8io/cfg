@@ -356,7 +356,7 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 | 1 | A real consumer: xi on cfg | open |
 | 2 | `h8io.reflect` at 1.0 | open |
 | 3 | Scala 3 idioms before or never | open |
-| 4 | Compatibility of the errors | open |
+| 4 | Compatibility of the errors | done, #PRNUM |
 | 5 | MiMa and tasty-mima | open |
 | 6 | Which artifacts 1.0 promises for | open |
 | 7 | What the contract covers | open |
@@ -377,11 +377,9 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
    `enum`, `extension`, no package objects — with sources by version. A public `sealed trait` that
    becomes an `enum` on Scala 3 breaks its users, so either it is done before 1.0, or the public
    types stay as they are and only the implementation moves.
-4. **Compatibility of the errors** (`format.md` §12). The errors are case classes and `PsiError`
-   is sealed: after 1.0 a field added to an error breaks its `apply`, `unapply` and `copy`, and a
-   new error breaks an exhaustive match. To decide: unseal `PsiError` (new errors compatible, no
-   exhaustive check), promise only `message`, `hint` and `location`, or take the public errors off
-   case classes.
+4. **Compatibility of the errors** (`format.md` §12, session 66). Decided: `PsiError` is not
+   sealed, and 1.0 promises its `location`, `message` and `hint` alone, not which errors there are
+   nor their fields, so that a new error or a new field needs no 2.0.
 5. **MiMa and tasty-mima.** Deferred to 1.0 in session 23; neither is set up. Which modules they
    check follows from item 6; `pages`, `cfg-all` and `psiNpm` are not on Maven Central. The
    declarations of `@h8io/psi`, `index.d.ts`, are written by hand and have no such check.

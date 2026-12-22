@@ -6,10 +6,13 @@ import java.io.IOException
 import scala.concurrent.duration.FiniteDuration
 
 /** An error found while loading a Psi configuration. Every error points at the place it is about, says what is wrong
-  * there and, where it can, what to do about it. The texts are for people and may change in any release; a program
-  * reads an error by its type and fields.
+  * there and, where it can, what to do about it. The texts are for people and may change in any release.
+  *
+  * What stays compatible from 1.0 on is this trait: every error has a `location`, a `message` and a `hint`. Which errors
+  * there are, and the fields of each, may change in any release: a match on them needs a case for the rest, which the
+  * compiler does not ask for, the trait being open.
   */
-sealed trait PsiError {
+trait PsiError {
   def location: SourceLocation
 
   /** What is wrong, naming what was found; computed from the fields, never stored. */
