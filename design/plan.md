@@ -391,7 +391,8 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 7. **What the contract covers** besides the API (`format.md` §12, session 66). Decided: the root
    `Render` writes reads back as the same tree, secrets aside, its text being no contract; the
    default limits are never lowered; what `Psi.check` reports is no contract, nor are the texts of
-   the messages (§11). For the user, `docs/compatibility.md`.
+   the messages (§11). A Psi file that loads goes on loading as the same tree, and what is built
+   in after 1.0 gives way to what a program registers itself. For the user, `docs/compatibility.md`.
 8. **Secrets** (`format.md` §5, §7, §11; session 60): `IScalar` a sealed trait of `IPlainScalar` and
    `ISecretScalar` in `cfg`, a break of the tree every loader gives, and the mark `!` in Psi,
    designed and coded in steps, one PR each, green on `./test.sh`:
