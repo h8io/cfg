@@ -68,8 +68,8 @@ export interface SeqNode extends NodeBase {
 export type Node = ScalarNode | NullNode | MapNode | SeqNode;
 
 export interface PsiError {
-  /** The error's type as cfg-psi names it, such as `"UnknownMarker"` or `"ExpectedColon"`: what a program reads an
-   * error by, the message and the hint being for people and changing in any release. */
+  /** The error's type as cfg-psi names it, such as `"UnknownMarker"` or `"ExpectedColon"`, for a program to tell
+   * errors apart. Which kinds there are may change in any release, as may the texts of the message and the hint. */
   readonly kind: string;
   readonly source: string;
   readonly line: number;

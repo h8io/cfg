@@ -158,52 +158,94 @@ private[psi] object PsiBuilder {
   private[psi] val empty: PsiBuilder = new PsiBuilder(Settings())
 }
 
-/** An error in the configuration of a [[PsiBuilder]]. */
-sealed trait PsiBuildError
+/** An error in the configuration of a [[PsiBuilder]].
+  *
+  * What stays compatible from 1.0 on is this trait: every error has a `message`, its text for people and free to
+  * change. Which errors there are, and the fields of each, may change in any release.
+  */
+trait PsiBuildError {
+
+  /** What is wrong, naming what was given; computed from the fields, never stored. */
+  def message: String
+}
 
 /** A directive registered under a name already taken, the built-in `include`, `text`, `base64`, `prop`, `env` and `now`
   * included.
   */
-final case class DuplicateDirective(name: String) extends PsiBuildError
+final case class DuplicateDirective(name: String) extends PsiBuildError {
+  def message: String =
+    "directive " + Message.quote(name) + " is taken already, by a built-in one or another registered"
+}
 
 /** A directive registered under a name that is disabled. */
-final case class DisabledDirectiveRegistered(name: String) extends PsiBuildError
+final case class DisabledDirectiveRegistered(name: String) extends PsiBuildError {
+  def message: String = "directive " + Message.quote(name) + " is registered and disabled"
+}
 
 /** A directive declaring a parameter twice. */
-final case class DuplicateParameter(directive: String, parameter: String) extends PsiBuildError
+final case class DuplicateParameter(directive: String, parameter: String) extends PsiBuildError {
+  def message: String =
+    "directive " + Message.quote(directive) + " declares parameter " + Message.quote(parameter) + " twice"
+}
 
 /** A transformer registered under a name already taken, the built-in `join`'s included. */
-final case class DuplicateTransformer(name: String) extends PsiBuildError
+final case class DuplicateTransformer(name: String) extends PsiBuildError {
+  def message: String =
+    "transformer " + Message.quote(name) + " is taken already, by a built-in one or another registered"
+}
 
 /** A transformer declaring a parameter twice. */
-final case class DuplicateTransformerParameter(transformer: String, parameter: String) extends PsiBuildError
+final case class DuplicateTransformerParameter(transformer: String, parameter: String) extends PsiBuildError {
+  def message: String =
+    "transformer " + Message.quote(transformer) + " declares parameter " + Message.quote(parameter) + " twice"
+}
 
 /** A default decoder of a type, `tpe`, that has one already, the built-in decoder of `String` included. */
-final case class DuplicateDecoder(tpe: String) extends PsiBuildError
+final case class DuplicateDecoder(tpe: String) extends PsiBuildError {
+  def message: String = "a default decoder of " + tpe + " is registered already"
+}
 
 /** A default decoder of a type, `tpe`, declaring a parameter: a default takes no arguments. */
-final case class DecoderWithParameters(tpe: String) extends PsiBuildError
+final case class DecoderWithParameters(tpe: String) extends PsiBuildError {
+  def message: String = "the default decoder of " + tpe + " declares parameters"
+}
 
 /** A default decoder of a type, `tpe`, refusing to be called with no arguments, with its error. */
-final case class DecoderRefused(tpe: String, error: TransformerError) extends PsiBuildError
+final case class DecoderRefused(tpe: String, error: TransformerError) extends PsiBuildError {
+  def message: String = "the default decoder of " + tpe + " refused to be called: " + error.message
+}
 
 /** A default encoder of a type, `tpe`, that has one already. */
-final case class DuplicateEncoder(tpe: String) extends PsiBuildError
+final case class DuplicateEncoder(tpe: String) extends PsiBuildError {
+  def message: String = "a default encoder of " + tpe + " is registered already"
+}
 
 /** A default encoder of a type, `tpe`, declaring a parameter: a default takes no arguments. */
-final case class EncoderWithParameters(tpe: String) extends PsiBuildError
+final case class EncoderWithParameters(tpe: String) extends PsiBuildError {
+  def message: String = "the default encoder of " + tpe + " declares parameters"
+}
 
 /** A default encoder of a type, `tpe`, refusing to be called with no arguments, with its error. */
-final case class EncoderRefused(tpe: String, error: TransformerError) extends PsiBuildError
+final case class EncoderRefused(tpe: String, error: TransformerError) extends PsiBuildError {
+  def message: String = "the default encoder of " + tpe + " refused to be called: " + error.message
+}
 
 /** A depth limit below 1. */
-final case class InvalidDepthLimit(limit: Int) extends PsiBuildError
+final case class InvalidDepthLimit(limit: Int) extends PsiBuildError {
+  def message: String = "the depth limit is " + limit.toString + ", below 1"
+}
 
 /** A size limit below 0, of nodes or of characters. */
-final case class InvalidSizeLimit(nodes: Int, characters: Int) extends PsiBuildError
+final case class InvalidSizeLimit(nodes: Int, characters: Int) extends PsiBuildError {
+  def message: String =
+    "the size limit is " + nodes.toString + " nodes and " + characters.toString + " characters, either below 0"
+}
 
 /** A read limit below 0 bytes, or of a negative time. */
-final case class InvalidReadLimit(bytes: Int, time: FiniteDuration) extends PsiBuildError
+final case class InvalidReadLimit(bytes: Int, time: FiniteDuration) extends PsiBuildError {
+  def message: String =
+    "the read limit is " + bytes.toString + " bytes and " + Message.duration(time) + ", either below 0"
+}
 
 /** Every error of a [[PsiBuilder]]'s configuration, in the order the handlers were registered. */
 final case class PsiBuildErrors(errors: ::[PsiBuildError])

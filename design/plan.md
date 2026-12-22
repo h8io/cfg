@@ -379,7 +379,8 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
    types stay as they are and only the implementation moves.
 4. **Compatibility of the errors** (`format.md` §12, session 66). Decided: `PsiError` is not
    sealed, and 1.0 promises its `location`, `message` and `hint` alone, not which errors there are
-   nor their fields, so that a new error or a new field needs no 2.0.
+   nor their fields, so that a new error or a new field needs no 2.0; the errors of the built-in
+   directives and `PsiBuildError`, which got a `message`, likewise.
 5. **MiMa and tasty-mima.** Deferred to 1.0 in session 23; neither is set up. Which modules they
    check follows from item 6; `pages`, `cfg-all` and `psiNpm` are not on Maven Central. The
    declarations of `@h8io/psi`, `index.d.ts`, are written by hand and have no such check.

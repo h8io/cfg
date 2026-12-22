@@ -1861,7 +1861,8 @@ mistake is worse than stopping.
   pattern matching: a field added to one breaks its `apply`, `unapply` and `copy`, which is accepted.
   **From 1.0 on** (session 66) `PsiError` promises its members alone, `location`, `message` and
   `hint`: which errors there are and the fields of each are no contract, so the trait is not
-  sealed, and a new member comes to it only with an implementation. The texts
+  sealed, and a new member comes to it only with an implementation; so with `IncludeError`,
+  `TextError`, `LaunchError`, `NowError` and `PsiBuildError`, for the members each has. The texts
   are no contract at any version (§11). The traits a user implements, `Directive`,
   `Transformer`, `DirectiveContext` and the handlers' errors, get new members only with an implementation, which
   breaks no one. MiMa comes with 1.0, not before (session 23): while 0.x promises no compatibility,
@@ -4211,5 +4212,10 @@ Fixed on a fifth review, put to the user with the fixes:
   match on `PsiError` to be exhaustive. Not taken: the errors no longer case classes, which would
   lose matching and the equality that reports an error once (§6).
 - **What follows**: MiMa ("Towards 1.0", item 5) has to leave out the errors' classes, though not
-  `PsiError`. The sealed errors of the built-in directives, `IncludeError`, `TextError`,
-  `LaunchError` and `NowError`, and `PsiBuildError` are not covered by this and stay as they are.
+  the traits.
+- **The same for the other sealed errors**, my proposal, the user agreeing: `IncludeError`,
+  `TextError`, `LaunchError` and `NowError`, promising `message` and `hint` as `DirectiveError`
+  does, and `PsiBuildError`, which had no member and gets a `message`. `@h8io/psi` wrote those
+  texts itself, in a match that a new error would have broken; it takes them from the error now, so
+  they name the limits in words, not by its options. Its `kind`, the name of an error's class, is
+  no contract either: which kinds there are may change.

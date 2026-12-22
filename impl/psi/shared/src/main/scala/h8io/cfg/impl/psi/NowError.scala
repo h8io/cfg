@@ -1,7 +1,7 @@
 package h8io.cfg.impl.psi
 
 /** Why `#now` failed, carried by the [[DirectiveFailed]] at the call. */
-sealed trait NowError extends DirectiveError
+trait NowError extends DirectiveError
 
 /** A `zone` that is none `#now` takes: not an IANA name such as `Europe/Moscow`, `UTC`, `Z` or an offset such as
   * `+03:00`. An abbreviation, `MSK` or `EST`, is none, being ambiguous.
