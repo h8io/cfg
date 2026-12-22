@@ -347,7 +347,7 @@ below are settled when it starts. The rest of this section is the step as first 
 Drawn up in session 60 (2026-12-17), the steps above long done and the format changing only point
 by point: what separates the project from 1.0. sbt-dynver gives every artifact one version, so
 `cfg`, `cfg-hocon`, `cfg-yaml`, `cfg-psi`, its companions and `@h8io/psi` reach it together. Items
-1–4 are the user's to decide; 5–7 follow from them; 8–11 are decided, to be coded. An item's
+1–4 are the user's to decide; 5–7 follow from them; 8–11 are decided and coded. An item's
 status turns to `done`, with its PR, once it is done or decided, and a decision is recorded where
 it belongs: the format in `format.md`, the build and the conventions in `AGENTS.md`.
 
@@ -360,7 +360,7 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 | 5 | MiMa and tasty-mima | after 1.0.0 |
 | 6 | Which artifacts 1.0 promises for | done, #292 |
 | 7 | What the contract covers | done, #292 |
-| 8 | Secrets in `cfg` and Psi | open |
+| 8 | Secrets in `cfg` and Psi | done, #275–#279 |
 | 9 | `#text` and `disableReading` | done, #283 |
 | 10 | `#now` | done, #284 |
 | 11 | `#base64` | done, #285 |
