@@ -1,5 +1,6 @@
 package h8io.cfg.impl.yaml
 
+import h8io.cfg.impl.yaml.Nodes.{tooDeep, DepthLimit}
 import org.snakeyaml.engine.v2.events.{AliasEvent, CollectionStartEvent, Event, ScalarEvent}
 import org.snakeyaml.engine.v2.exceptions.YamlEngineException
 import org.snakeyaml.engine.v2.parser.Parser

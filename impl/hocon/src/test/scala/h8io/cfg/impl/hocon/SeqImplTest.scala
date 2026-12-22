@@ -2,6 +2,7 @@ package h8io.cfg.impl.hocon
 
 import com.typesafe.config.{ConfigList, ConfigObject, ConfigOrigin, ConfigRenderOptions}
 import h8io.cfg.impl.hocon.context.CfgContext
+import h8io.cfg.impl.hocon.Nodes.RenderOptions
 import h8io.cfg.{Id, Node}
 import org.scalamock.scalatest.MockFactory
 import org.scalatest.Inside

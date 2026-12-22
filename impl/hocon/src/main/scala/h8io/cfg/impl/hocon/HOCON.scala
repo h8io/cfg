@@ -1,6 +1,7 @@
 package h8io.cfg.impl.hocon
 
 import com.typesafe.config.{ConfigFactory, ConfigParseOptions, ConfigResolveOptions}
+import h8io.cfg.impl.hocon.Nodes.wrap
 import h8io.cfg.{Id, Node}
 import io.h8.config.yaml.{ConfigLoader, YamlConfigFactory}
 

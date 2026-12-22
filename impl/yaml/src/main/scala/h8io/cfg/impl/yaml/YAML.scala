@@ -1,5 +1,6 @@
 package h8io.cfg.impl.yaml
 
+import h8io.cfg.impl.yaml.Nodes.{compose, emptyMapping, mergeMappings, settings, wrap}
 import h8io.cfg.{Id, Node}
 import org.snakeyaml.engine.v2.api.YamlUnicodeReader
 import org.snakeyaml.engine.v2.exceptions.YamlEngineException

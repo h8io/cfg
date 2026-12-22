@@ -1,5 +1,6 @@
 package h8io.cfg.impl.yaml
 
+import h8io.cfg.impl.yaml.Nodes.{compose, entriesOf, settings}
 import org.snakeyaml.engine.v2.nodes.{MappingNode, Node as YamlNode, SequenceNode}
 
 import java.io.StringReader

@@ -2,6 +2,7 @@ package h8io.cfg.impl.psi.npm
 
 import h8io.cfg.{Id, Node}
 import h8io.cfg.impl.psi.*
+import h8io.cfg.impl.psi.Nodes.wrap
 import h8io.reflect.Type
 
 import scala.scalajs.js

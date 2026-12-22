@@ -1,10 +1,10 @@
-package h8io.cfg.impl
+package h8io.cfg.impl.hocon
 
 import com.typesafe.config.*
 import h8io.cfg.{Id, Node}
 
-package object hocon {
-  @inline private[hocon] def wrap[I <: Id](id: I, value: ConfigValue): Node.ISome[I] =
+private[hocon] object Nodes {
+  @inline def wrap[I <: Id](id: I, value: ConfigValue): Node.ISome[I] =
     value match {
       case obj: ConfigObject => wrap(id, obj)
       case list: ConfigList => SeqImpl(id, list)
@@ -14,7 +14,7 @@ package object hocon {
         }
     }
 
-  @inline private[hocon] def wrap[I <: Id](id: I, obj: ConfigObject): Node.IMap[I] = MapImpl(id, obj)
+  @inline def wrap[I <: Id](id: I, obj: ConfigObject): Node.IMap[I] = MapImpl(id, obj)
 
-  private[hocon] val RenderOptions: ConfigRenderOptions = ConfigRenderOptions.defaults().setJson(false)
+  val RenderOptions: ConfigRenderOptions = ConfigRenderOptions.defaults().setJson(false)
 }

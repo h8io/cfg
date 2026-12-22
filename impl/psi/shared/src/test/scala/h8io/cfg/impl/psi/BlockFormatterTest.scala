@@ -1,5 +1,6 @@
 package h8io.cfg.impl.psi
 
+import h8io.cfg.impl.psi.Nodes.wrap
 import h8io.cfg.{Id, Node, Tag}
 import h8io.reflect.Type
 import org.scalatest.flatspec.AnyFlatSpec

@@ -1,5 +1,6 @@
 package h8io.cfg.impl.yaml
 
+import h8io.cfg.impl.yaml.Nodes.{render, tagOf, wrap}
 import h8io.cfg.*
 import org.snakeyaml.engine.v2.nodes.SequenceNode
 

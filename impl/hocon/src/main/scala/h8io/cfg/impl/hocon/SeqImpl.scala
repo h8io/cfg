@@ -1,6 +1,7 @@
 package h8io.cfg.impl.hocon
 
 import com.typesafe.config.ConfigList
+import h8io.cfg.impl.hocon.Nodes.{wrap, RenderOptions}
 import h8io.cfg.*
 
 import scala.jdk.CollectionConverters.*

@@ -355,7 +355,7 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 |---|---|---|
 | 1 | A real consumer | open |
 | 2 | `h8io.reflect` at 1.0 | open |
-| 3 | Scala 3 idioms before 1.0 | open |
+| 3 | Scala 3 idioms before 1.0 | done, #PRNUM |
 | 4 | Compatibility of the errors | done, #291 |
 | 5 | MiMa and tasty-mima | after 1.0.0 |
 | 6 | Which artifacts 1.0 promises for | done, #292 |
@@ -375,10 +375,10 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
    its `Type` leaves cfg's public API.
 3. **Scala 3 idioms before 1.0** (`format.md` §12, session 66). Decided: on Scala 3 the public API is
    Scala 3's own, wherever an idiom fits it, and what breaks is done before 1.0. That is the package
-   objects: `Node`, `Decoder` and `Encoder` become top-level definitions, in sources of Scala 3's
-   own, 2.13 keeping its. No public type becomes an `enum`, which fits none of them. The internals
-   take `enum` at any time; `extension` methods and `derives` only add, and can come in a 1.x. To be
-   coded.
+   objects: `Node`, `Decoder` and `Encoder` are top-level definitions, in sources of Scala 3's own,
+   2.13 keeping its. No public type becomes an `enum`, which fits none of them. The internals take
+   `enum` once 2.13 is dropped, not before; `extension` methods and `derives` only add, and can
+   come in a 1.x, where they give a program on Scala 3 something.
 4. **Compatibility of the errors** (`format.md` §12, session 66). Decided: `PsiError` is not
    sealed, and 1.0 promises its `location`, `message` and `hint` alone, not which errors there are
    nor their fields, so that a new error or a new field needs no 2.0; the errors of the built-in
