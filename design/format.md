@@ -1854,7 +1854,9 @@ mistake is worse than stopping.
 - Unlike the hocon and yaml backends, which wrap a foreign structure lazily, this module owns its
   data: phase 6 builds immutable `Map`/`Vector` structures once, and `MapImpl`/`SeqImpl` are thin
   views over them.
-- Cross-built for 2.13 and 3.9, from one source tree in Scala 2 style that Scala 3 accepts.
+- Cross-built for 2.13 and 3.9, from one source tree in Scala 2 style that Scala 3 accepts; before
+  1.0 the package objects give way on Scala 3 to top-level definitions, in sources of its own
+  (session 66).
 - Warnings are fatal on every version (`-Xfatal-warnings` on 2.x, `-Werror` on 3), so exhaustiveness
   in the parser's pattern matches is enforced rather than merely intended.
 - **Compatibility, while the version is 0.x** (session 22). The errors are case classes, for
@@ -1865,7 +1867,7 @@ mistake is worse than stopping.
   `TextError`, `LaunchError`, `NowError` and `PsiBuildError`, for the members each has. The texts
   are no contract at any version (§11). The traits a user implements, `Directive`,
   `Transformer`, `DirectiveContext` and the handlers' errors, get new members only with an implementation, which
-  breaks no one. MiMa comes with 1.0, not before (session 23): while 0.x promises no compatibility,
+  breaks no one. MiMa comes right after 1.0.0, not before (sessions 23, 66): while 0.x promises no compatibility,
   a check that has to fail on every break the policy allows only gets in the way. Plan step 13
   made private what was public by accident.
 - **What 1.0 promises besides the API** (session 66), for the user in `docs/compatibility.md`: the
@@ -4248,3 +4250,20 @@ Fixed on a fifth review, put to the user with the fixes:
   before it. The names fixed at 1.0 stay fixed, for session 60's reasons; a later one can be the
   program's, so a reader of a file who does not have the loader cannot tell which it is, the cost
   taken. Nothing to code until the first such name.
+- **Scala 3 in earnest** ("Towards 1.0", item 3; §12). The user's call, over my proposal to leave
+  the public types alone: on Scala 3 the API is Scala 3's own, before 1.0. What that comes to, my
+  findings, the user agreeing:
+  - The package objects go: `Node`, `Decoder` and `Encoder` are top-level definitions on Scala 3. A
+    program's source stays as it is, the binary does not, hence before 1.0. 2.13 stays, with
+    sources of its own for these.
+  - No public type becomes an `enum`. `Id`: a case without parameters has no type of its own, so
+    `Node.IMap[Id.Root]` would not compile, and `val k = Id.Key("a", Id.Root)` would be an `Id`, no
+    `Id.Key`; both tried on 3.9.0. `Node`: the loaders implement `IMap` and `ISeq`, and an `enum`
+    is closed. `IScalar`: `Secret` is no `Product` on purpose. The errors: open since this session.
+    `PsiLocation` could be one, its cases losing their types for nothing gained; `Fragment` is
+    opaque to a program.
+  - The internals may take `enum` whenever it reads better, and `extension` methods and `derives`
+    only add, so neither waits for 1.0 nor holds it.
+- **MiMa and tasty-mima right after 1.0.0** ("Towards 1.0", item 5), the user's call: there is
+  nothing to compare with before it. They come before any other change of the 1.x, so that 1.0.1 is
+  checked already.

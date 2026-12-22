@@ -355,9 +355,9 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 |---|---|---|
 | 1 | A real consumer | open |
 | 2 | `h8io.reflect` at 1.0 | open |
-| 3 | Scala 3 idioms before or never | open |
+| 3 | Scala 3 idioms before 1.0 | open |
 | 4 | Compatibility of the errors | done, #291 |
-| 5 | MiMa and tasty-mima | open |
+| 5 | MiMa and tasty-mima | after 1.0.0 |
 | 6 | Which artifacts 1.0 promises for | done, #292 |
 | 7 | What the contract covers | done, #292 |
 | 8 | Secrets in `cfg` and Psi | open |
@@ -373,15 +373,18 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 2. **`h8io.reflect` at 1.0.** `Transformer` exposes `in: Type[I]` and `out: Type[O]`, so a binary
    break in reflect, at 0.2.2, breaks cfg's users. Reflect reaches 1.0 before cfg or with it, or
    its `Type` leaves cfg's public API.
-3. **Scala 3 idioms before 1.0 or never in the API.** `AGENTS.md` plans idiomatic Scala 3 —
-   `enum`, `extension`, no package objects — with sources by version. A public `sealed trait` that
-   becomes an `enum` on Scala 3 breaks its users, so either it is done before 1.0, or the public
-   types stay as they are and only the implementation moves.
+3. **Scala 3 idioms before 1.0** (`format.md` §12, session 66). Decided: on Scala 3 the public API is
+   Scala 3's own, wherever an idiom fits it, and what breaks is done before 1.0. That is the package
+   objects: `Node`, `Decoder` and `Encoder` become top-level definitions, in sources of Scala 3's
+   own, 2.13 keeping its. No public type becomes an `enum`, which fits none of them. The internals
+   take `enum` at any time; `extension` methods and `derives` only add, and can come in a 1.x. To be
+   coded.
 4. **Compatibility of the errors** (`format.md` §12, session 66). Decided: `PsiError` is not
    sealed, and 1.0 promises its `location`, `message` and `hint` alone, not which errors there are
    nor their fields, so that a new error or a new field needs no 2.0; the errors of the built-in
    directives and `PsiBuildError`, which got a `message`, likewise.
-5. **MiMa and tasty-mima.** Deferred to 1.0 in session 23; neither is set up. They check
+5. **MiMa and tasty-mima.** Not in the way of 1.0 (session 66): set up right after 1.0.0 is released,
+   which they compare with, before any other change of the 1.x. They check
    the modules on Maven Central (item 6): `cfg`, `cfg-yaml`, `cfg-hocon`, `cfg-psi`, `cfg-psi-yaml`
    and `cfg-psi-hocon`; `pages`, `cfg-all` and `psiNpm` are not on Maven Central. The
    declarations of `@h8io/psi`, `index.d.ts`, are written by hand and have no such check.
