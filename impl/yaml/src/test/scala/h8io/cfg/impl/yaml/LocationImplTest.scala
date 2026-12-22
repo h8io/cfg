@@ -1,6 +1,7 @@
 package h8io.cfg.impl.yaml
 
 import h8io.cfg.impl.yaml.context.*
+import h8io.cfg.impl.yaml.Nodes.emptyMapping
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 

@@ -1,21 +1,11 @@
-package h8io.cfg.impl
+package h8io.cfg.impl.psi
 
 import h8io.cfg.{Id, Node}
 
-package object psi {
-
-  /** A transformer that takes a node: what a chain of transformers starts from, a default one put before a chain that
-    * starts from another type.
-    */
-  type Decoder[O] = Transformer[Node.Some, O]
-
-  /** A transformer that gives a string: what a chain of transformers ends in, a default one put after a chain that ends
-    * in another type.
-    */
-  type Encoder[I] = Transformer[I, String]
+private[psi] object Nodes {
 
   /** The node at `id` for a value of a merged tree, its substitutions all resolved. */
-  private[psi] def wrap[I <: Id](id: I, value: Tree.Value): Node.ISome[I] =
+  def wrap[I <: Id](id: I, value: Tree.Value): Node.ISome[I] =
     value match {
       case Tree.Scalar(text, tag, location, false) => Node.IScalar.Plain(id, tag, text, location)
       case Tree.Scalar(text, tag, location, true) => Node.IScalar.Secret(id, tag, text, location)

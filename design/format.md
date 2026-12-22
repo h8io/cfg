@@ -1854,9 +1854,9 @@ mistake is worse than stopping.
 - Unlike the hocon and yaml backends, which wrap a foreign structure lazily, this module owns its
   data: phase 6 builds immutable `Map`/`Vector` structures once, and `MapImpl`/`SeqImpl` are thin
   views over them.
-- Cross-built for 2.13 and 3.9, from one source tree in Scala 2 style that Scala 3 accepts; before
-  1.0 the package objects give way on Scala 3 to top-level definitions, in sources of its own
-  (session 66).
+- Cross-built for 2.13 and 3.9, from one source tree in Scala 2 style that Scala 3 accepts, but
+  for the aliases `Decoder` and `Encoder`: in the package object on 2.13, top-level definitions on
+  Scala 3, each in sources of its own (session 66).
 - Warnings are fatal on every version (`-Xfatal-warnings` on 2.x, `-Werror` on 3), so exhaustiveness
   in the parser's pattern matches is enforced rather than merely intended.
 - **Compatibility, while the version is 0.x** (session 22). The errors are case classes, for
@@ -4262,8 +4262,15 @@ Fixed on a fifth review, put to the user with the fixes:
     is closed. `IScalar`: `Secret` is no `Product` on purpose. The errors: open since this session.
     `PsiLocation` could be one, its cases losing their types for nothing gained; `Fragment` is
     opaque to a program.
-  - The internals may take `enum` whenever it reads better, and `extension` methods and `derives`
-    only add, so neither waits for 1.0 nor holds it.
+  - The internals take no `enum` while 2.13 is built, which has none: `Token`, `AST` and `Tree` would
+    each be kept twice and changed twice with the format, a program gaining nothing. `extension`
+    methods and `derives` only add, and come where they give a program on Scala 3 something.
+  - `Node`, `Decoder` and `Encoder` stand in an `Aliases.scala` of their own. The file's name is part
+    of what a program compiles to: with the file renamed, code using a library built before no longer
+    compiled. Nor can `type Node` stand in `Node.scala`: `object Node` goes into `Node$package` with
+    it, and Java loses `Node.IMap`. Both tried on 3.9.0.
+  - What was private in the package objects goes into private objects, shared by both versions, so
+    that `cfg-yaml` and `cfg-hocon`, with nothing public there, have no package object on either.
 - **MiMa and tasty-mima right after 1.0.0** ("Towards 1.0", item 5), the user's call: there is
   nothing to compare with before it. They come before any other change of the 1.x, so that 1.0.1 is
   checked already.

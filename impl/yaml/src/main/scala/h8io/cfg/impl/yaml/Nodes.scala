@@ -1,4 +1,4 @@
-package h8io.cfg.impl
+package h8io.cfg.impl.yaml
 
 import h8io.cfg.{Id, Location, Node}
 import org.snakeyaml.engine.v2.api.lowlevel.{Present, Serialize}
@@ -15,16 +15,16 @@ import java.io.Reader
 import java.util.{Collections, IdentityHashMap, List as JList, Optional}
 import scala.jdk.CollectionConverters.*
 
-package object yaml {
+private[yaml] object Nodes {
 
   /** YAML 1.2 core schema: `~`, `Null` and `NULL` are nulls and `<<` merge keys are supported. */
-  private[yaml] val CoreSchemaInstance: Schema = new CoreSchema
+  val CoreSchemaInstance: Schema = new CoreSchema
 
   /** How a node is written, with anchors named for this one rendering ([[Anchors]]). */
   private def dumpSettings(): DumpSettings =
     DumpSettings.builder().setSchema(CoreSchemaInstance).setAnchorGenerator(new Anchors).build()
 
-  private[yaml] def settings(label: String): LoadSettings =
+  def settings(label: String): LoadSettings =
     LoadSettings.builder().setLabel(label).setSchema(CoreSchemaInstance).build()
 
   /** How many levels a configuration may nest, each mapping and sequence one, the root's among them: snakeyaml-engine
@@ -32,16 +32,16 @@ package object yaml {
     * MB overflows before 1 000 levels of block mappings, a `StackOverflowError` that may leave a class broken for the
     * JVM. 256, a quarter of that.
     */
-  private[yaml] def DepthLimit: Int = 256
+  def DepthLimit: Int = 256
 
   /** Composes a single YAML document, returning an empty mapping for an empty input. */
-  private[yaml] def compose(settings: LoadSettings, reader: Reader): YamlNode =
+  def compose(settings: LoadSettings, reader: Reader): YamlNode =
     validated(
       new Composer(settings, new Bounded(new ParserImpl(settings, new StreamReader(settings, reader))))
         .getSingleNode
         .orElse(emptyMapping))
 
-  private[yaml] def tooDeep(location: Location): YamlEngineException =
+  def tooDeep(location: Location): YamlEngineException =
     new YamlEngineException(s"A configuration nests deeper than $DepthLimit levels at ${location.description}")
 
   /** Rejects a tree deeper than [[DepthLimit]] once its aliases are followed: an anchor nested deep and used deep makes
@@ -50,7 +50,7 @@ package object yaml {
     * having refused it ([[Bounded]]). Keys need no check: snakeyaml-engine refuses keys that are not scalars by
     * default, recursive ones included, which is also what makes `keyOf`'s cast safe.
     */
-  private[yaml] def validated(root: YamlNode): YamlNode = {
+  def validated(root: YamlNode): YamlNode = {
     val heights = new IdentityHashMap[YamlNode, Integer]
     // the levels `node` opens, `above` levels standing above it in `parent`; never deeper than the limit, a node used
     // again past it reported in the parent, where the alias stands, rather than where its anchor does
@@ -75,7 +75,7 @@ package object yaml {
     root
   }
 
-  private[yaml] def emptyMapping: MappingNode =
+  def emptyMapping: MappingNode =
     new MappingNode(
       Tag.MAP,
       true,
@@ -87,16 +87,16 @@ package object yaml {
   /** The tag written in the source without its leading `!`, located at its node, or none when the tag was inferred by
     * the resolver or is the non-specific `!`.
     */
-  @inline private[yaml] def tagOf(node: YamlNode): Option[h8io.cfg.Tag] =
+  @inline def tagOf(node: YamlNode): Option[h8io.cfg.Tag] =
     if (node.isResolved) None
     else {
       val tag = node.getTag.getValue
       Some(h8io.cfg.Tag(if (tag.startsWith("!")) tag.substring(1) else tag, LocationImpl(node)))
     }
 
-  @inline private[yaml] def keyOf(tuple: NodeTuple): String = tuple.getKeyNode.asInstanceOf[ScalarNode].getValue
+  @inline def keyOf(tuple: NodeTuple): String = tuple.getKeyNode.asInstanceOf[ScalarNode].getValue
 
-  @inline private[yaml] def wrap[I <: Id](id: I, node: YamlNode): Node.ISome[I] =
+  @inline def wrap[I <: Id](id: I, node: YamlNode): Node.ISome[I] =
     node match {
       case mapping: MappingNode => wrap(id, mapping)
       case sequence: SequenceNode => SeqImpl(id, sequence)
@@ -107,14 +107,14 @@ package object yaml {
           s"Unexpected ${node.getNodeType.toString} node at ${LocationImpl(node).description}")
     }
 
-  @inline private[yaml] def wrap[I <: Id](id: I, mapping: MappingNode): Node.IMap[I] = MapImpl(id, mapping)
+  @inline def wrap[I <: Id](id: I, mapping: MappingNode): Node.IMap[I] = MapImpl(id, mapping)
 
   /** The entries of a mapping in source order, with duplicate keys collapsed to their last occurrence. */
-  private[yaml] def entriesOf(mapping: MappingNode): Vector[(String, NodeTuple)] =
+  def entriesOf(mapping: MappingNode): Vector[(String, NodeTuple)] =
     mapping.getValue.asScala.reverseIterator.map(tuple => keyOf(tuple) -> tuple).distinctBy(_._1).toVector.reverse
 
   /** A mapping with the tag, style and location of `source` but a different set of entries. */
-  private[yaml] def copyOf(source: MappingNode, tuples: JList[NodeTuple]): MappingNode =
+  def copyOf(source: MappingNode, tuples: JList[NodeTuple]): MappingNode =
     new MappingNode(
       source.getTag,
       source.isResolved,
@@ -124,14 +124,14 @@ package object yaml {
       source.getEndMark)
 
   /** Overlays `next` onto `previous`: mappings are merged key by key, anything else is replaced outright. */
-  private[yaml] def merge(previous: YamlNode, next: YamlNode): YamlNode = new Merging().merge(previous, next)
+  def merge(previous: YamlNode, next: YamlNode): YamlNode = new Merging().merge(previous, next)
 
   /** Overlays the mapping `overlay` onto `base`, key by key. */
-  private[yaml] def mergeMappings(base: MappingNode, overlay: MappingNode): MappingNode =
+  def mergeMappings(base: MappingNode, overlay: MappingNode): MappingNode =
     new Merging().mappings(base, overlay)
 
   /** `node` as YAML, every tag written in the source written again ([[Written]]). */
-  private[yaml] def render(node: YamlNode): String = {
+  def render(node: YamlNode): String = {
     val settings = dumpSettings()
     val events = new Serialize(settings).serializeOne(node).asScala.toVector
     new Present(settings).emitToString(Written(node, events).iterator.asJava)

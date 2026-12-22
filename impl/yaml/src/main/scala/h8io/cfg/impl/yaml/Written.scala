@@ -7,7 +7,7 @@ import scala.jdk.CollectionConverters.*
 
 /** The events snakeyaml-engine's serializer gives for `root`, with the tag of every node whose tag was written in the
   * source made explicit. The serializer leaves a tag out wherever the resolver would infer it, `!!str` on `hello` and
-  * `!!map` on any mapping, never asking whether it was written; [[tagOf]] reports it, so the text would read back
+  * `!!map` on any mapping, never asking whether it was written; [[Nodes.tagOf]] reports it, so the text would read back
   * without it.
   *
   * The events follow the nodes in the order the serializer visits them: a node it has already written is an alias, with

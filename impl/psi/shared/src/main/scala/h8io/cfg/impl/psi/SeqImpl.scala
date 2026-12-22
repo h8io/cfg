@@ -1,5 +1,6 @@
 package h8io.cfg.impl.psi
 
+import h8io.cfg.impl.psi.Nodes.wrap
 import h8io.cfg.*
 
 /** A sequence of a loaded configuration: a view over its merged tree. */

@@ -1,6 +1,7 @@
 package h8io.cfg.impl.yaml
 
 import h8io.cfg.impl.yaml.context.*
+import h8io.cfg.impl.yaml.Nodes.wrap
 import h8io.cfg.{Id, Node}
 import org.scalatest.Inside
 import org.scalatest.flatspec.AnyFlatSpec

@@ -1,5 +1,6 @@
 package h8io.cfg.impl.yaml
 
+import h8io.cfg.impl.yaml.Nodes.{copyOf, entriesOf}
 import org.snakeyaml.engine.v2.nodes.{MappingNode, Node as YamlNode, NodeTuple}
 
 import java.util.IdentityHashMap

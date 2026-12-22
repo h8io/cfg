@@ -1,5 +1,6 @@
 package h8io.cfg.impl.psi
 
+import h8io.cfg.impl.psi.Nodes.wrap
 import h8io.cfg.*
 
 /** A map of a loaded configuration: a view over its resolved tree, its keys in the order they first appeared. */
