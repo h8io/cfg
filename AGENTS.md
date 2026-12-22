@@ -233,7 +233,7 @@ sbt 2 differs from sbt 1 in ways that matter here:
 - Scala 2.13 is the main version and the priority, being the one native to current Spark; it is cross-built to Scala 3.9
   (LTS). Use `+` prefix in sbt for cross-compilation. Cross-building goes through `crossScalaVersions` and `+`, not
   `projectMatrix`. Both share one source tree, written in Scala 2 style that Scala 3 also accepts; the type aliases
-  alone are apart, in the package objects of `scala-2.13/` and at the top level of `scala-3/`, in an `Aliases.scala`
+  alone are apart, in the package objects of `scala-2.13/` and at the top level of `scala-3/`, in an `aliases.scala`
   which is never renamed nor merged into another file: the class the compiler keeps them in is named after it. No public
   type becomes an `enum`, and the internals take none while 2.13 is built, which would need a second copy of each file
   (`design/plan.md`, "Towards 1.0", item 3). What a module shares within itself goes in a `private[…]` object, not in a
