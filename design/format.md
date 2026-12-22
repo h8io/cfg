@@ -1868,6 +1868,12 @@ mistake is worse than stopping.
   breaks no one. MiMa comes with 1.0, not before (session 23): while 0.x promises no compatibility,
   a check that has to fail on every break the policy allows only gets in the way. Plan step 13
   made private what was public by accident.
+- **What 1.0 promises besides the API** (session 66), for the user in `docs/compatibility.md`: the
+  root written by `Render` reads back as the same tree, its locations and secrets aside, under a
+  depth limit no lower, its text being no contract; the default limits, and `cfg-yaml`'s 256
+  levels, are raised or left, never lowered; what `Psi.check` reports is no contract. It holds for
+  every artifact on Maven Central, for `cfg-hocon` and `cfg-psi-hocon` on trusted input only, and
+  for `@h8io/psi` by its declarations, which nothing checks.
 
 ## 13. Open questions
 
@@ -4219,3 +4225,14 @@ Fixed on a fifth review, put to the user with the fixes:
   texts itself, in a match that a new error would have broken; it takes them from the error now, so
   they name the limits in words, not by its options. Its `kind`, the name of an error's class, is
   no contract either: which kinds there are may change.
+- **What 1.0 promises for, and what besides the API** ("Towards 1.0", items 6 and 7; §12). My
+  proposals, the user agreeing:
+  - Every artifact on Maven Central is held to it, `cfg-hocon` too, but on trusted input only, its
+    missing depth limit being known (§13 item 10); `cfg-psi-hocon`, which reads through it,
+    likewise. `@h8io/psi` follows semantic versioning with no automatic check.
+  - `Render`: reading back is promised, as its test on random trees holds it to, and the text is
+    not, so that it may be written better. Secrets do not read back, by design (§5). The depth
+    limit has to be no lower than the one the tree was loaded under, or the text may be refused.
+  - The default limits only go up: lowering one refuses a file that loaded. Raising the depth
+    costs stack, so a program on a small one sets its own.
+  - `Psi.check` may report other errors, more or fewer, as recovery gets better.

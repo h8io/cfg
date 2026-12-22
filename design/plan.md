@@ -358,8 +358,8 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 | 3 | Scala 3 idioms before or never | open |
 | 4 | Compatibility of the errors | done, #291 |
 | 5 | MiMa and tasty-mima | open |
-| 6 | Which artifacts 1.0 promises for | open |
-| 7 | What the contract covers | open |
+| 6 | Which artifacts 1.0 promises for | done, #PRNUM |
+| 7 | What the contract covers | done, #PRNUM |
 | 8 | Secrets in `cfg` and Psi | open |
 | 9 | `#text` and `disableReading` | done, #283 |
 | 10 | `#now` | done, #284 |
@@ -381,15 +381,17 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
    sealed, and 1.0 promises its `location`, `message` and `hint` alone, not which errors there are
    nor their fields, so that a new error or a new field needs no 2.0; the errors of the built-in
    directives and `PsiBuildError`, which got a `message`, likewise.
-5. **MiMa and tasty-mima.** Deferred to 1.0 in session 23; neither is set up. Which modules they
-   check follows from item 6; `pages`, `cfg-all` and `psiNpm` are not on Maven Central. The
+5. **MiMa and tasty-mima.** Deferred to 1.0 in session 23; neither is set up. They check
+   the modules on Maven Central (item 6): `cfg`, `cfg-yaml`, `cfg-hocon`, `cfg-psi`, `cfg-psi-yaml`
+   and `cfg-psi-hocon`; `pages`, `cfg-all` and `psiNpm` are not on Maven Central. The
    declarations of `@h8io/psi`, `index.d.ts`, are written by hand and have no such check.
-6. **Which artifacts 1.0 promises for.** `cfg-hocon` is for trusted input only, with no depth
-   limit (`format.md` §13 item 10), and reaches 1.0 with the rest; whether it is held to the same
-   promise, and whether `@h8io/psi`'s declarations are, is to be said.
-7. **What the contract covers** besides the API. The texts of the messages are no contract
-   (`format.md` §11); nothing says whether the default limits (128 levels, 1 000 000 nodes, …),
-   what `Render` and the views' `toString` write, and what `Psi.check` reports are.
+6. **Which artifacts 1.0 promises for** (`format.md` §12, session 66). Decided: every one on Maven
+   Central, `cfg-hocon` and `cfg-psi-hocon` for trusted input only, and `@h8io/psi` by semantic
+   versioning, with no automatic check.
+7. **What the contract covers** besides the API (`format.md` §12, session 66). Decided: the root
+   `Render` writes reads back as the same tree, secrets aside, its text being no contract; the
+   default limits are never lowered; what `Psi.check` reports is no contract, nor are the texts of
+   the messages (§11). For the user, `docs/compatibility.md`.
 8. **Secrets** (`format.md` §5, §7, §11; session 60): `IScalar` a sealed trait of `IPlainScalar` and
    `ISecretScalar` in `cfg`, a break of the tree every loader gives, and the mark `!` in Psi,
    designed and coded in steps, one PR each, green on `./test.sh`:

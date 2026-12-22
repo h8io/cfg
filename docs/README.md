@@ -54,3 +54,4 @@ with `cfg-psi-hocon`, which Typesafe Config reads.
 - [YAML](yaml.md) and [HOCON](hocon.md) — the two loaders on other libraries.
 - [Psi](psi/README.md) — the format, page by page, then [loading it](psi/api.md) and [extending it](psi/extending.md)
   from a program; [importing YAML and HOCON](psi/directives.md#importing-yaml-and-hocon) into it.
+- [Compatibility](compatibility.md) — what stays as it is from 1.0 on.

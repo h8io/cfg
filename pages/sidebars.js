@@ -24,5 +24,6 @@ module.exports = {
         'psi/java',
       ],
     },
+    'compatibility',
   ],
 };
