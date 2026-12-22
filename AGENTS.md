@@ -233,7 +233,8 @@ sbt 2 differs from sbt 1 in ways that matter here:
 - Scala 2.13 is the main version and the priority, being the one native to current Spark; it is cross-built to Scala 3.9
   (LTS). Use `+` prefix in sbt for cross-compilation. Cross-building goes through `crossScalaVersions` and `+`, not
   `projectMatrix`. Both share one source tree, written in Scala 2 style that Scala 3 also accepts; idiomatic Scala 3
-  (`enum`, `extension`, no package objects) is planned for later, with version-specific source directories. Every branch
+  comes with version-specific source directories: the package objects gone from Scala 3 by 1.0, `enum` for internals and
+  for no public type, and `extension` at any time (`design/plan.md`, "Towards 1.0", item 3). Every branch
   on the Scala version in `build.sbt` lists the versions it knows and ends in `unsupportedScala`. kind-projector is a
   compiler plugin on 2.13 only.
 - Warnings are fatal on every version (`-Xfatal-warnings` on 2.13, `-Werror` on 3), except Scala 3's notice that a
