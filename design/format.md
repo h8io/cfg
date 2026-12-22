@@ -1843,8 +1843,8 @@ mistake is worse than stopping.
   fails by its name alone; a formatter standing inside a value marked `!` is secret from its start,
   its arguments being secret too, and every link of it, its decoder and its encoder fail so. Nothing else is needed of `PsiError`: what it holds is masked as it is
   built.
-- **Messages are not a contract.** Tests assert their exact texts, but a program reads an error by
-  its type and fields; a text may change in any release.
+- **Messages are not a contract.** Tests assert their exact texts, but a text may change in any
+  release; nor are the errors there are and their fields one (§12).
 
 ## 12. Implementation notes
 
@@ -1858,8 +1858,10 @@ mistake is worse than stopping.
 - Warnings are fatal on every version (`-Xfatal-warnings` on 2.x, `-Werror` on 3), so exhaustiveness
   in the parser's pattern matches is enforced rather than merely intended.
 - **Compatibility, while the version is 0.x** (session 22). The errors are case classes, for
-  pattern matching: a field added to one breaks its `apply`, `unapply` and `copy`, and an error
-  added to the sealed `PsiError` breaks an exhaustive match. Both are accepted until 1.0; the texts
+  pattern matching: a field added to one breaks its `apply`, `unapply` and `copy`, which is accepted.
+  **From 1.0 on** (session 66) `PsiError` promises its members alone, `location`, `message` and
+  `hint`: which errors there are and the fields of each are no contract, so the trait is not
+  sealed, and a new member comes to it only with an implementation. The texts
   are no contract at any version (§11). The traits a user implements, `Directive`,
   `Transformer`, `DirectiveContext` and the handlers' errors, get new members only with an implementation, which
   breaks no one. MiMa comes with 1.0, not before (session 23): while 0.x promises no compatibility,
@@ -4198,3 +4200,16 @@ Fixed on a fifth review, put to the user with the fixes:
   its `:`, and a `[` touching a key stays free for an address.
 - **Assigning by index**, `a[0]: x`, which came up there, the user liked: recorded as open (§13
   item 18), nothing decided.
+
+### Session 66 — 2026-12-22
+
+- **Compatibility of the errors after 1.0** ("Towards 1.0", item 4; §11, §12). My proposal, the
+  user agreeing: `PsiError` is unsealed, and what is promised of an error is its `location`,
+  `message` and `hint`, the texts still no contract. A new error, or a field added to one, is then
+  no 2.0. This takes back session 22's "types and fields are": the errors stay case classes, to be
+  matched on and compared, with no promise about them. The cost: the compiler no longer asks a
+  match on `PsiError` to be exhaustive. Not taken: the errors no longer case classes, which would
+  lose matching and the equality that reports an error once (§6).
+- **What follows**: MiMa ("Towards 1.0", item 5) has to leave out the errors' classes, though not
+  `PsiError`. The sealed errors of the built-in directives, `IncludeError`, `TextError`,
+  `LaunchError` and `NowError`, and `PsiBuildError` are not covered by this and stay as they are.
