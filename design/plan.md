@@ -353,7 +353,7 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 
 | # | Item | Status |
 |---|---|---|
-| 1 | A real consumer: xi on cfg | open |
+| 1 | A real consumer | open |
 | 2 | `h8io.reflect` at 1.0 | open |
 | 3 | Scala 3 idioms before or never | open |
 | 4 | Compatibility of the errors | done, #291 |
@@ -366,10 +366,10 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
 | 11 | `#base64` | done, #285 |
 
 1. **A real consumer.** The API — `PsiBuilder`, `Directive`, `Transformer`, the errors, `Node` —
-   has been used by no code but this repository's; the editor plugins call `Psi.check` alone, and
-   xi, the consumer it was made for, is still on cfg-schema 0.0.12. After 1.0 every awkwardness
-   found in use is a 2.0 or lived with, so xi moves to cfg 0.x first, and what it runs into is
-   fixed here. Its answer may change those of items 3 and 4, so it comes first.
+   has been used by no code but this repository's; the editor plugins call `Psi.check` alone.
+   After 1.0 every awkwardness found in use is a 2.0 or lived with, so a program loads its
+   configuration through cfg 0.x first, and what it runs into is fixed here. Its answer may change
+   those of items 3 and 4, so it comes first.
 2. **`h8io.reflect` at 1.0.** `Transformer` exposes `in: Type[I]` and `out: Type[O]`, so a binary
    break in reflect, at 0.2.2, breaks cfg's users. Reflect reaches 1.0 before cfg or with it, or
    its `Type` leaves cfg's public API.

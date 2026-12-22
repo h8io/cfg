@@ -2495,7 +2495,7 @@ hold; to be settled before #134 (step 2c) merges:
   artifact, and this document and the plan with them. The user's call: just the letter, no
   acronym — the idea is the soul of an application, its configuration. Ψ is a valid identifier and
   no keyword, so the `defg` workaround of session 3 goes: `impl/psi`, sbt project `psi`, artifact
-  `cfg-psi`, package `h8io.cfg.impl.psi`. A Greek letter also matches the user's `xi`. Three
+  `cfg-psi`, package `h8io.cfg.impl.psi`. Three
   extensions are accepted — `.Ψ`, `.ψ` and `.psi`, the ASCII one for whoever cannot type the
   others — and a search for a file tries them in that order. Supersedes session 3's DEF and
   `.def`. Noted against it: PSI is also IntelliJ's Program Structure Interface, the API an IntelliJ
@@ -3880,7 +3880,7 @@ Fixed on a fifth review, put to the user with the fixes:
 - **A tag is an object with a location**, `cfg`'s `Tag(name, location)`, and `ISome.tag` an
   `Option[Tag]` (§5), the user's idea: a tag is often written apart from its value — in a block on
   the line above it, kept by a merge from an earlier definition (§7), carried by a graft or a
-  directive's result (§6, §9) — and the node's location does not say where. For xi: a decoder that
+  directive's result (§6, §9) — and the node's location does not say where. So a decoder that
   refuses a tag points at it. A change to `cfg`'s protocol, and to every consumer, accepted before
   1.0.
 - **`Option[Tag]`, not a `Tag` of its own with a `None` and a `Some`**, considered by the user and
