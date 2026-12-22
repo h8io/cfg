@@ -4265,10 +4265,11 @@ Fixed on a fifth review, put to the user with the fixes:
   - The internals take no `enum` while 2.13 is built, which has none: `Token`, `AST` and `Tree` would
     each be kept twice and changed twice with the format, a program gaining nothing. `extension`
     methods and `derives` only add, and come where they give a program on Scala 3 something.
-  - `Node`, `Decoder` and `Encoder` stand in an `Aliases.scala` of their own. The file's name is part
-    of what a program compiles to: with the file renamed, code using a library built before no longer
-    compiled. Nor can `type Node` stand in `Node.scala`: `object Node` goes into `Node$package` with
-    it, and Java loses `Node.IMap`. Both tried on 3.9.0.
+  - `Node`, `Decoder` and `Encoder` stand in an `aliases.scala` of their own, in lower case as it
+    holds no object of that name. The file's name is part of what a program compiles to: with the
+    file renamed, code using a library built before no longer compiled. Nor can `type Node` stand in
+    `Node.scala`: `object Node` goes into `Node$package` with it, and Java loses `Node.IMap`. Both
+    tried on 3.9.0.
   - What was private in the package objects goes into private objects, shared by both versions, so
     that `cfg-yaml` and `cfg-hocon`, with nothing public there, have no package object on either.
 - **MiMa and tasty-mima right after 1.0.0** ("Towards 1.0", item 5), the user's call: there is

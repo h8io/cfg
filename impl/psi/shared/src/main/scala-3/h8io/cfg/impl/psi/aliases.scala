@@ -2,7 +2,7 @@ package h8io.cfg.impl.psi
 
 import h8io.cfg.Node
 
-// The compiler keeps these aliases in a class named after this file, Aliases$package, and the programs compiled against
+// The compiler keeps these aliases in a class named after this file, aliases$package, and the programs compiled against
 // them name it: renaming the file, or moving an alias to another, breaks them.
 
 /** A transformer that takes a node: what a chain of transformers starts from, a default one put before a chain that
