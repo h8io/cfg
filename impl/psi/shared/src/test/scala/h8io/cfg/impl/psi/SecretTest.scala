@@ -271,6 +271,58 @@ class SecretTest extends AnyFlatSpec with Matchers {
     errors("a: !\"x\"\nb: [x y]") shouldBe List(MissingSeparator(at(2, 7), "'y'"))
   }
 
+  it should "quote no key and no name read where its text may stand" in {
+    errors("a: !{ \"p\" }") shouldBe List(QuotedKey(at(1, 7), "***"))
+    errors("a: !{ b.\"p\": 1 }") shouldBe List(QuotedKey(at(1, 9), "***"))
+    errors("a: !{ b.$p: 1 }") shouldBe List(InvalidKey(at(1, 9), "***"))
+    errors("a: !{ p!: 1 }") shouldBe List(InvalidKey(at(1, 7), "***"))
+    errors("a: !{ b p }") shouldBe List(ExpectedColon(at(1, 9), "'***'"))
+    errors("a: !{ b #p }") shouldBe List(ExpectedColon(at(1, 9), "'#***'"))
+    errors("a: !{ b: 1 @p }") shouldBe List(MissingSeparator(at(1, 12), "'@***'"))
+    errors("a: !{ b: 1 $p* }") shouldBe List(MissingSeparator(at(1, 12), "'***'"))
+  }
+
+  it should "quote no marker of a block" in {
+    List("$%", "007", "9 9", "<9").foreach { markers =>
+      val found = errors("a: !\"\"\"" + markers + "\n         p\n         \"\"\"")
+      withClue(markers)(found should not be empty)
+      withClue(markers)(found.foreach(_ shouldBe a[InvalidMarker]))
+    }
+    errors("a: \"\"\"$%\np\n\"\"\"") shouldBe List(UnknownMarker(at(1, 7), "$%"))
+  }
+
+  "An error after a value marked secret" should "quote nothing up to the end of the line" in {
+    errors("a: !\"p\"q\"") shouldBe
+      List(MissingSeparator(at(1, 8), "'***'"), QuoteInUnquotedScalar(at(1, 9)))
+    errors("a: !\"p\" q") shouldBe List(MissingSeparator(at(1, 9), "'***'"))
+    errors("a: !'p' \"q\"") shouldBe List(MissingSeparator(at(1, 9), "a quoted string \"***\""))
+    errors("a: !\"p\"#q") shouldBe List(MissingSeparator(at(1, 8), "'#***'"))
+    errors("a: !\"p\"@q") shouldBe List(MissingSeparator(at(1, 8), "'@***'"))
+    errors("a: !{ b: 1 } q") shouldBe List(MissingSeparator(at(1, 14), "'***'"))
+    errors("a: [!\"p\" q]") shouldBe List(MissingSeparator(at(1, 10), "'***'"))
+    errors("a: [!\"p\" \"\\q\"]") shouldBe
+      List(MissingSeparator(at(1, 10), "a quoted string \"***\""), InvalidEscape(at(1, 11), "***"))
+    errors("a: !\"p\"\u00A0") shouldBe List(CharacterInSecret(at(1, 8), CharacterInSecret.Whitespace))
+    errors("a: !\"\"\"\n  p\n  \"\"\" q") shouldBe List(MissingSeparator(at(3, 7), "'***'"))
+  }
+
+  it should "quote nothing past a separator on that line either, nor after a value that is wrong itself" in {
+    errors("a: !\"p\"q,r!: s") shouldBe List(MissingSeparator(at(1, 8), "'***'"), InvalidKey(at(1, 10), "***"))
+    errors("a: !\"p\", b: !\"q\", c: r s") shouldBe List(SpaceInValue(at(1, 24), "***"))
+    errors("a: !!p q, r s") shouldBe List(SecretBareValue(at(1, 4), "'***'"), ExpectedColon(at(1, 13), "'***'"))
+  }
+
+  it should "quote nothing after one among the arguments of a call in quotes" in {
+    errors("a: [\"{#plain(!'p')}\", q r]") shouldBe List(MissingSeparator(at(1, 25), "'***'"))
+    errors("a: \"{#plain(!'p'q)}\"") shouldBe List(MissingSeparator(at(1, 17), "'***'"))
+  }
+
+  it should "quote what stands on the lines after it" in {
+    errors("a: !\"p\"\nb!: 1") shouldBe List(InvalidKey(at(2, 1), "b!"))
+    errors("a: !\n  b: \"p\"\nc!: 1") shouldBe List(InvalidKey(at(3, 1), "c!"))
+    errors("a: !{\n  b: 1\n}\nc d") shouldBe List(ExpectedColon(at(4, 3), "'d'"))
+  }
+
   "A secret replaced through layers" should "be told by the steps of what replaces it too" in {
     errors("p: !\"a\"\np: $?absent\np: { k: x }") shouldBe List(SecretOverridden(at(3, 4), at(1, 5)))
     errors("x: a\np: !$x\np: { k: x }") shouldBe List(SecretOverridden(at(3, 4), at(2, 5)))
