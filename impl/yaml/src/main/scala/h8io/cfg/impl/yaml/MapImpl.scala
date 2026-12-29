@@ -29,6 +29,5 @@ private[yaml] final case class MapImpl[+I <: Id](id: I, underlying: MappingNode)
     if (index.contains(key)) MapImpl(id, copyOf(underlying, entries.filterNot(_._1 == key).map(_._2).asJava))
     else this
 
-  /** Renders the mapping as seen through this node, i.e. with duplicate keys already collapsed. */
-  override def toString: String = render(copyOf(underlying, entries.map(_._2).asJava))
+  override def toString: String = render(underlying)
 }

@@ -7,6 +7,8 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import org.snakeyaml.engine.v2.exceptions.YamlEngineException
 
+import java.nio.file.Files
+
 class YAMLTest extends AnyFlatSpec with Matchers with Inside {
   "YAML" should "return an empty root map for an empty URL list" in {
     val cfg = YAML()
@@ -121,5 +123,13 @@ class YAMLTest extends AnyFlatSpec with Matchers with Inside {
       server.close()
       answering.join()
     }
+  }
+
+  it should "fail on a source whose bytes are no text as on one that cannot be parsed" in {
+    val file = Files.createTempFile("cfg-yaml", ".yaml")
+    try {
+      Files.write(file, Array[Byte]('a', ':', ' ', 0xc3.toByte, 0x28))
+      a[YamlEngineException] should be thrownBy YAML(file.toUri.toURL)
+    } finally Files.delete(file)
   }
 }

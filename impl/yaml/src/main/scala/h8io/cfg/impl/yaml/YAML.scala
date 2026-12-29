@@ -8,6 +8,7 @@ import org.snakeyaml.engine.v2.nodes.{MappingNode, Node as YamlNode}
 
 import java.io.{ByteArrayInputStream, IOException}
 import java.net.URL
+import java.nio.charset.CharacterCodingException
 import scala.annotation.varargs
 
 /** YAML backend for the `cfg` protocol.
@@ -39,7 +40,7 @@ import scala.annotation.varargs
   * A URL is read with a timeout of 10 seconds for the connection and 30 seconds for each wait for its next bytes, so
   * that a server that never answers fails the load rather than holding it forever. A `jar:` URL of a jar elsewhere than
   * in a file is fetched by the JVM, with no timeouts. How much a stream may hold is snakeyaml-engine's limit, 3 MB of
-  * code points by default.
+  * code points by default. It is in UTF-8, or in UTF-16 or UTF-32 with a byte order mark.
   *
   * ==Duplicate keys==
   * A mapping that repeats a key keeps the last occurrence, matching the last-wins rule used for merging.
@@ -65,9 +66,9 @@ object YAML {
     */
   @varargs def apply(urls: URL*): Node.IMap[Id.Root] = load(urls, ConnectTimeout, ReadTimeout)
 
-  /** Composes one YAML document held as `bytes`, in any encoding YAML allows, its root any node: a mapping, a sequence
-    * or a scalar, an empty document an empty mapping. Its locations name it `name`. Nothing is overlaid and nothing is
-    * read: what Psi's `#yaml` imports, the bytes read through the load's read limit.
+  /** Composes one YAML document held as `bytes`, in UTF-8, or in UTF-16 or UTF-32 with a byte order mark, its root any
+    * node: a mapping, a sequence or a scalar, an empty document an empty mapping. Its locations name it `name`. Nothing
+    * is overlaid and nothing is read: what Psi's `#yaml` imports, the bytes read through the load's read limit.
     *
     * @note
     *   a `YamlEngineException` is thrown if the bytes cannot be parsed, hold more than one document, have a key that is
@@ -92,7 +93,8 @@ object YAML {
         .getOrElse(emptyMapping))
 
   /** `url` composed, read with the timeouts set: a URL connection has none of its own. What fails reading it throws its
-    * `IOException`, which snakeyaml-engine wraps when the stream fails as it is composed.
+    * `IOException`, which snakeyaml-engine wraps when the stream fails as it is composed; bytes that are no text in the
+    * encoding of the stream were read, and stay the `YamlEngineException` of a source that cannot be parsed.
     */
   private def read(url: URL, connectTimeout: Int, readTimeout: Int): YamlNode = {
     val connection = url.openConnection()
@@ -100,8 +102,11 @@ object YAML {
     connection.setReadTimeout(readTimeout)
     val stream = connection.getInputStream
     try compose(settings(url.toString), new YamlUnicodeReader(stream))
-    catch { case e: YamlEngineException if e.getCause.isInstanceOf[IOException] => throw e.getCause }
-    finally stream.close()
+    catch {
+      case e: YamlEngineException
+          if e.getCause.isInstanceOf[IOException] && !e.getCause.isInstanceOf[CharacterCodingException] =>
+        throw e.getCause
+    } finally stream.close()
   }
 
   private def rootOf(node: YamlNode): MappingNode =

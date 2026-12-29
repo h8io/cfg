@@ -34,12 +34,20 @@ private[yaml] object Nodes {
     */
   def DepthLimit: Int = 256
 
-  /** Composes a single YAML document, returning an empty mapping for an empty input. */
+  /** Composes a single YAML document, returning an empty mapping for an empty input. What cannot be parsed is a
+    * `YamlEngineException`, an escape past what an integer holds, `"\UFFFFFFFF"`, among it, which snakeyaml-engine lets
+    * out as the `NumberFormatException` it is.
+    */
   def compose(settings: LoadSettings, reader: Reader): YamlNode =
-    validated(
-      new Composer(settings, new Bounded(new ParserImpl(settings, new StreamReader(settings, reader))))
-        .getSingleNode
-        .orElse(emptyMapping))
+    try
+      validated(
+        new Composer(settings, new Bounded(new ParserImpl(settings, new StreamReader(settings, reader))))
+          .getSingleNode
+          .orElse(emptyMapping))
+    catch {
+      case e: IllegalArgumentException =>
+        throw new YamlEngineException(settings.getLabel + " cannot be parsed: " + e.getMessage, e)
+    }
 
   def tooDeep(location: Location): YamlEngineException =
     new YamlEngineException(s"A configuration nests deeper than $DepthLimit levels at ${location.description}")
@@ -49,6 +57,8 @@ private[yaml] object Nodes {
     * reused, its height kept for every later use. A node that an alias makes contain itself never gets here, the parser
     * having refused it ([[Bounded]]). Keys need no check: snakeyaml-engine refuses keys that are not scalars by
     * default, recursive ones included, which is also what makes `keyOf`'s cast safe.
+    *
+    * A mapping that repeats a key is left with the last of its entries, once for every node that shares it.
     */
   def validated(root: YamlNode): YamlNode = {
     val heights = new IdentityHashMap[YamlNode, Integer]
@@ -61,7 +71,10 @@ private[yaml] object Nodes {
           if (above + 1 > DepthLimit) throw tooDeep(LocationImpl(node))
           else 1 + children.map(visit(_, above + 1, node)).foldLeft(0)(math.max)
         val height = node match {
-          case mapping: MappingNode => nested(mapping.getValue.asScala.iterator.map(_.getValueNode))
+          case mapping: MappingNode =>
+            val levels = nested(mapping.getValue.asScala.iterator.map(_.getValueNode))
+            mapping.setValue(collapsed(mapping).asJava)
+            levels
           case sequence: SequenceNode => nested(sequence.getValue.asScala.iterator)
           case _ => 0
         }
@@ -109,9 +122,13 @@ private[yaml] object Nodes {
 
   @inline def wrap[I <: Id](id: I, mapping: MappingNode): Node.IMap[I] = MapImpl(id, mapping)
 
-  /** The entries of a mapping in source order, with duplicate keys collapsed to their last occurrence. */
+  /** The entries of a mapping as composed, in source order, each key repeated left with its last. */
+  private def collapsed(mapping: MappingNode): Vector[NodeTuple] =
+    mapping.getValue.asScala.reverseIterator.distinctBy(keyOf).toVector.reverse
+
+  /** The entries of a mapping in source order, by key. */
   def entriesOf(mapping: MappingNode): Vector[(String, NodeTuple)] =
-    mapping.getValue.asScala.reverseIterator.map(tuple => keyOf(tuple) -> tuple).distinctBy(_._1).toVector.reverse
+    mapping.getValue.asScala.iterator.map(tuple => keyOf(tuple) -> tuple).toVector
 
   /** A mapping with the tag, style and location of `source` but a different set of entries. */
   def copyOf(source: MappingNode, tuples: JList[NodeTuple]): MappingNode =

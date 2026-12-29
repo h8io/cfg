@@ -29,11 +29,7 @@ object YAML extends Directive {
         // `***` where a secret named the file or the source the call stands in
         val name = context.nameOf(url)
         try Right(Fragment(YAMLLoader.parse(name, bytes)))
-        catch {
-          case e: YamlEngineException => Left(YAMLInvalid(name, e.getMessage))
-          // snakeyaml-engine lets out what parses an escape it cannot take, "\UFFFFFFFF"
-          case e: IllegalArgumentException => Left(YAMLInvalid(name, e.toString))
-        }
+        catch { case e: YamlEngineException => Left(YAMLInvalid(name, e.getMessage)) }
       // the load's read limit gone, which the load reports, or an optional file not there
       case _ => Right(Fragment.None)
     }

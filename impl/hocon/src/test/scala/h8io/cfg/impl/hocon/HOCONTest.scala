@@ -5,7 +5,7 @@ import h8io.cfg.{Id, Node}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
-import java.net.URL
+import java.net.{URL, URLClassLoader}
 import java.nio.file.Files
 
 class HOCONTest extends AnyFlatSpec with Matchers {
@@ -78,6 +78,37 @@ class IsolatedTest extends AnyFlatSpec with Matchers {
     val path = Files.createTempFile("isolated", ".conf")
     Files.write(path, text.getBytes("UTF-8"))
     path.toUri.toURL
+  }
+
+  it should "fail with a ConfigException on an escape a parser lets out as another" in
+    List(".properties" -> "x=\\u12XZ", ".yaml" -> "x: \"\\UFFFFFFFF\"").foreach { case (extension, text) =>
+      val file = Files.createTempFile("cfg-hocon", extension)
+      try {
+        Files.write(file, text.getBytes("UTF-8"))
+        val url = file.toUri.toURL
+        withClue(text) {
+          (the[ConfigException.Parse] thrownBy HOCON(url)).origin.url shouldBe url
+          a[ConfigException.Parse] should be thrownBy HOCON.isolated(url)
+        }
+      } finally Files.delete(file)
+    }
+
+  it should "fail so on the standard application config too" in {
+    val dir = Files.createTempDirectory("cfg-hocon")
+    val file = dir.resolve("application.properties")
+    val thread = Thread.currentThread
+    val before = thread.getContextClassLoader
+    val loader = new URLClassLoader(Array(dir.toUri.toURL), null)
+    try {
+      Files.write(file, "x=\\u12XZ".getBytes("UTF-8"))
+      thread.setContextClassLoader(loader)
+      (the[ConfigException.Parse] thrownBy HOCON()).origin.description shouldBe "the standard application config"
+    } finally {
+      thread.setContextClassLoader(before)
+      loader.close()
+      Files.delete(file)
+      Files.delete(dir)
+    }
   }
 
   "HOCON.isolated" should "resolve a file's substitutions inside it" in {
