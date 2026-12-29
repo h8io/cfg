@@ -864,7 +864,8 @@ stands as the fields it holds would be if written there; in value position any n
 and a sequence putting its elements among the elements of a sequence when the call is marked,
 `- #d(…)*` (§9). *Nothing* adds no field
 in statement position and, in value position, drops the field or the element, as `$?…` with
-nothing to graft does (§9), and in a string reads as the empty string.
+nothing to graft does (§9), early as late: a `:=` before it drops what stands at its key, and a
+dotted key makes the maps before its last (session 71). In a string it reads as the empty string.
 
 **Cycles, for every directive** (session 19). Every cycle runs through the context's way to parse
 another source, which the framework keeps a stack of. Two sources are the same when their keys are:
@@ -4337,3 +4338,13 @@ code now follows them everywhere. The user asked for them in one change.
   time, as through what is not marked, and hides what it finds.
 - **An argument takes no `*` after a `!` either**: `#d(!$m*)` went through where `#d($m*)` is an
   error (§6).
+
+### Session 71 — 2026-12-29
+
+- **An early call that gives nothing does what `$?x` finding nothing does** (§6, §7). `a := #env(NO,
+  optional: true)` kept an earlier `a`, and `a.b: #env(NO, optional: true)` made no `a`, where the
+  same calls late, and `$?x`, drop the one and make the other as `{}`: an early call dropped its
+  field before the merge. I first proposed that the late call follow the early one, and took it
+  back: §6 has a call do what a substitution standing there does, and §7 has nothing before a `:=`
+  survive. The user agreed. A default for a value that may be missing is written with `:`.
+- It stays early: such a field in an argument does not make the call it is given to late.

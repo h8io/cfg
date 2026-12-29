@@ -20,6 +20,16 @@ private[psi] object AST {
     */
   final case class Field(keys: ::[Key], operator: Operator, value: Value, doc: Option[String]) extends Statement
 
+  /** A field, expanded, whose call gave nothing: it sets nothing, but does what a field with an optional substitution
+    * that finds nothing does, its `:=` dropping what stands at its key, and the keys before its last each a map.
+    *
+    * @param location
+    *   where its value stood
+    * @param secret
+    *   whether its value was marked
+    */
+  final case class Absent(keys: ::[Key], operator: Operator, location: PsiLocation, secret: Boolean) extends Statement
+
   final case class Key(name: String, location: SourceLocation)
 
   /** A directive in statement position, `#name(…)*`, which is to produce a map merged into the block where it stands.

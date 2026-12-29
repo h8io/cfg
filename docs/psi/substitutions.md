@@ -69,8 +69,10 @@ stands when it starts with a dot.
   `b: $a`, takes what its references found where `a` stands, not beside `b`.
 - **A path goes through what is resolved on the way**: a key that a substitution, an injection or a late call sets is
   followed into what it gives, `$replica.host` with `replica: $db`. One that leads back to itself is a cycle.
-- **Counting from the end needs the whole sequence**, so a reference inside a sequence, or one that an element of it
-  needs, cannot count from that sequence's end: `a: [x, $a[-1]]` is an error, while `a: [x, $a[0]]` is `[x, x]`.
+- **Counting from the end needs the number of elements**, which an injection and an optional substitution in the
+  sequence tell only once resolved. So neither of them, nor anything they need, counts from that sequence's end:
+  `a: [x, $a[-1]*]` is an error. Any other element is one element whatever it finds: `a: [x, $a[-2]]` is `[x, x]`, as
+  `a: [x, $a[0]]` is, and `a: [x, $a[-1]]` is an error for referring to itself.
 - **Outside quotes a path takes all it can**, so `$host/db` is `host` and the text `/db`, but `$host-name` and
   `$name.txt` are paths whole. A path that has to end where it would go on is written in quotes, where the braces end
   it: `"{$name}.txt"`.

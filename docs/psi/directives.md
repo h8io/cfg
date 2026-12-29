@@ -242,8 +242,9 @@ read. A source takes such a value where it says so:
 Nothing read is a secret of itself: a password read from the environment is marked where it is read,
 `password: !#env(DB_PASSWORD)` ([secrets](secrets.md)).
 
-A value not set is an error otherwise. Left out, a field leaves an earlier definition of its key standing, which makes a
-default of its own. With `-Ddb.host=db.prod`, and no `DB_PORT` in the environment:
+A value not set is an error otherwise. Left out, a field written with `:` leaves an earlier definition of its key
+standing, which makes a default of its own; one written with `:=` drops it all the same
+([caveats](caveats.md#a--drops-what-stood-there-even-for-nothing)). With `-Ddb.host=db.prod`, and no `DB_PORT` in the environment:
 
 ```scala mdoc:passthrough
 Example.psi(
