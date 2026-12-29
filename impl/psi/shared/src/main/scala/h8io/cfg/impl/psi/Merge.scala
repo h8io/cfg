@@ -37,6 +37,7 @@ private[psi] final class Merge {
     statements.foldLeft(map) {
       case (map, statement) if map.steps.nonEmpty => map.copy(steps = Merge.step(map.steps, statement))
       case (map, AST.Field(keys, operator, value, _)) => field(map, keys, operator, value)
+      case (map, field: AST.Absent) => absent(map, field)
       case (map, AST.InjectionStatement(path, optional, location, _, secret)) =>
         map.copy(steps = Vector(Tree.Step.Injection(path, optional, location, secret)))
       case (map, AST.DirectiveStatement(call, _, secret)) =>
@@ -51,6 +52,20 @@ private[psi] final class Merge {
         val nested = AST.Field(rest, operator, value, None)
         put(map, keys.head.name, AST.Operator.Merge, AST.Block(Vector(nested), None, keys.head.location))
     }
+
+  /** A field whose call gave nothing, merged as one with an optional substitution that finds nothing. */
+  private def absent(map: Tree.Map, field: AST.Absent): Tree.Map = {
+    val AST.Absent(keys, operator, location, secret) = field
+    keys.tail match {
+      case rest @ ::(_, _) =>
+        val nested = field.copy(keys = rest)
+        put(map, keys.head.name, AST.Operator.Merge, AST.Block(Vector(nested), None, keys.head.location))
+      case Nil if operator == AST.Operator.Merge => map
+      case Nil =>
+        if (!secret) map.entries.get(keys.head.name).foreach(replaced(_, location))
+        map.removed(keys.head.name)
+    }
+  }
 
   private def put(map: Tree.Map, key: String, operator: AST.Operator, value: AST.Value): Tree.Map =
     (operator, map.entries.get(key)) match {
@@ -100,9 +115,11 @@ private[psi] final class Merge {
   private def replaced(earlier: Tree.Value, value: AST.Value): Unit =
     value match {
       case _: AST.Secret | _: AST.Null => ()
-      case _ =>
-        Merge.secretAt(earlier).foreach(secret => errors += SecretOverridden(Merge.site(value.location), secret))
+      case _ => replaced(earlier, value.location)
     }
+
+  private def replaced(earlier: Tree.Value, location: PsiLocation): Unit =
+    Merge.secretAt(earlier).foreach(secret => errors += SecretOverridden(Merge.site(location), secret))
 
   /** A value with nothing before it to merge with. */
   private[psi] def tree(value: AST.Value): Tree.Value =
@@ -211,6 +228,7 @@ private[psi] object Merge {
   private[psi] def secret(statement: AST.Statement): AST.Statement =
     statement match {
       case field: AST.Field => field.copy(value = again(field.value))
+      case absent: AST.Absent => absent.copy(secret = true)
       case injection: AST.InjectionStatement => injection.copy(secret = true)
       case call: AST.DirectiveStatement => call.copy(secret = true)
     }
@@ -296,6 +314,7 @@ private[psi] object Merge {
   private def secretAt(statement: AST.Statement): Option[PsiLocation] =
     statement match {
       case field: AST.Field => secretAt(field.value)
+      case _: AST.Absent => None
       case injection: AST.InjectionStatement => Option.when(injection.secret)(injection.location)
       case call: AST.DirectiveStatement => Option.when(call.secret)(call.call.location)
     }
@@ -334,6 +353,8 @@ private[psi] object Merge {
   private def hides(statement: AST.Statement): Boolean =
     statement match {
       case field: AST.Field => hides(field.value)
+      // nothing to show
+      case _: AST.Absent => true
       case injection: AST.InjectionStatement => injection.secret
       case call: AST.DirectiveStatement => call.secret
     }

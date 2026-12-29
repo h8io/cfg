@@ -60,9 +60,17 @@ private[psi] final class Expand private (
   /** `statements` expanded, standing `depth` levels deep. */
   private def statements(statements: Vector[AST.Statement], stack: List[Source], depth: Int): Vector[AST.Statement] =
     statements.flatMap {
-      case injection: AST.InjectionStatement => Vector(injection)
+      case kept @ (_: AST.InjectionStatement | _: AST.Absent) => Vector(kept)
       case field: AST.Field =>
-        value(field.value, stack, depth + field.keys.size - 1).map(value => field.copy(value = value))
+        val before = errors.size
+        value(field.value, stack, depth + field.keys.size - 1) match {
+          case Some(value) => Some(field.copy(value = value))
+          // a call that gave nothing, and did not fail
+          case None if errors.size == before =>
+            Some(AST.Absent(
+              field.keys, field.operator, field.value.location, secret = field.value.isInstanceOf[AST.Secret]))
+          case None => None
+        }
       // a source parsed among fields stands a level below the call, as one in a value does: it opens none in the tree,
       // but its parse takes a level's stack, which a chain of them would otherwise add on top of the limit
       case AST.DirectiveStatement(call, doc, secret) =>
@@ -426,6 +434,7 @@ private[psi] object Expand {
       case AST.Secret(marked) => substitutes(marked)
       case AST.Block(statements, _, _) => statements.exists {
           case field: AST.Field => substitutes(field.value)
+          case _: AST.Absent => false
           case _ => true
         }
       case AST.Sequence(elements, _, _) => elements.exists(element => substitutes(element.value))
@@ -500,6 +509,7 @@ private[psi] object Expand {
   private[psi] def size(statements: Vector[AST.Statement]): Long =
     statements.iterator.map {
       case field: AST.Field => field.keys.size - 1 + size(field.value)
+      case absent: AST.Absent => (absent.keys.size - 1).toLong
       case _ => 1L
     }.sum
 
@@ -518,8 +528,10 @@ private[psi] object Expand {
   /** How many levels `statements` open below where they stand, a dotted key's keys after the first counted. */
   private def levels(statements: Vector[AST.Statement]): Int =
     // an expanded document holds no directive
-    statements.iterator.collect { case field: AST.Field => field.keys.size - 1 + height(field.value) }.foldLeft(0)(
-      math.max)
+    statements.iterator.collect {
+      case field: AST.Field => field.keys.size - 1 + height(field.value)
+      case absent: AST.Absent => absent.keys.size - 1
+    }.foldLeft(0)(math.max)
 
   /** How many levels `value` opens. */
   private def height(value: AST.Value): Int =
@@ -539,6 +551,7 @@ private[psi] object Expand {
   private def pastRoot(statements: Vector[AST.Statement], level: Int): Vector[PsiError] =
     statements.flatMap {
       case field: AST.Field => pastRoot(field.value, level + field.keys.size)
+      case _: AST.Absent => Vector.empty
       // it stands in the block, as a field's value would stand below it
       case injection: AST.InjectionStatement => pastRoot(injection.path, injection.location, level + 1)
       case AST.DirectiveStatement(late, _, _) => arguments(late, level + 1)

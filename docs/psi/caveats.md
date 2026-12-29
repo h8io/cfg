@@ -97,6 +97,22 @@ empty, so that `"jdbc:{$?db.host}/orders"` silently loses its host, and a value 
 `a: "{$?b}"` is `""` when `b` is missing, where `a: $?b` leaves `a` out. `{$?path; join(",")}` is no different: with
 nothing at `path` no formatter is called, and the string is empty.
 
+## A := drops what stood there, even for nothing
+
+`:=` drops what its key held whatever comes after it, so with nothing at `path`, `a := $?path` leaves no `a`, and so
+does `a := #env(NAME, optional: true)` with `NAME` not set. To keep a default, write `:`:
+
+```scala mdoc:passthrough
+Example.psi("""
+port: 1
+port: $?missing
+host: a
+host := $?missing
+""")
+```
+
+A key with dots makes the maps on its way even when its value is left out: `a.b: $?missing` gives `a: {}`.
+
 ## A replacing value brings its own tag only
 
 Merged maps keep a tag, but a value that replaces another does not inherit one ([merging](merging.md)):
@@ -205,8 +221,9 @@ host: example.com
 
 `$s[-1]` is the last element of `s` once every source is merged, and a key written twice replaces a sequence, never
 appends to it: of two sources each setting `hosts`, it is the last one's last host. A sequence gathered from several
-is written with injections, `[$a.hosts*, $b.hosts*]`. Counting from the end needs every element, so an element that
-counts from the end of its own sequence is an error ([substitutions](substitutions.md)):
+is written with injections, `[$a.hosts*, $b.hosts*]`. Counting from the end needs to know how many elements there are, so an
+injection, which may put any number of them, cannot count from the end of its own sequence, and nor can an optional
+substitution ([substitutions](substitutions.md)):
 
 ```scala mdoc:passthrough
 Example.psi("""

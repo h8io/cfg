@@ -234,6 +234,76 @@ class LateCallTest extends AnyFlatSpec with Matchers {
     root.hint shouldBe Some("call it in a block, or give its arguments without a substitution")
   }
 
+  "A call that gives nothing" should "leave what a substitution finding nothing leaves, early and late" in {
+    val absent = List("$?no", "#cat(none)", "#cat($n)", "#env(name: NONE, optional: true)")
+    List(
+      "a: 1\na: X" -> "a: 1",
+      "a: X\na: 1" -> "a: 1",
+      "a: 1\na := X" -> "",
+      "a: 1\na := X\na: 2" -> "a: 2",
+      "a { b: 1 }\na := X*" -> "",
+      "a { b: 1 }\na := X\na { c: 2 }" -> "a:\n  c: 2",
+      "a := X" -> "",
+      "a.b: X" -> "a: {}",
+      "a: 1\na.b.c: X" -> "a:\n  b: {}",
+      "a { b: 1, c: 2 }\na.b := X" -> "a:\n  c: 2",
+      "m { b: 1, c: 2 }\na { $m*, b := X }" -> "m:\n  b: 1\n  c: 2\na:\n  c: 2",
+      "m { b: 1, c: 2 }\na: $m\na { b := X }" -> "m:\n  b: 1\n  c: 2\na:\n  c: 2",
+      "a: [X, 1]" -> "a:\n  - 1",
+      "a: !\"s\"\na: X" -> "a: !\"***\"",
+      "a: !\"s\"\na := !X" -> "",
+      "a { b: !\"s\", c: 1 }\na: !{ b := X }" -> "a:\n  c: 1"
+    ).foreach { case (source, expected) =>
+      absent.filterNot(_ == "$?no" && source.contains("X*")).foreach { nothing =>
+        withClue(source + ", " + nothing) {
+          shown("n: none\n" + source.replace("X", nothing)).trim shouldBe ("n: none\n" + expected).trim
+        }
+      }
+    }
+    absent.foreach { nothing =>
+      withClue(nothing)(errors("n: none\na: !\"s\"\na := " + nothing) should matchPattern {
+        case List(SecretOverridden(SourceLocation("s", 3, 6), SourceLocation("s", 2, 5))) =>
+      })
+    }
+  }
+
+  it should "leave the same in a source a call parses, and an early call it is an argument of early" in {
+    shown("a { x: 1, y: 2 }\na: #source('x := #cat(none), z.w: #cat(none)')") shouldBe "a:\n  y: 2\n  z: {}\n"
+    // late, it would refer to the tree it stands at the root of
+    shown("#echo(a: { x: #cat(none), y: 1 })*") shouldBe "a:\n  y: 1\n"
+    // over what is known only once resolved, a secret, nothing shows
+    shown("s: v\nk: !$s\nk { p: #cat(none) }") shouldBe "s: v\nk: {}\n"
+  }
+
+  it should "count the maps its dotted key makes when a source parsed is used again" in {
+    // parses its source once, and gives it again
+    var parsed: Option[Fragment] = None
+    object Again extends Directive {
+      val parameters: Seq[Parameter] = Seq.empty
+
+      def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] = {
+        if (parsed.isEmpty) parsed = Some(context.parse("t", "x.y.z: #cat(none)"))
+        Right(parsed.get)
+      }
+    }
+    def limited(nodes: Int) = {
+      parsed = None
+      builder.withDirective("again", Again).withSizeLimit(nodes, 1000).build.fold(e => fail(e.toString), identity)
+        .parse("s", "a: #again\nb: #again").left.map(_.errors)
+    }
+    limited(2).map(_.toString) shouldBe Right("a:\n  x:\n    y: {}\nb:\n  x:\n    y: {}\n")
+    limited(1) should matchPattern { case Left(List(FragmentTooLarge(_, "again", 1))) => }
+  }
+
+  it should "stand beside a secret that is replaced" in {
+    errors("x { q: 1 }\na { $x*, b := #cat(none), c: !\"s\" }\na: y") shouldBe
+      List(SecretOverridden(at(3, 4), at(2, 31)))
+  }
+
+  it should "leave a field whose value fails reported once" in {
+    errors("a: !\"s\"\na := #cat()") should matchPattern { case List(_: MissingArgument) => }
+  }
+
   "A call in quotes" should "go as deep as a value, the error ending the call, not the source" in {
     val shallow = builder.withDepthLimit(2).build.fold(e => fail(e.toString), identity)
     shallow.parse("s", "k: \"{#cat(" + "[" * 9 + "]" * 9 + ")}\"\nl: [").left.map(_.errors) shouldBe
