@@ -620,7 +620,7 @@ key: !'C:\keys\k1'
   by a helper as `tagged(…)` is. The two classes nest in the companion `IScalar`, and their aliases
   with no path type, `Scalar.Plain` and `Scalar.Secret`, in `Scalar`: Java cannot name a class
   nested in a Scala object, which costs a program in Java nothing, none needing to tell a secret.
-- **Errors** do not quote a secret (§11).
+- **Errors** do not quote a secret, nor what follows one on its line (§11).
 
 ## 6. Directives
 
@@ -1823,8 +1823,10 @@ mistake is worse than stopping.
 - **A handler's error is shown under its directive or transformer**,
   `#include: file:/…/x.psi is not found`: the name it was called by, then the handler's message.
 - **An error does not quote a secret** (session 60). An error read inside a value marked `!`, from
-  the `!` to the end of the value, shows `***` for any text of it that it would name, the `!` being
-  read before what it marks; a character the lexer refuses there, a control, invisible or foreign
+  the `!` to the end of the value, shows `***` for any text of it that it would name, a key or a
+  marker of a block included, the `!` being read before what it marks; so does one read after the
+  value, up to the end of its line, where a quote not escaped leaves the rest of a secret (session
+  67); a character the lexer refuses there, a control, invisible or foreign
   one, is reported by its kind alone, `CharacterInSecret`, with no code point. An error a handler or
   a default decoder or encoder gives, called with a secret, is reported as the failure of its name
   at its place, `FailedOnSecret`, with neither its message nor its hint, which may quote what it was
@@ -4275,3 +4277,19 @@ Fixed on a fifth review, put to the user with the fixes:
 - **MiMa and tasty-mima right after 1.0.0** ("Towards 1.0", item 5), the user's call: there is
   nothing to compare with before it. They come before any other change of the 1.x, so that 1.0.1 is
   checked already.
+
+### Session 67 — 2026-12-29
+
+- **What an error may quote near a secret** (§5, §11), after an external review. Found: inside a
+  value marked `!`, a key was quoted, `!{ "hunter2" }` or `!{ hunter2! : 1 }`, and so was a word
+  where a `:` was missing, and the markers of a block, `!"""007`. Keys are left visible in the tree
+  (session 60), but what is read as a key in a broken source may be the secret itself: all of these
+  show `***`, and a wrong marker is `InvalidMarker`, which names none.
+- **The tail of a secret**, my proposal, the user's call: `password: !"p@ss"word"`, a quote not
+  escaped, ends the value at the second quote, and the error quoted `word"`, the rest of the
+  password. Nothing is quoted from the end of a value marked `!` to the end of that line, past a `,`
+  too, which the password may hold as well. The cost: an error in another field on the same line,
+  `{ a: !"x", b: c d }`, tells its place and not the word. A block below a `!` ends with its last
+  line and has no tail.
+- **Names stay named**: an unknown directive, transformer or argument, and a path that finds
+  nothing, inside a secret or after it. Without the name the error could not be fixed.

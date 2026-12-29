@@ -74,7 +74,8 @@ written: see [Caveats](caveats.md#a-secret-taken-by-a-substitution-is-not-checke
 
 - **The tree** writes a secret `!"***"`, its `toString` and every node's; a secret scalar's own `toString` shows
   `***` for its text. Nothing writes a tree out with its secrets.
-- **Errors** quote no text of a value marked `!`, a character refused there is named by its kind alone, and a handler,
+- **Errors** quote no text of a value marked `!`, nor of what follows it on its line, where a quote not escaped leaves
+  the rest of a password, a character refused there is named by its kind alone, and a handler,
   a transformer, or a default decoder or encoder that fails when given a secret, or standing inside a value marked
   `!`, is reported by its name and place only, its message being free to quote what it was given:
   [Errors](errors.md#secrets).

@@ -154,11 +154,15 @@ private[psi] object Token {
         if (quoted) "a quoted string " + Message.cut("\"" + text + "\"") else Message.quote(text)
     }
 
-  /** What a token is, as [[describe]] says, inside a value marked secret: a scalar's text hidden. */
+  /** What a token is, as [[describe]] says, inside a value marked secret or after it on its line: the text of a scalar
+    * and any name hidden, a name there being as good a piece of the secret.
+    */
   def masked(kind: Kind): String =
     kind match {
       case Scalar(_, true, _) => "a quoted string \"" + Message.Hidden + "\""
-      case Scalar(_, false, _) => Message.quote(Message.Hidden)
+      case Scalar(_, false, _) | Name(_, _) | Spread(_) => Message.quote(Message.Hidden)
+      case Tag(_) => Message.quote("@" + Message.Hidden)
+      case Directive(_) => Message.quote("#" + Message.Hidden)
       case other => describe(other)
     }
 
