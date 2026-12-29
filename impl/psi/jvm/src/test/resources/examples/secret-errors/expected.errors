@@ -1,4 +1,4 @@
-8 errors in 1 source
+9 errors in 1 source
 source.psi
   2:13: unknown escape '***'
         hint: write a backslash as '\\'
@@ -12,7 +12,9 @@ source.psi
        hint: write it after the key, as in 'key: !"value"', or before '$path*'
   9:10: a key in quotes
         hint: write a key bare, or in backticks when it has to be quoted: `***`
-  11:18: expected ',' or a line break, found '***'
+  11:19: expected ',' or a line break, found '***'
          hint: separate items with ',' or a line break; whitespace never separates
-  11:23: a string opened with " is never closed on its line; the rest of this source is not read
+  13:18: expected ',' or a line break, found '***'
+         hint: separate items with ',' or a line break; whitespace never separates
+  13:23: a string opened with " is never closed on its line; the rest of this source is not read
          hint: close it on its line; a value on several lines is written in """…"""

@@ -24,7 +24,8 @@ fragment count against the load's node limit, every use of it again, except a so
 time it is used in the load that parsed it.
 
 A [secret](secrets.md) among the arguments makes all a handler gives secret, each of its scalars, since it may give an
-argument back; a handler gives a secret of its own as a `Node.IScalar.Secret`. A handler given a secret that fails is
+argument back; a handler gives a secret of its own as a `Node.IScalar.Secret`. A call inside a value marked `!` gets
+every argument as a secret. A handler given a secret that fails is
 reported by its name and place alone, its error left out, as it may quote the secret; a transformer is too.
 
 This one gives the name of the host the program runs on, `#hostname`, or its first label alone,

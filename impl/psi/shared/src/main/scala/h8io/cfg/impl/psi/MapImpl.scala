@@ -3,8 +3,10 @@ package h8io.cfg.impl.psi
 import h8io.cfg.impl.psi.Nodes.wrap
 import h8io.cfg.*
 
-/** A map of a loaded configuration: a view over its resolved tree, its keys in the order they first appeared. */
-private[psi] final case class MapImpl[+I <: Id](id: I, tree: Tree.Map) extends Node.IMap[I] {
+/** A map of a loaded configuration: a view over its resolved tree, its keys in the order they first appeared; no case
+  * class, whose fields, printed one by one past `toString`, would show the text of a secret in the tree.
+  */
+private[psi] final class MapImpl[+I <: Id](val id: I, val tree: Tree.Map) extends Node.IMap[I] {
   override def apply(key: String): INode[Id.Key] = {
     val childId = Id.Key(key, id)
     tree.entries.get(key).fold[INode[Id.Key]](Node.None(childId))(wrap(childId, _))
@@ -19,8 +21,20 @@ private[psi] final case class MapImpl[+I <: Id](id: I, tree: Tree.Map) extends N
 
   override def size: Int = tree.keys.size
 
-  override def -(key: String): MapImpl[I] = if (tree.entries.contains(key)) copy(tree = tree.removed(key)) else this
+  override def -(key: String): MapImpl[I] = if (tree.entries.contains(key)) MapImpl(id, tree.removed(key)) else this
 
   /** The map as Psi source: the root as a document, its fields one per line, any other map as a value. */
   override def toString: String = if (id == Id.Root) Render.document(tree) else Render.value(tree)
+
+  override def equals(other: Any): Boolean =
+    other match {
+      case that: MapImpl[?] => id == that.id && tree == that.tree
+      case _ => false
+    }
+
+  override def hashCode: Int = (id, tree).##
+}
+
+private[psi] object MapImpl {
+  def apply[I <: Id](id: I, tree: Tree.Map): MapImpl[I] = new MapImpl(id, tree)
 }

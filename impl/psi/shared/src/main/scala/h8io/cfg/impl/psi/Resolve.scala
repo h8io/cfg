@@ -457,7 +457,9 @@ private[psi] final class Resolve(
       throw new IllegalStateException("#" + late.name + " at " + late.location.description + " was never expanded"))
     val resolved = bound.arguments.map { case (parameter, argument) =>
       val position = Id.Key(parameter.name, at)
-      val value = merging.tree(argument.value)
+      val written = merging.tree(argument.value)
+      // inside a value marked secret an argument is one, what a formatter in it is given and fails with too
+      val value = if (bound.marked) Merge.hidden(written) else written
       standing(position) = value
       parameter -> resolve(position, value)
     }
@@ -746,12 +748,12 @@ private[psi] final class Resolve(
     * `positional` segments go down the tree as it stands, an index a position there.
     */
   @tailrec private def find(id: Id, value: Tree.Value, segments: List[Id.Branch], positional: Int): Resolution =
-    segments match {
-      case Nil => resolve(id, value)
-      case next :: rest =>
+    (segments, value) match {
+      case (Nil, _) => resolve(id, value)
+      case (_, Tree.Secret(marked)) => hiding(id, marked, segments, positional)
+      case (next :: rest, _) =>
         val here = value match {
-          case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.FormattedBlock | _: Tree.Secret =>
-            resolve(id, value)
+          case _: Tree.Substitution | _: Tree.Concatenation | _: Tree.FormattedBlock => resolve(id, value)
           // what they merge to, its children looked into one at a time
           case contents: Tree.Contents => gathered(id, contents)
           case called: Tree.Called => calling(id, called)
@@ -767,6 +769,12 @@ private[psi] final class Resolve(
           case Left(failure) => Left(failure)
         }
     }
+
+  /** What [[find]] finds below `marked` at `id`, which a `!` marks, hidden: looked into a segment at a time, as what is
+    * not marked is, so that one part of it may refer to another.
+    */
+  private def hiding(id: Id, marked: Tree.Layer, segments: List[Id.Branch], positional: Int): Resolution =
+    find(id, marked, segments, positional).map(_.map(Merge.hidden(_: Tree.Value)))
 
   /** The child of `container` at `id` that `segment` names, with its position in the tree. An injection or an optional
     * substitution before it in a sequence is resolved, to know how many elements it puts, and an injection that puts
