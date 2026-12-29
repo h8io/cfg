@@ -755,8 +755,9 @@ late, so `#d(x: #include(file: y))` is late when `y` holds a substitution.
 - **A late call is resolved as a substitution standing there would be**: its arguments first, then
   the handler, and what it gives placed as an early call's fragment is, at a key, after a `- `, in
   `[…]`, injected with a `*`, or in a string as `{#…}`. A fragment parsed from a source has its
-  directives expanded and its substitutions resolved then, in the same phase. So everything said of
-  a substitution there holds of it: a merge with it waits for it (§7, session 36); a lookup through
+  directives expanded and its substitutions resolved then, in the same phase. Merged over what is at
+  its key, its fields merge as written, a `:=` among them replacing what stands there (§7).
+  So everything said of a substitution there holds of it: a merge with it waits for it (§7, session 36); a lookup through
   it waits too; one among the fields of the root, `#d($a)*`, is an error, an injection there
   referring to the tree it builds (§9); and a cycle through its arguments, `a: #md5($b)` with
   `b: "{$a}x"`, is a cycle of substitutions, named as one (§11). It counts against the depth, size
@@ -4275,3 +4276,13 @@ Fixed on a fifth review, put to the user with the fixes:
 - **MiMa and tasty-mima right after 1.0.0** ("Towards 1.0", item 5), the user's call: there is
   nothing to compare with before it. They come before any other change of the 1.x, so that 1.0.1 is
   checked already.
+
+### Session 68 — 2026-12-29
+
+- **A `:=` in what a late call gives** (§6, §7), found by an external review: `db: #include(file: $f)`
+  over an earlier `db` kept the fields a `:=` in the included file was to replace, where
+  `db: #include(file: x.psi)` dropped them. A bug, §6 placing what a late call gives as an early
+  call's: its map was built before it was merged, and the operators were gone by then. Its fields
+  are now merged as written, as those of a block over a substitution are (session 36).
+- **Open**: `db: #include(…)*`, early and late, still keeps what a `:=` in the file would replace,
+  the map being built before it is merged there too, where `db { #include(…)* }` drops it.
