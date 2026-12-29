@@ -37,8 +37,8 @@ private[npm] object Values {
   /** `node` as Psi's own tree, as a fragment and a renderer take it. */
   def tree(node: Node.ISome[Id]): Tree.Value =
     node match {
-      case MapImpl(_, tree) => tree
-      case SeqImpl(_, tree) => tree
+      case map: MapImpl[?] => map.tree
+      case sequence: SeqImpl[?] => sequence.tree
       case Node.IScalar(_, tag, value, location) =>
         Tree.Scalar(value, tag, psi(location), secret = node.isInstanceOf[Node.IScalar.Secret[?]])
       case Node.INull(_, tag, location) => Tree.Null(tag, psi(location))

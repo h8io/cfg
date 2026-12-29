@@ -51,6 +51,7 @@ class SecretTest extends AnyFlatSpec with Matchers {
   private val loader: PsiLoader =
     Psi.builder
       .withDirectives("echo" -> Echo, "plain" -> Plain, "hidden" -> Hidden, "elements" -> Elements, "parse" -> Parse)
+      .withTransformers("quotes" -> StringToString(text => Left(Problem(text))))
       .withEnvironment(Map("USER" -> "admin"))
       .build
       .fold(e => fail(e.toString), identity)
@@ -321,6 +322,100 @@ class SecretTest extends AnyFlatSpec with Matchers {
     errors("a: !\"p\"\nb!: 1") shouldBe List(InvalidKey(at(2, 1), "b!"))
     errors("a: !\n  b: \"p\"\nc!: 1") shouldBe List(InvalidKey(at(3, 1), "c!"))
     errors("a: !{\n  b: 1\n}\nc d") shouldBe List(ExpectedColon(at(4, 3), "'d'"))
+  }
+
+  "A call or an injection marked among fields" should "have its errors quote nothing, up to the end of the line" in {
+    errors("a { !#plain(\"x\" p)* }") shouldBe List(MissingSeparator(at(1, 17), "'***'"))
+    errors("a { !#plain(a: { \"p\" })* }") shouldBe List(QuotedKey(at(1, 18), "***"))
+    errors("a { !#plain(\"\\q\")* }") shouldBe List(InvalidEscape(at(1, 14), "***"))
+    errors("a { !#echo(x)* p }") shouldBe List(MissingSeparator(at(1, 16), "'***'"))
+    errors("a { !$b* p }") shouldBe List(MissingSeparator(at(1, 10), "'***'"))
+    errors("a {\n  !\n  b!: 1\n}") should contain(InvalidKey(at(3, 3), "b!"))
+  }
+
+  "A formatter in an argument of a call marked" should "fail by its name alone, whatever it is given" in {
+    List(
+      "#plain(\"{$x; quotes}\")",
+      "#plain(\"{#plain(1); quotes}\")",
+      "#plain(\"\"\"; quotes\n  p\n  \"\"\")",
+      "#echo(\"\"\"; quotes\n  p\n  \"\"\", $x)",
+      "#plain(a: { b: [\"{$x; quotes}\"] })"
+    ).foreach { call =>
+      List("a: !" + call, "a { !" + call + "* }", "a: !{ b: " + call + " }", "a: ![" + call + "]").foreach { source =>
+        withClue(source)(errors(source + "\nx: 1") should matchPattern {
+          case List(FailedOnSecret(_, "transformer 'quotes'")) =>
+        })
+      }
+    }
+    errors("a: #plain(\"{$x; quotes}\")\nx: 1") should matchPattern { case List(_: TransformerFailed) => }
+  }
+
+  "A formatter in a source a call marked reads" should "fail by its name alone" in
+    List("#parse('y: 1, b: \"{$a.y; quotes}\"')", "#parse($t)").foreach { call =>
+      List(call, call + "*").foreach { call =>
+        withClue(call)(errors("a: !" + call + "\nt: 'y: 1, b: \"{$a.y; quotes}\"'") should matchPattern {
+          case List(FailedOnSecret(_, "transformer 'quotes'")) =>
+        })
+      }
+    }
+
+  "A secret given by a call injected after a key" should "be replaced by a secret, as with no '*'" in {
+    List("#parse('p: !\"x\"')", "#parse('p: !\"x\"')*").foreach { call =>
+      List("k := { p: y }", "k: y", "k: [y]", "k: { p: y }").foreach { later =>
+        withClue(call + ", " + later)(errors("k: " + call + "\n" + later) should matchPattern {
+          case List(_: SecretOverridden) =>
+        })
+      }
+      secrets("k: " + call + "\nk := !{ p: y }") shouldBe List("k.p")
+    }
+    errors("k { p: !\"x\" }\nk { #parse('p: #echo(a: 1)*')* }") should matchPattern {
+      case List(_: SecretOverridden) =>
+    }
+    secrets("k { p: !\"x\" }\nk { #parse('p: !#echo(a: 1)*')* }") shouldBe List("k.p.a")
+    // over what is known only once resolved, the block kept as written
+    List("", "*").foreach { star =>
+      secrets("s: v\nk: !$s\nk { p: #parse('q: !\"1\"')" + star + " }") shouldBe List("k.p.q")
+      errors("s: v\nk: !$s\nk { p: #parse('q: 1')" + star + " }") should matchPattern {
+        case List(_: SecretOverridden) =>
+      }
+      // and in a map a substitution finds, not resolved yet
+      secrets("s: v\nm { p: #parse('q: !\"1\"')" + star + " }\nk: !$s\nk: $m") shouldBe List("m.p.q", "k.p.q")
+      errors("s: v\nm { p: #parse('q: 1')" + star + " }\nk: !$s\nk: $m") should matchPattern {
+        case List(_: SecretOverridden) =>
+      }
+    }
+  }
+
+  "A value a call marked gives" should "be merged over what is at its key, which stays as it was" in
+    List("#parse('b: 1')", "#parse($t)", "#parse('b: 1')*", "#parse($t)*").foreach { call =>
+      withClue(call)(scalars(loaded("a { c: 2 }\na: !" + call + "\nt: 'b: 1'")) shouldBe
+        List(("a.c", "2", false), ("a.b", "1", true), ("t", "b: 1", false)))
+    }
+
+  it should "have one part refer to another, as one not marked does" in {
+    List("#parse('b: 1, c: $a.b')", "#parse($t)", "#parse('b: 1, c: $a.b')*", "#parse($t)*").foreach { call =>
+      withClue(call)(scalars(loaded("a: !" + call + "\nt: 'b: 1, c: $a.b'\nd: $a.b")) shouldBe
+        List(("a.b", "1", true), ("a.c", "1", true), ("t", "b: 1, c: $a.b", false), ("d", "1", true)))
+    }
+    errors("a: !#parse($t)\nt: 'b: $a.b'") should matchPattern { case List(_: SubstitutionCycle) => }
+  }
+
+  "An argument" should "take no '*' after a '!' either" in {
+    errors("m { x: 1 }\na: #plain(!$m*)") shouldBe List(InjectedArgument(at(2, 12)))
+    errors("a: #plain(a: !#plain(1)*)") shouldBe List(InjectedArgument(at(1, 15)))
+    secrets("m { x: 1 }\na: #echo({ !$m* })") shouldBe List("a.a.x")
+  }
+
+  "A map or a sequence" should "be no Product, its fields showing the secrets in it, and equal by what it holds" in {
+    val source = "a { b: !\"x\" }\nc: [!\"y\"]"
+    List("a", "c").foreach { key =>
+      val node: Any = loaded(source)(key)
+      node.isInstanceOf[Product] shouldBe false
+      node shouldBe loaded(source)(key)
+      node.hashCode shouldBe loaded(source)(key).hashCode
+      node should not be loaded("a { b: !\"z\" }\nc: [!\"z\"]")(key)
+      node should not be "a"
+    }
   }
 
   "A secret replaced through layers" should "be told by the steps of what replaces it too" in {

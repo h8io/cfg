@@ -494,16 +494,22 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
         }
       case Spread(reference) => AST.InjectionStatement(reference.path, reference.optional, first.location, doc)
       case Secret =>
-        val token = next(KeyMode)
-        token.kind match {
-          case Spread(reference) =>
-            AST.InjectionStatement(reference.path, reference.optional, token.location, doc, secret = true)
-          case Directive(name) =>
-            val (read, marked) = call(token, name)
-            if (marked) AST.DirectiveStatement(read, doc, secret = true)
-            else fail(token, UnmarkedInjection(token.location))
-          case _ => fail(token, SecretAmongFields(first.location))
-        }
+        // what it marks is read as a secret, as a value is
+        lexer.masking += 1
+        var below = false
+        try {
+          val token = next(KeyMode)
+          below = token.kind == Newline
+          token.kind match {
+            case Spread(reference) =>
+              AST.InjectionStatement(reference.path, reference.optional, token.location, doc, secret = true)
+            case Directive(name) =>
+              val (read, marked) = call(token, name)
+              if (marked) AST.DirectiveStatement(read, doc, secret = true)
+              else fail(token, UnmarkedInjection(token.location))
+            case _ => fail(token, SecretAmongFields(first.location))
+          }
+        } finally unmasked(below)
       case Scalar(Vector(_: Reference), false, _) => fail(first, UnmarkedInjection(first.location))
       // key mode reads a `$` as a substitution, and `${` as the text the lexer reported it is
       case Scalar(parts, false, _) if !parts.exists(Token.substitutes) => reported(first)
@@ -618,11 +624,15 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
           fail(token, SecretBareValue(mark.location, described(token.kind)))
         case _ => AST.Secret(value(token, tag))
       }
-    } finally {
-      lexer.masking -= 1
-      // read or broken: a quote not escaped in a secret leaves its rest after the value
-      if (!below) lexer.hideTail()
-    }
+    } finally unmasked(below)
+  }
+
+  /** What a `!` marks has been read, or is broken: the rest of its line is hidden, where a quote not escaped in a
+    * secret leaves the rest of it, unless it stands in a block `below`.
+    */
+  private def unmasked(below: Boolean): Unit = {
+    lexer.masking -= 1
+    if (!below) lexer.hideTail()
   }
 
   /** What the token read last is, for an error: its text hidden inside a value marked secret, or after it on its line.
@@ -1031,10 +1041,13 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     }
   }
 
-  /** An argument's value, which a `*` cannot mark: it is reported, and the call left out. */
+  /** An argument's value, which a `*` cannot mark, after a `!` either: it is reported, and the call left out. */
   private def whole(value: AST.Value): AST.Value =
     value match {
       case AST.Contents(_, _, location) =>
+        record(InjectedArgument(location))
+        throw Dropped
+      case AST.Secret(AST.Contents(_, _, location)) =>
         record(InjectedArgument(location))
         throw Dropped
       case _ => value

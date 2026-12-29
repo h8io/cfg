@@ -195,6 +195,8 @@ private[psi] object Merge {
       case sequence: AST.Sequence =>
         sequence.copy(elements = sequence.elements.map(e => e.copy(value = again(e.value))))
       case nul: AST.Null => nul
+      // marked twice, as what a call after a `!` gives is
+      case AST.Secret(inner) => pushed(inner)
       case leaf => AST.Secret(leaf)
     }
 
@@ -285,6 +287,8 @@ private[psi] object Merge {
       case Tree.Layers(layers) => layers.iterator.flatMap(secretAt(_: Tree.Value)).nextOption()
       case Tree.Kept(kept) => secretAt(kept)
       case marked: Tree.Secret => Some(marked.location)
+      // what a call injected after a key gave, known already
+      case Tree.Contents(AST.Injected.Given(_, gave), _, _) => secretAt(gave)
       case _: Tree.Null | _: Tree.Substitution | _: Tree.Contents | _: Tree.Called => None
     }
 
@@ -339,6 +343,7 @@ private[psi] object Merge {
       case _: AST.Secret | _: AST.Null => true
       case AST.Block(statements, _, _) => statements.forall(hides(_: AST.Statement))
       case AST.Sequence(elements, _, _) => elements.forall(e => hides(e.value))
+      case AST.Contents(AST.Injected.Given(_, gave), _, _) => hides(gave)
       case _ => false
     }
 

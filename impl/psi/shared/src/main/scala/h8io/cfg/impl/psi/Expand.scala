@@ -357,7 +357,11 @@ private[psi] final class Expand private (
   /** The arguments of an early call as its handler gets them: merged and resolved, their blocks formatted. */
   private def handed(call: AST.Call, arguments: Vector[(Parameter, AST.Argument)]): Option[Node.IMap[Id.Root]] = {
     val merging = new Merge
-    val entries = arguments.map { case (parameter, argument) => parameter.name -> merging.tree(argument.value) }
+    val entries = arguments.map { case (parameter, argument) =>
+      val value = merging.tree(argument.value)
+      // inside a value marked secret an argument is one, what a formatter in it is given and fails with too
+      parameter.name -> (if (masking > 0) Merge.hidden(value) else value)
+    }
     val calls = new Calls(directives, disabled, reading, transformers, limits)
     val (resolved, _) =
       Resolve.within(Tree.Map(entries.map(_._1), immutable.Map(entries*), None, call.location), limits, calls)

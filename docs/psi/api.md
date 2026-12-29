@@ -78,8 +78,8 @@ for (root <- loaded)
 
 A value the source marked [secret](secrets.md) is read as any scalar, `Node.IScalar(_, _, value, _)` matching it and
 `value` giving its text: a program does not need to know it is one. What hides it is the tree: a secret's `toString`
-shows `***` for it, the tree's writes it `!"***"`, and it is no case class, so that nothing printing a `Product` field
-by field shows it either. Its class, `Node.IScalar.Secret`, is for a handler giving a secret of its own
+shows `***` for it, the tree's writes it `!"***"`, and neither it nor a map or a sequence Psi loads is a case class, so
+that nothing printing a `Product` field by field shows it either. Its class, `Node.IScalar.Secret`, is for a handler giving a secret of its own
 ([Extending](extending.md)).
 
 ## Errors

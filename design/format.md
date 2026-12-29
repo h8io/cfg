@@ -586,7 +586,7 @@ key: !'C:\keys\k1'
   element's block. A tag goes before it, `@t !"x"`. A bare scalar takes none: `!hunter2` is the
   text `!hunter2`, as it was, so a secret literal is written in quotes. `!` twice, `!` before a tag,
   and `!` with nothing it can mark after it are errors. A `!` before an injection, `!$a*`, marks
-  what it puts. In quotes nothing is marked part by part: the string is marked whole,
+  what it puts; an argument is no place for one, marked or not (§6). In quotes nothing is marked part by part: the string is marked whole,
   `!"jdbc:{$host}"`.
 - **What it reaches.** Every scalar of the value, at any depth: a map keeps its keys and a sequence
   its length, visible, and only the scalars are hidden. `null` is no secret, having no text to hide,
@@ -620,6 +620,10 @@ key: !'C:\keys\k1'
   by a helper as `tagged(…)` is. The two classes nest in the companion `IScalar`, and their aliases
   with no path type, `Scalar.Plain` and `Scalar.Secret`, in `Scalar`: Java cannot name a class
   nested in a Scala object, which costs a program in Java nothing, none needing to tell a secret.
+- **A map and a sequence** Psi loads are no `Product` either: the tree they view holds the text of
+  the secrets in it (session 70).
+- **An argument of a call inside a marked value** is a secret to what is given it, a formatter in it
+  and its handler (session 70).
 - **Errors** do not quote a secret, nor what follows one on its line (§11).
 
 ## 6. Directives
@@ -1148,7 +1152,9 @@ password: null            // allowed: null hides nothing
   `!` marked once resolved. A value secret only by what a substitution or a call found, `a: $pw`
   with `pw` secret, is no secret to this rule when a value replaces it outright: that value is
   dropped as the sources merge, before anything is resolved, and resolving it only to look would
-  report its errors, count against the limits and make its calls (session 60). Where a substitution,
+  report its errors, count against the limits and make its calls (session 60). What an early call
+  gave is written by then, and is looked into whether injected after the key, `a: #include(…)*`, or
+  not (session 70). Where a substitution,
   an injection or a call replaces a secret, the check waits for what it finds, as a merge with one
   waits (below), and what it finds is checked by its own `!`, as written; inside a map merged key by
   key a value found secret keeps a secret one, there being no `!` to write at its key. The rule is
@@ -4312,3 +4318,22 @@ Fixed on a fifth review, put to the user with the fixes:
   replaces there too, as §7 says of an included file, so that a `*` does not change what the
   operators in the file mean. `db: $x*` is untouched: what a substitution finds is a map as it ends
   up, with no operators left in it.
+
+### Session 70 — 2026-12-29
+
+A review of the marks `!` found cases where one hid too little or too much; the rules stand, and the
+code now follows them everywhere. The user asked for them in one change.
+
+- **Too little.** A syntax error in a call or an injection marked among fields, `!#d(…)*`, quoted its
+  arguments: it hides them now, and the rest of its line, as in value position (§11, session 67). A
+  formatter in an argument of a marked call, `!#d("{$x; f}")`, was reported with its own error: an
+  argument inside a marked value is a secret (§5), so it is named alone. A secret an early
+  `a: #include(…)*` gave was replaced unmarked with no error, where `a: #include(…)` had one (§7);
+  what a late call gives stays unchecked, as session 60 has it. The views of a map and a sequence
+  were case classes, and so `Product`s holding the text of the secrets (§5).
+- **Too much.** `a: !#prop(db)`, an early call giving a map, hid what stood at `a` before it as well:
+  only what it gives is marked. And `a: !#include($f)`, or either with a `*`, reported a cycle where
+  one field of what it gives referred to another, `$a.x`: a lookup through a mark goes a segment at a
+  time, as through what is not marked, and hides what it finds.
+- **An argument takes no `*` after a `!` either**: `#d(!$m*)` went through where `#d($m*)` is an
+  error (§6).
