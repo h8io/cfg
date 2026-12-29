@@ -111,28 +111,31 @@ class LateCallTest extends AnyFlatSpec with Matchers {
     shown("h: x\nk: 0\nk: #cat($h)") shouldBe "h: x\nk: x\n"
   }
 
-  it should "replace with a `:=` in what it gives what stands before it, as an early call does" in {
-    def both(source: String, fields: String, expected: String): Unit =
-      withClue(fields) {
-        shown("t: '" + fields + "'\n" + source.replace("CALL", "#source('" + fields + "')")).linesIterator.drop(1)
-          .mkString("\n") shouldBe expected
-        shown("t: '" + fields + "'\n" + source.replace("CALL", "#source($t)")).linesIterator.drop(1)
-          .mkString("\n") shouldBe expected
+  it should "replace with a `:=` in what it gives what stands before it, as an early call does, injected or not" in {
+    def all(source: String, fields: String, expected: String): Unit =
+      List("#source('" + fields + "')", "#source($t)", "#source('" + fields + "')*", "#source($t)*").foreach { call =>
+        withClue(call) {
+          shown("t: '" + fields + "'\n" + source.replace("CALL", call)).linesIterator.drop(1)
+            .mkString("\n") shouldBe expected
+        }
       }
-    both("k { x { old: 1 }, y: 2 }\nk: CALL", "x := { new: 1 }", "k:\n  x:\n    new: 1\n  y: 2")
-    both("k { x { old: 1 } }\nk: CALL", "x: { new: 1 }", "k:\n  x:\n    old: 1\n    new: 1")
-    both("k { x.z { old: 1 } }\nk: CALL", "x { z := { new: 1 } }", "k:\n  x:\n    z:\n      new: 1")
-    both("k { x { old: 1 } }\nk: @u CALL\nk { x { y: 2 } }", "x := { new: 1 }", "k: @u\n  x:\n    new: 1\n    y: 2")
-    both("m.x { old: 1 }\nk: $m\nk: CALL", "x := { new: 1 }",
+    all("k { x { old: 1 }, y: 2 }\nk: CALL", "x := { new: 1 }", "k:\n  x:\n    new: 1\n  y: 2")
+    all("k { x { old: 1 } }\nk: CALL", "x: { new: 1 }", "k:\n  x:\n    old: 1\n    new: 1")
+    all("k { x.z { old: 1 } }\nk: CALL", "x { z := { new: 1 } }", "k:\n  x:\n    z:\n      new: 1")
+    all("k { x { old: 1 } }\nk: @u CALL\nk { x { y: 2 } }", "x := { new: 1 }", "k: @u\n  x:\n    new: 1\n    y: 2")
+    all("m.x { old: 1 }\nk: $m\nk: CALL", "x := { new: 1 }",
       "m:\n  x:\n    old: 1\nk:\n  x:\n    new: 1")
-    both("m.a: 1\nk { x { old: 1 } }\nk: CALL", "$m*, x := { new: 1 }", "m:\n  a: 1\nk:\n  x:\n    new: 1\n  a: 1")
+    all("m.a: 1\nk { x { old: 1 } }\nk: CALL", "$m*, x := { new: 1 }", "m:\n  a: 1\nk:\n  x:\n    new: 1\n  a: 1")
+    all("k: CALL", "x: 1, x := { new: 1 }", "k:\n  x:\n    new: 1")
   }
 
   it should "keep a secret given to it one, and check one it replaces, merged over what is at its key" in {
     shown("s: !\"p\"\nk { x { old: 1 } }\nk: #echo($s)") shouldBe
       "s: !\"***\"\nk:\n  x:\n    old: 1\n  a: !\"***\"\n"
-    errors("t: 'x := 1'\nk { x: !\"p\" }\nk: #source($t)") should matchPattern {
-      case List(SecretOverridden(_, SourceLocation("s", 2, 9))) =>
+    List("#source('x := 1')", "#source($t)", "#source('x := 1')*", "#source($t)*").foreach { call =>
+      withClue(call)(errors("t: 'x := 1'\nk { x: !\"p\" }\nk: " + call) should matchPattern {
+        case List(SecretOverridden(_, SourceLocation("s", 2, 9))) =>
+      })
     }
   }
 
