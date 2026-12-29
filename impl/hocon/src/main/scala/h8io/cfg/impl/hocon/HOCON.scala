@@ -1,6 +1,14 @@
 package h8io.cfg.impl.hocon
 
-import com.typesafe.config.{ConfigFactory, ConfigParseOptions, ConfigResolveOptions}
+import com.typesafe.config.{
+  Config,
+  ConfigException,
+  ConfigFactory,
+  ConfigOrigin,
+  ConfigOriginFactory,
+  ConfigParseOptions,
+  ConfigResolveOptions
+}
 import h8io.cfg.impl.hocon.Nodes.wrap
 import h8io.cfg.{Id, Node}
 import io.h8.config.yaml.{ConfigLoader, YamlConfigFactory}
@@ -60,16 +68,17 @@ object HOCON {
     * @return
     *   the root map node of the merged, substitution-resolved config tree
     * @note
-    *   a `ConfigException.IO` is thrown if one of the URLs cannot be read, whatever its syntax
+    *   a `ConfigException` is thrown if one of the URLs cannot be parsed, or a substitution does not resolve, a
+    *   `ConfigException.IO` if one cannot be read, whatever its syntax
     */
   @varargs def apply(urls: URL*): Node.IMap[Id.Root] =
     wrap(
       Id.Root,
       urls.iterator
-        .map(urlLoader.parseURL)
+        .map(parsed)
         .reduceOption((p, n) => n.withFallback(p))
         .map(ConfigFactory.load)
-        .getOrElse(loader.load)
+        .getOrElse(parsing(ConfigOriginFactory.newSimple("the standard application config"))(loader.load))
         .root()
     )
 
@@ -83,5 +92,14 @@ object HOCON {
     */
   def isolated(url: URL): Node.IMap[Id.Root] =
     wrap(
-      Id.Root, urlLoader.parseURL(url).resolve(ConfigResolveOptions.defaults().setUseSystemEnvironment(false)).root())
+      Id.Root, parsed(url).resolve(ConfigResolveOptions.defaults().setUseSystemEnvironment(false)).root())
+
+  private def parsed(url: URL): Config = parsing(ConfigOriginFactory.newURL(url))(urlLoader.parseURL(url))
+
+  /** `config`, what a parser lets out for an escape it cannot take, `\u12XZ` in a `.properties` file or `"\UFFFFFFFF"`
+    * in YAML, thrown as a `ConfigException` at `origin`, as any other error of parsing.
+    */
+  private def parsing(origin: => ConfigOrigin)(config: => Config): Config =
+    try config
+    catch { case e: IllegalArgumentException => throw new ConfigException.Parse(origin, e.getMessage, e) }
 }

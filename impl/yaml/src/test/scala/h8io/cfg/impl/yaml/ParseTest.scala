@@ -30,9 +30,30 @@ class ParseTest extends AnyFlatSpec with Matchers {
     }
   }
 
-  it should "read any encoding YAML allows" in {
-    val utf16 = "﻿a: b\n".getBytes(StandardCharsets.UTF_16BE)
-    YAML.parse("x.yaml", utf16).toString shouldBe "a: b\n"
+  it should "read UTF-8, and UTF-16 and UTF-32 with a byte order mark" in {
+    List("UTF-8", "UTF-16LE", "UTF-16BE", "UTF-32LE", "UTF-32BE").foreach { encoding =>
+      withClue(encoding)(YAML.parse("x.yaml", "\uFEFFa: b\n".getBytes(encoding)).toString shouldBe "a: b\n")
+    }
+    parse("a: \u00e9\n").toString shouldBe "a: \u00e9\n"
+    a[YamlEngineException] should be thrownBy YAML.parse("x.yaml", "a: b\n".getBytes(StandardCharsets.UTF_16BE))
+  }
+
+  it should
+    "fail as on any source that cannot be parsed on bytes that are no text and an escape that is no character" in {
+      a[YamlEngineException] should be thrownBy YAML.parse("x.yaml", Array[Byte]('a', ':', ' ', 0xc3.toByte, 0x28))
+      a[YamlEngineException] should be thrownBy parse("a: \"\\U00110000\"")
+      val e = the[YamlEngineException] thrownBy parse("a: \"\\UFFFFFFFF\"")
+      e.getMessage should startWith("x.yaml cannot be parsed: ")
+      e.getCause shouldBe a[NumberFormatException]
+    }
+
+  it should "keep the last of a key repeated in a mapping at any depth, in what it writes too" in {
+    parse("a: 1\na: 2\nb: [{k: 1, l: 0, k: 2}]\n").toString shouldBe "a: 2\nb: [{l: 0, k: 2}]\n"
+    parse("a: &x {k: 1, k: 2}\nb: *x\n").toString shouldBe "a: &x {k: 2}\nb: *x\n"
+    parse("a: {<<: {k: 1, k: 3}, l: 0, l: 2}\n") match {
+      case root: Node.IMap[?] => root("a").toString shouldBe "{l: 2, k: 3}\n"
+      case other => fail(other.toString)
+    }
   }
 
   it should "refuse an alias to a mapping or a sequence not yet ended, a merge key's too, which would never end" in {
