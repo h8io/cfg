@@ -460,7 +460,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
     word.kind match {
       case Scalar(_, _, _) if substituted || substitutes(word) => JoinedValues(word.location)
       case Scalar(parts, quoted, _) if inBlock && unquoted =>
-        SpaceInValue(word.location, if (lexer.masking > 0) Message.Hidden else written(parts, quoted))
+        SpaceInValue(word.location, shown(parts, quoted))
       case _ => MissingSeparator(word.location, described(word.kind))
     }
 
@@ -509,7 +509,7 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
       case Scalar(parts, false, _) if !parts.exists(Token.substitutes) => reported(first)
       case Scalar(_, false, _) => fail(first, MisplacedInjection(first.location))
       case Tag(_) => fail(first, TagBeforeKey(first.location))
-      case Scalar(parts, _, _) => fail(first, QuotedKey(first.location, written(parts, quoted = true)))
+      case Scalar(parts, _, _) => fail(first, QuotedKey(first.location, shown(parts, quoted = true)))
       case _ => fail(first, ExpectedKey(first.location, described(first.kind)))
     }
 
@@ -556,8 +556,8 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
         AST.Key(name, token.location)
       // a substitution, which key mode reads as one for an injection: a key is never computed
       case Scalar(parts, false, _) if !parts.exists(Token.substitutes) => reported(token)
-      case Scalar(parts, false, _) => fail(token, InvalidKey(token.location, written(parts, quoted = false)))
-      case Scalar(parts, _, _) => fail(token, QuotedKey(token.location, written(parts, quoted = true)))
+      case Scalar(parts, false, _) => fail(token, InvalidKey(token.location, shown(parts, quoted = false)))
+      case Scalar(parts, _, _) => fail(token, QuotedKey(token.location, shown(parts, quoted = true)))
       case _ => fail(token, ExpectedKey(token.location, described(token.kind)))
     }
   }
@@ -606,8 +606,11 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
   private def secret(mark: Token, tag: Option[cfg.Tag]): AST.Value = {
     // what it marks is read as a secret, its errors naming none of its text
     lexer.masking += 1
+    // a block below ends where a later line starts, and has no tail
+    var below = false
     try {
       val token = next(ValueMode)
+      below = token.kind == Newline
       token.kind match {
         case Secret => fail(token, SecondSecret(token.location))
         case Tag(_) => fail(token, SecretBeforeTag(token.location))
@@ -615,11 +618,20 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
           fail(token, SecretBareValue(mark.location, described(token.kind)))
         case _ => AST.Secret(value(token, tag))
       }
-    } finally lexer.masking -= 1
+    } finally {
+      lexer.masking -= 1
+      // read or broken: a quote not escaped in a secret leaves its rest after the value
+      if (!below) lexer.hideTail()
+    }
   }
 
-  /** What a token is, for an error: its text hidden inside a value marked secret. */
-  private def described(kind: Kind): String = if (lexer.masking > 0) Token.masked(kind) else Token.describe(kind)
+  /** What the token read last is, for an error: its text hidden inside a value marked secret, or after it on its line.
+    */
+  private def described(kind: Kind): String = if (lexer.hides) Token.masked(kind) else Token.describe(kind)
+
+  /** The text of the token read last, for an error, hidden as [[described]] hides it. */
+  private def shown(parts: Vector[Part], quoted: Boolean): String =
+    if (lexer.hides) Message.Hidden else written(parts, quoted)
 
   /** A scalar: a substitution when it is one unquoted `\$path` and nothing else, a concatenation when it holds a
     * substitution or a call otherwise, `null` when it is that word unquoted.
