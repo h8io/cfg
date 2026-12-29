@@ -19,6 +19,11 @@ import {
   type Tag,
   tagged,
   secret,
+  type Secret,
+  type Tagged,
+  type Input,
+  // @ts-expect-error the class behind Secret is not in the package
+  SecretValue,
   type Value,
 } from "@h8io/psi";
 
@@ -74,6 +79,39 @@ const version: Directive = {
     return { name: arg, text, major: 1, stable: true, none: null, list: [1, "two"], tagged: tagged("t", [1]), hidden: secret({ pass: "p" }) };
   },
 };
+
+export const hidden: Secret = secret("p");
+export const marked: Tagged = tagged("t", 1);
+
+// @ts-expect-error a secret is made by secret(): an object of its field is a map, written in the clear
+export const unhidden: Secret = { value: "p" };
+
+// @ts-expect-error a copy of a secret is no secret
+export const copied: Secret = { ...secret("p") };
+
+// @ts-expect-error a tagged value is made by tagged()
+export const unmarked: Tagged = { tag: "t", value: 1 };
+
+/** An object of the same fields is a map. */
+export const map: Input = { tag: "t", value: "p" };
+
+/** A handler may be an object of a class. */
+class Named implements Directive {
+  readonly parameters = ["name"];
+  private readonly prefix = "x-";
+  apply(args: Record<string, Node>): Input {
+    return this.prefix + describe(args["name"]);
+  }
+}
+
+class Upper {
+  readonly from = "string";
+  apply(): (text: string) => string {
+    return text => text.toUpperCase();
+  }
+}
+
+loader({ directives: { named: new Named() }, transformers: { upper: new Upper() } });
 
 const count: Transformer = {
   apply: () => node => (node.kind === "seq" ? node.length : 1).toString(),

@@ -1,3 +1,6 @@
+// what is not exported below is only declared here, and is nothing the package has
+export {};
+
 /** A loaded tree as plain JavaScript: every scalar a string, since Psi types nothing, tags dropped, and secrets in the
  * clear, as nothing marks a string: log a node instead, whose `toString` hides them. A key that reads as an array
  * index, such as `"1"`, comes first in an object, as JavaScript orders them; `parseNode` keeps the order. */
@@ -101,16 +104,25 @@ export class HandlerError extends Error {
 /** A parameter: a bare name is required, and so is `{ name }` unless `required` is `false`. */
 export type Parameter = string | { name: string; required?: boolean };
 
-/** A value with a tag, as `@tag value` writes it. */
-export interface Tagged {
+declare abstract class TaggedValue {
+  private constructor();
+  private readonly tagged: true;
   readonly tag: string;
   readonly value: Input;
 }
 
-/** A value marked secret, as `!value` writes it. */
-export interface Secret {
+declare abstract class SecretValue {
+  private constructor();
+  private readonly secret: true;
   readonly value: Input;
 }
+
+/** A value with a tag, as `@tag value` writes it: made by `tagged` alone, an object of the same fields being a map. */
+export type Tagged = TaggedValue;
+
+/** A value marked secret, as `!value` writes it: made by `secret` alone, an object of the same field being a map, its
+ * scalars in the clear. */
+export type Secret = SecretValue;
 
 /** A value marked secret, as `!value` writes it: its every scalar a secret. */
 export function secret(value: Input): Secret;
