@@ -111,7 +111,31 @@ class LateCallTest extends AnyFlatSpec with Matchers {
     shown("h: x\nk: 0\nk: #cat($h)") shouldBe "h: x\nk: x\n"
   }
 
-  it should "be looked up through, waiting for it" in {
+  "A call injected after a key, early or late" should "replace with a `:=` in what it gives what stands before it" in {
+    def both(source: String, fields: String, expected: String): Unit =
+      List("'" + fields + "'", "$t").foreach { argument =>
+        withClue(argument) {
+          shown("t: '" + fields + "'\n" + source.replace("CALL", "#source(" + argument + ")*")).linesIterator.drop(1)
+            .mkString("\n") shouldBe expected
+        }
+      }
+    both("k { x { old: 1 }, y: 2 }\nk: CALL", "x := { new: 1 }", "k:\n  x:\n    new: 1\n  y: 2")
+    both("k { x { old: 1 } }\nk: CALL", "x: { new: 1 }", "k:\n  x:\n    old: 1\n    new: 1")
+    both("k { x.z { old: 1 } }\nk: CALL", "x { z := { new: 1 } }", "k:\n  x:\n    z:\n      new: 1")
+    both("k { x { old: 1 } }\nk: @u CALL\nk { x { y: 2 } }", "x := { new: 1 }", "k: @u\n  x:\n    new: 1\n    y: 2")
+    both("m.x { old: 1 }\nk: $m\nk: CALL", "x := { new: 1 }", "m:\n  x:\n    old: 1\nk:\n  x:\n    new: 1")
+    both("m.a: 1\nk { x { old: 1 } }\nk: CALL", "$m*, x := { new: 1 }", "m:\n  a: 1\nk:\n  x:\n    new: 1\n  a: 1")
+    both("k: CALL", "x: 1, x := { new: 1 }", "k:\n  x:\n    new: 1")
+  }
+
+  it should "check a secret it replaces" in
+    List("'x := 1'", "$t").foreach { argument =>
+      errors("t: 'x := 1'\nk { x: !\"p\" }\nk: #source(" + argument + ")*") should matchPattern {
+        case List(SecretOverridden(_, SourceLocation("s", 2, 9))) =>
+      }
+    }
+
+  "A late call" should "be looked up through, waiting for it" in {
     shown("h: x\nk: #echo($h)\nl: $k.a") shouldBe "h: x\nk:\n  a: x\nl: x\n"
   }
 

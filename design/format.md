@@ -1426,7 +1426,8 @@ elements, and `[$b*, $c]` the elements of `b` and then `c`.
   find it. An element that is no injection is one element, and is never resolved to count.
 - **A directive injects as a substitution does, with the same `*`** (§6, session 42): `#include(…)*`
   among fields puts a map's fields, `- #d(…)*` and `[…, #d(…)*, …]` a sequence's elements, and
-  `a: #d(…)*` a node of what it gives. Unmarked, a call is one node, and alone among fields or alone
+  `a: #d(…)*` a node of what it gives, merged over what is at `a` as written, a `:=` in it replacing
+  what stands there (§7). Unmarked, a call is one node, and alone among fields or alone
   on its line among `- ` elements it is an error.
 - **Not at the root, nor into the block it stands in**: every path goes through the root, a
   relative one being an absolute one written from where it stands, so an
@@ -4293,3 +4294,12 @@ Fixed on a fifth review, put to the user with the fixes:
   line and has no tail.
 - **Names stay named**: an unknown directive, transformer or argument, and a path that finds
   nothing, inside a secret or after it. Without the name the error could not be fixed.
+
+### Session 69 — 2026-12-29
+
+- **A `:=` in what a call injected after a key gives** (§7, §9): `db: #include(…)*` over an earlier
+  `db`, early and late, kept what a `:=` in the included file was to replace, where
+  `db: #include(…)` and `db { #include(…)* }` dropped it. My proposal, the user agreeing: it
+  replaces there too, as §7 says of an included file, so that a `*` does not change what the
+  operators in the file mean. `db: $x*` is untouched: what a substitution finds is a map as it ends
+  up, with no operators left in it.

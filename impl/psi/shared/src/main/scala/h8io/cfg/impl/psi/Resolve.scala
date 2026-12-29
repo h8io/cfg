@@ -381,12 +381,13 @@ private[psi] final class Resolve(
   }
 
   /** What `call` gave injected after a key, a map or a sequence still to be resolved with `tag`; anything else is an
-    * error.
+    * error. The fields of a map are kept as written, so that a `:=` among them replaces what stands before it.
     */
   private def container(call: AST.Call, gave: AST.Value, tag: Option[Tag], location: SourceLocation)
       : Either[Failure, Either[Tree.Map, Tree.Sequence]] =
     gave match {
-      case AST.Block(statements, _, _) => Right(Left(merging.block(Tree.Map.empty(tag, location), statements)))
+      case AST.Block(statements, _, _) =>
+        Right(Left(Tree.Map.empty(tag, location).copy(steps = Merge.steps(statements))))
       case AST.Sequence(elements, _, _) => Right(Right(merging.sequence(elements, tag, location)))
       // what a call one of whose arguments held a secret gave
       case AST.Secret(marked @ (_: AST.Block | _: AST.Sequence)) => container(call, Merge.pushed(marked), tag, location)
