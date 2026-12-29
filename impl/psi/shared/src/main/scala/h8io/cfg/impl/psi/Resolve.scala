@@ -412,6 +412,22 @@ private[psi] final class Resolve(
     }
   }
 
+  /** What a late call at `id` gives, to be merged over what stands before it: the fields of a map as written, not
+    * merged into one yet, so that a `:=` among them replaces what stands there, as it does in what an early call gives.
+    */
+  private def written(id: Id, called: Tree.Called): Resolution = {
+    val Tree.Called(late, tag) = called
+    @tailrec def layer(value: AST.Value): Tree.Value =
+      value match {
+        case AST.Block(statements, tag, location) =>
+          Tree.Map.empty(tag, location).copy(steps = Merge.steps(statements))
+        // what a call one of whose arguments held a secret gave
+        case AST.Secret(marked: AST.Block) => layer(Merge.pushed(marked))
+        case other => merging.tree(other)
+      }
+    call(id, around(id), late)(_.value(late, _, tag, depth(id) - 1)).map(_.map(layer))
+  }
+
   /** A late call standing at `id`, `make` putting what it gives where it stands: its arguments resolved first, where it
     * stands, then its handler given them. Its errors, and those of what it gives, fail it, as do the node limit gone
     * past while what it gives is put in place, and a required argument an optional substitution left out.
@@ -563,7 +579,7 @@ private[psi] final class Resolve(
             case Left(failure) => Left(failure)
           }
         case (called: Tree.Called) :: earlier =>
-          gave(id, called) match {
+          written(id, called) match {
             case Right(None) => back(earlier, maps, marked = false)
             case Right(Some(found: Tree.Map)) => back(earlier, map(found) :: maps, marked = false)
             case Right(other) => Right((stop(called, earlier)(Right(other)), maps))

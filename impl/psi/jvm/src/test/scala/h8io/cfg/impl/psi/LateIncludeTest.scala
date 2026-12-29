@@ -32,6 +32,15 @@ class LateIncludeTest extends AnyFlatSpec with Matchers {
       "env:\n  name: prod\n  host: db\ndb:\n  port: 5432\n  host: db\nurl: db:5432\n"
   }
 
+  it should "reset with a `:=` what its key held before, as with a target written out" in {
+    val dir = Files.createTempDirectory("psi")
+    write(dir, "x.psi", "pool := { max: 4 }")
+    List("x.psi", "$f").foreach { target =>
+      val main = write(dir, "main.psi", "f: x.psi\ndb { pool { min: 1 }, port: 1 }\ndb: #include(file: " + target + ")")
+      loaded(main).toString shouldBe "f: x.psi\ndb:\n  pool:\n    max: 4\n  port: 1\n"
+    }
+  }
+
   it should "report a source already on the stack that led to it as a cycle" in {
     val dir = Files.createTempDirectory("psi")
     val main = write(dir, "main.psi", "self: main.psi\nx { #include(file: $self)* }")
