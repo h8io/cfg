@@ -15,6 +15,31 @@ function errorsOf(body) {
   assert.fail("nothing thrown");
 }
 
+test("takes a handler of a class, its fields and methods inherited too", () => {
+  class Base {
+    get parameters() { return ["name", { name: "times", required: false }]; }
+    prefix = "x-";
+    apply(args) { return this.prefix + args.name.value; }
+  }
+  class Named extends Base {}
+  class Upper {
+    get from() { return "string"; }
+    apply() { return text => text.toUpperCase() + this.end(); }
+    end() { return "!"; }
+  }
+  const load = loader({ directives: { named: new Named() }, transformers: { upper: new Upper() } });
+  assert.deepEqual(load.parse("s", 'a: #named(b)\nc: "{$a; upper}"'), { a: "x-b", c: "X-B!" });
+  assert.equal(errorsOf(() => load.parse("s", "a: #named()")).errors[0].kind, "MissingArgument");
+  class Empty {}
+  assert.ok(errorsOf(() => loader({ directives: { d: new Empty() } })) instanceof TypeError);
+});
+
+test("hides what secret() made, and not an object of its field", () => {
+  const load = gave => loader({ directives: { d: { apply: () => gave } } }).parseNode("s", "a: #d()").toString();
+  assert.equal(load(secret({ value: "p" })), 'a:\n  value: !"***"\n');
+  assert.equal(load({ value: "p" }), "a:\n  value: p\n");
+});
+
 test("exports what the declarations declare", () => {
   assert.deepEqual(Object.keys(psi).sort(),
     ["HandlerError", "PsiBuildErrors", "PsiErrors", "check", "loader", "parse", "parseNode", "secret", "tagged"]);

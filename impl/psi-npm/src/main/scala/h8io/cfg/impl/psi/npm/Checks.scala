@@ -35,7 +35,7 @@ private[npm] object Checks {
       case _ => fail(what + " is not an array")
     }
 
-  /** `value` as an object of its own fields: an object that is not an array nor a function. */
+  /** `value` as an object: one that is not an array nor a function. */
   def record(value: Any, what: String): js.Dictionary[Any] =
     if (value != null && js.typeOf(value) == "object" && !js.Array.isArray(value.asInstanceOf[js.Any]))
       value.asInstanceOf[js.Dictionary[Any]]
@@ -46,7 +46,12 @@ private[npm] object Checks {
     js.Object.keys(record.asInstanceOf[js.Object]).toSeq.map(key => key -> record(key)).filterNot(entry =>
       js.isUndefined(entry._2))
 
-  /** The field `key` of `record`, none when it is not there or `undefined`. */
+  /** The field `key` of `record`, its own or inherited, as a method of a class is; none when it is not there or
+    * `undefined`.
+    */
   def field(record: js.Dictionary[Any], key: String): Option[Any] =
-    record.get(key).filterNot(js.isUndefined)
+    Option.unless(js.isUndefined(member(record, key)))(member(record, key))
+
+  private def member(record: js.Dictionary[Any], key: String): Any =
+    record.asInstanceOf[js.Dynamic].selectDynamic(key)
 }
