@@ -22,7 +22,7 @@ class MapImplTest extends AnyFlatSpec with Matchers with Inside {
 
   it should "return a Node.None object" in {
     val map = MapImpl(Id.Root, yaml"scalar: 13")
-    map("unexistent") should matchPattern { case Node.None(Id.Key("unexistent", Id.Root)) => }
+    map("unexistent") shouldBe Node.None(Id.Key("unexistent", Id.Root), map.location)
   }
 
   it should "return a Node.Seq object" in

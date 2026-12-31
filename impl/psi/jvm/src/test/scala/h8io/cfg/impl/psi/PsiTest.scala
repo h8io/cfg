@@ -28,7 +28,7 @@ class PsiTest extends AnyFlatSpec with Matchers {
     root.isEmpty shouldBe true
     root.tag shouldBe None
     root.location shouldBe NoSourceLocation
-    root("a") shouldBe Node.None(Id.Key("a", Id.Root))
+    root("a") shouldBe Node.None(Id.Key("a", Id.Root), root.location)
   }
 
   it should "load a source as written, every node at its id and its place" in {
@@ -41,7 +41,7 @@ class PsiTest extends AnyFlatSpec with Matchers {
         map.id shouldBe server
         map.location shouldBe at(base, 2, 8)
         map("host") shouldBe Node.IScalar.Plain(Id.Key("host", server), None, "localhost", at(base, 3, 9))
-        map("user") shouldBe Node.None(Id.Key("user", server))
+        map("user") shouldBe Node.None(Id.Key("user", server), map.location)
         map.toList shouldBe
           List(
             Node.IScalar.Plain(Id.Key("host", server), None, "localhost", at(base, 3, 9)),
@@ -60,8 +60,8 @@ class PsiTest extends AnyFlatSpec with Matchers {
         seq(0) shouldBe Node.IScalar.Plain(Id.Index(0, list), None, "a", at(base, 7, 11))
         seq(1) shouldBe Node.INull(Id.Index(1, list), None, at(base, 7, 14))
         seq(2).id shouldBe Id.Index(2, list)
-        seq(3) shouldBe Node.None(Id.Index(3, list))
-        seq(-1) shouldBe Node.None(Id.Index(-1, list))
+        seq(3) shouldBe Node.None(Id.Index(3, list), seq.location)
+        seq(-1) shouldBe Node.None(Id.Index(-1, list), seq.location)
         seq.map(_.id) shouldBe List(0, 1, 2).map(Id.Index(_, list))
       case other => fail(other.toString)
     }
@@ -71,8 +71,15 @@ class PsiTest extends AnyFlatSpec with Matchers {
     val root = loaded(Psi(base))
     val removed = root - "pool"
     removed.map(_.id) shouldBe List("server", "list").map(Id.Key(_, Id.Root))
-    removed("pool") shouldBe Node.None(Id.Key("pool", Id.Root))
+    removed("pool") shouldBe Node.None(Id.Key("pool", Id.Root), removed.location)
     (root - "absent") should be theSameInstanceAs root
+  }
+
+  it should "locate a missing key at every place its map was written" in {
+    Psi.parse("s", "db { host: h }\ndb { port: 1 }").map(_("db")) match {
+      case Right(db: Node.IMap[?]) => db("user").location.description shouldBe "s:2:4 (also s:1:4)"
+      case other => fail(other.toString)
+    }
   }
 
   it should "merge the sources in order, a later `:=` replacing, the merged maps at every site" in {

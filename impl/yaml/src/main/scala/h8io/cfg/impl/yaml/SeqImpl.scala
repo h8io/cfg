@@ -9,7 +9,7 @@ import scala.jdk.CollectionConverters.*
 private[yaml] final case class SeqImpl[+I <: Id](id: I, underlying: SequenceNode) extends Node.ISeq[I] {
   override def apply(index: Int): INode[Id.Index] = {
     val childId = Id.Index(index, id)
-    if (childId.fits(size)) wrap(childId, underlying.getValue.get(index)) else Node.None(childId)
+    if (childId.fits(size)) wrap(childId, underlying.getValue.get(index)) else Node.None(childId, location)
   }
 
   override def tag: Option[Tag] = tagOf(underlying)

@@ -15,8 +15,9 @@ A node is one of five, all in `h8io.cfg.Node`:
 | `INull` | an explicit null written in the source |
 | `INone` | a key or an index that is not there |
 
-The first four, `ISome`, are in the source: each has a `location` and a `tag`. `INone` is not, and carries only its
-path. `INull` and `INone` are also `NodeError`s, so that a program that wanted a value can hand either on as the
+Every node has an `id`, its [path](#paths), and a `location`, where to look in the source. The first four, `ISome`, are
+in the source: their location is their own, and each has a `tag`. `INone` is not, and its location is that of the map or
+the sequence it is missing from. `INull` and `INone` are also `NodeError`s, so that a program that wanted a value can hand either on as the
 error it is.
 
 Each type is parameterised by the `Id` of its position, `Node.IMap[Id.Root]` for the root and `INode[Id.Key]` for what a
@@ -68,7 +69,7 @@ def show(node: Node): String =
   node match {
     case scalar: Node.IScalar[?] => s"${scalar.id.path} = ${scalar.value}"
     case nul: Node.INull[?] => s"${nul.id.path} is null"
-    case none: Node.INone[?] => s"${none.id.path} is missing"
+    case none: Node.INone[?] => s"${none.id.path} is missing from the container at ${none.location.description}"
     case map: Node.IMap[?] => s"${map.id.path} is a map of ${map.size.toString}"
     case seq: Node.ISeq[?] => s"${seq.id.path} is a sequence of ${seq.size.toString}"
   }

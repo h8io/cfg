@@ -9,7 +9,7 @@ import scala.jdk.CollectionConverters.*
 private[hocon] final case class MapImpl[+I <: Id](id: I, underlying: ConfigObject) extends Node.IMap[I] {
   override def apply(key: String): INode[Id.Key] =
     if (underlying.containsKey(key)) wrap(Id.Key(key, id), underlying.get(key))
-    else Node.None(Id.Key(key, id))
+    else Node.None(Id.Key(key, id), location)
 
   override def tag: Option[Tag] = None
 

@@ -14,6 +14,11 @@ package h8io.cfg
   */
 sealed trait INode[+I <: Id] {
   def id: I
+
+  /** Where to look in the source: where a node that is there was written, and for an [[Node.INone]] the location of the
+    * container it is missing from.
+    */
+  def location: Location
 }
 
 object Node {
@@ -25,8 +30,10 @@ object Node {
     *
     * @param id
     *   path at which the node was expected
+    * @param location
+    *   location of the container it is missing from, the node itself being nowhere in the source
     */
-  final case class INone[+I <: Id.Branch](id: I) extends INode[I] with NodeError {
+  final case class INone[+I <: Id.Branch](id: I, location: Location) extends INode[I] with NodeError {
     def node: INone[I] = this
   }
 
@@ -34,20 +41,17 @@ object Node {
   type None = INone[Id.Branch]
 
   object None {
-    def apply[I <: Id.Branch](id: I): INone[I] = INone(id)
-    def unapply[I <: Id.Branch](node: INone[I]): scala.Some[I] = Some(node.id)
+    def apply[I <: Id.Branch](id: I, location: Location): INone[I] = INone(id, location)
+    def unapply[I <: Id.Branch](node: INone[I]): scala.Some[(I, Location)] = Some((node.id, node.location))
   }
 
-  /** A node that is physically present in the source (has a [[tag]] and a [[location]]). */
+  /** A node that is physically present in the source (has a [[tag]], and its [[location]] is its own). */
   sealed trait ISome[+I <: Id] extends INode[I] {
 
     /** The tag written on this node in the source, with where it was written. Nothing is ever inferred, so it is `None`
       * when no tag was written or the backend has none.
       */
     def tag: Option[Tag]
-
-    /** Source location of this node. */
-    def location: Location
   }
 
   /** Type alias for [[ISome]] with an unspecified path type. */
@@ -176,7 +180,7 @@ object Node {
     */
   trait IMap[+I <: Id] extends IContainer[I, Id.Key] {
 
-    /** The child at `key`, with the id `Id.Key(key, id)`; an [[INone]] if there is none. */
+    /** The child at `key`, with the id `Id.Key(key, id)`; an [[INone]] at this map's location if there is none. */
     def apply(key: String): INode[Id.Key]
 
     /** Returns this map without the entry for `key`. A no-op if `key` is absent. */
@@ -189,7 +193,9 @@ object Node {
   /** A sequence node whose children are addressed by [[Id.Index]]. */
   trait ISeq[+I <: Id] extends IContainer[I, Id.Index] {
 
-    /** The child at `index`, with the id `Id.Index(index, id)`; an [[INone]] if `index` is out of bounds. */
+    /** The child at `index`, with the id `Id.Index(index, id)`; an [[INone]] at this sequence's location if `index` is
+      * out of bounds.
+      */
     def apply(index: Int): INode[Id.Index]
   }
 

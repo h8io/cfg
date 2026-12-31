@@ -9,7 +9,7 @@ import h8io.cfg.*
 private[psi] final class SeqImpl[+I <: Id](val id: I, val tree: Tree.Sequence) extends Node.ISeq[I] {
   override def apply(index: Int): INode[Id.Index] = {
     val childId = Id.Index(index, id)
-    if (childId.fits(size)) wrap(childId, tree.elements(index)) else Node.None(childId)
+    if (childId.fits(size)) wrap(childId, tree.elements(index)) else Node.None(childId, location)
   }
 
   override def tag: Option[Tag] = tree.tag

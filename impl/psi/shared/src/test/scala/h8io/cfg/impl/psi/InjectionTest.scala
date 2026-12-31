@@ -160,7 +160,8 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     shown("a: @u { x: 1 }\nb:\n  @t $a*", "b") shouldBe "@t\n  x: 1"
     shown("a: @u { x: 1 }\nb: @t\n  $a*", "b") shouldBe "@t\n  x: 1"
     shown("a: [x]\nb:\n  $a*", "b") shouldBe "- x"
-    loaded("b: $?nope*\nc: 1")("b") shouldBe Node.INone(Id.Key("b", Id.Root))
+    val nothing = loaded("b: $?nope*\nc: 1")
+    nothing("b") shouldBe Node.INone(Id.Key("b", Id.Root), nothing.location)
   }
 
   it should "be looked into by a path, and merge with what is written elsewhere at its key once resolved" in {
@@ -303,7 +304,8 @@ class InjectionTest extends AnyFlatSpec with Matchers {
     shown("b: @t #seq*") shouldBe "@t\n  - p\n  - @u q"
     shown("b: #parsed*") shouldBe "x: 1"
     shown("b:\n  #map*") shouldBe "m: 1"
-    loaded("b: #none*\nc: 1")("b") shouldBe Node.INone(Id.Key("b", Id.Root))
+    val nothing = loaded("b: #none*\nc: 1")
+    nothing("b") shouldBe Node.INone(Id.Key("b", Id.Root), nothing.location)
     // among fields, marked, the fields of a map, which refer to each other once merged
     shown("a { y: 2 }\nb:\n  #parsed*\n  $a*\n  #map*") shouldBe "x: 1\ny: 2\nm: 1"
     loaded("a:\n  #base*\n  #other*")("a").toString shouldBe "x: 1\ny: 1"

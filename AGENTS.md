@@ -130,15 +130,15 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
 - `Id.Index(index, parent)` — an element in a sequence
 
 `Node` is the tree itself:
-- `INode[I]` — the base trait, parameterised by the `Id` type at this position
+- `INode[I]` — the base trait, parameterised by the `Id` type at this position; every node has an `id` and a `location`
 - `Node.ISome` — present nodes (Null, Scalar, Map, Seq)
 - `Node.INone` — a missing key or index, its `Id` always an `Id.Branch`, never the root; also a `NodeError`
 - `Node.INull` — an explicit null value; also a `NodeError`
 - `Node.IScalar` — a string value with its tag and a `Location`: `IScalar.Plain`, or `IScalar.Secret` for a value the
   source marked secret, whose `toString` hides it and which is no `Product`; matched alike by `IScalar(…)`
 - `Node.IMap` / `Node.ISeq` — container nodes, looked up by a bare key or index (`map("port")`, `seq(0)`); the
-  container builds the child's `Id` from its own, so a child, `INone` included, always sits directly below it. `INone`
-  carries only its `Id`, not the container it was missing from.
+  container builds the child's `Id` from its own, so a child, `INone` included, always sits directly below it. An
+  `INone`'s `location` is that of the container it is missing from.
 
 Every `ISome` carries `tag: Option[Tag]` — the tag written in the source, its `name` without the syntax (`@x` in Psi,
 `!x` in YAML both give `x`) and its own `location`, where it was written, `None` when none was written; a value has one

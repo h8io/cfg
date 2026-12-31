@@ -70,7 +70,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
 
   "An optional substitution" should "drop its field when nothing is there, and graft what is" in {
     val root = loaded("a: $?x\nb: $?c\nc: 1")
-    root("a") shouldBe Node.None(keyed("a"))
+    root("a") shouldBe Node.None(keyed("a"), root.location)
     root.size shouldBe 2
     root("b") shouldBe Node.IScalar.Plain(keyed("b"), None, "1", ref(2, 4, "c", at(3, 4)))
   }
@@ -86,7 +86,7 @@ class ResolveTest extends AnyFlatSpec with Matchers {
       case other => fail(other.toString)
     }
     root("t") shouldBe Node.IScalar.Plain(keyed("t"), None, "2", ref(2, 4, "s[1]", at(1, 18)))
-    root("u") shouldBe Node.None(keyed("u"))
+    root("u") shouldBe Node.None(keyed("u"), root.location)
   }
 
   it should "count in a sequence when it grafts something" in {
@@ -101,16 +101,17 @@ class ResolveTest extends AnyFlatSpec with Matchers {
       keys.map(key =>
         root(key) match {
           case scalar: Node.IScalar[?] => scalar.value
+          case none: Node.INone[?] => "no " + none.id.path
           case other => other.toString
         })
     }
     val lookups = "\nk3: $s[3]\nk0: $s[0]\nk5: $?s[5]\nk2: $s[2]\nk4: $s[4]\nk1: $s[1]"
     values(
       "t: [a, b]\ns: [x, $t*, $?n, \"{$t; join(\"-\")}\", y]" + lookups, "k0", "k1", "k2", "k3", "k4", "k5") shouldBe
-      Seq("x", "a", "b", "a-b", "y", "INone(Key(k5,Root))")
+      Seq("x", "a", "b", "a-b", "y", "no k5")
     // an injection after a key gives its sequence anew to each lookup
     values("t: [a, b]\ns: $t*\nk2: $?s[2]\nk1: $s[1]\nk0: $s[0]", "k0", "k1", "k2") shouldBe
-      Seq("a", "b", "INone(Key(k2,Root))")
+      Seq("a", "b", "no k2")
   }
 
   it should "count from the end with an index after a '-', -1 the last element, walking past every injection" in {
@@ -119,13 +120,14 @@ class ResolveTest extends AnyFlatSpec with Matchers {
       keys.map(key =>
         root(key) match {
           case scalar: Node.IScalar[?] => scalar.value
+          case none: Node.INone[?] => "no " + none.id.path
           case other => other.toString
         })
     }
     val lookups = "\nm2: $s[-2]\nm5: $?s[-5]\nm1: $s[-1]\nk1: $s[1]\nm4: $s[-4]\nm3: $s[-3]"
     values("t: [a, b]\ns: [x, $t*, $?n, y]" + lookups, "m1", "m2", "m3", "m4", "m5", "k1") shouldBe
-      Seq("y", "b", "a", "x", "INone(Key(m5,Root))", "a")
-    values("s: [x]\ns: [y, z]\nl: $s[-1]\ne: []\nf: $?e[-1]", "l", "f") shouldBe Seq("z", "INone(Key(f,Root))")
+      Seq("y", "b", "a", "x", "no m5", "a")
+    values("s: [x]\ns: [y, z]\nl: $s[-1]\ne: []\nf: $?e[-1]", "l", "f") shouldBe Seq("z", "no f")
   }
 
   it should "count a formatted substitution as one element, resolved only when optional" in {
@@ -212,8 +214,8 @@ class ResolveTest extends AnyFlatSpec with Matchers {
     shown("a { x: 1 }\na: $b\nb: [5]\na.y: 2") shouldBe "y: 2"
     // what finds nothing puts nothing
     shown("a: $?b\na.x: 1") shouldBe "x: 1"
-    Psi.parse("s", "a: $?b\na: $?c\nd: 1").fold(e => fail(e.toString), _("a")) shouldBe
-      h8io.cfg.Node.INone(h8io.cfg.Id.Key("a", h8io.cfg.Id.Root))
+    val nothing = Psi.parse("s", "a: $?b\na: $?c\nd: 1").fold(e => fail(e.toString), identity)
+    nothing("a") shouldBe h8io.cfg.Node.INone(h8io.cfg.Id.Key("a", h8io.cfg.Id.Root), nothing.location)
     // a sequence replaces, and an injection after a key, or a block of them, merges as what it turns out
     shown("a: $s\na: $t\ns: [1]\nt: [2]") shouldBe "- 2"
     shown("s: [1]\nm { k: 1 }\na: $s*\na: $m") shouldBe "k: 1"
