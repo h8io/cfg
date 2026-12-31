@@ -39,32 +39,25 @@ Psi's. A type in a message is therefore named by the decoder's author, in a stri
 
 ```scala
 trait Decoder[A] {
-
-  /** Decodes a node that is there, a null included. */
-  def apply(node: Node.Some): Either[DecodingErrors, A]
-
-  /** What a key or an index missing from the container at `in` gives: an error, unless the decoder has a value for it.
-    */
-  def missing(node: Node.None, in: Location): Either[DecodingErrors, A] =
-    Left(DecodingErrors(Missing(node, in)))
+  def apply(node: Node): Either[DecodingErrors, A]
 }
 ```
 
-- **Two methods, for a node and for its absence.** `Option[Int]` has to give `None` for a key that is
-  not there, so absence has to reach the decoder. One method taking any `Node` would do that too, but
-  `INone` carries only its `Id`, not the container it was missing from, so the error could not say
-  where: only what looked it up knows the container. In the module that is a field of an object alone, a
-  sequence and a `Map` being decoded by their iterators, which give no `INone`; a decoder of the
-  program's own, a pair read by `seq(0)` and `seq(1)`, looks up an index. Every other decoder writes
-  `apply` alone, as a lambda, and never sees an `INone`.
-- **Every combinator forwards both**, `map` included: an `Option[Int]` mapped is still given for a
-  missing key. A test holds each of them to it.
+- **It takes any node, a missing one included.** `Option[Int]` has to give `None` for a key that is not
+  there, so absence has to reach the decoder, and it does as an `INone`, whose `location` is that of the
+  container it is missing from: the error can say where with nothing more given to it.
+- **One method**, so a decoder is a lambda, and `map` and the other combinators pass a missing node on
+  as they do any other: none of them can forget it.
+- **A decoder that has no value for an `INone` or an `INull` refuses it.** `Decoder.refuse(node, "an
+  Int")` makes the error for whatever node it is given, so that `case other => Decoder.refuse(other, …)`
+  is enough: a key that is missing, a `null`, and a map where a scalar was expected each have a message
+  of their own.
 - **Invariant in `A`.** Were it covariant, a `Decoder[Some[Int]]` in scope would do for an
   `Option[Int]`, and implicit resolution would choose between them by rules nobody remembers.
 - **Not Psi's `Decoder`.** `h8io.cfg.impl.psi.Decoder[O]` is a link of a formatter's chain: it has
-  parameters, a `Type` from `h8io.reflect`, one error with no place of its own, and nothing for a key
-  that is missing. The two share a name and meet only in a program that writes both, which renames one
-  as it imports it: `import h8io.cfg.decoder.{Decoder as NodeDecoder}`.
+  parameters, a `Type` from `h8io.reflect`, one error with no place of its own, and is never given a
+  node that is missing. The two share a name and meet only in a program that writes both, which renames
+  one as it imports it: `import h8io.cfg.decoder.{Decoder as NodeDecoder}`.
 
 `Decoder.decode[A](node)` is the way in. `Psi.parse` gives an `Either` and `cfg-yaml` and `cfg-hocon` a
 tree or an exception, so:
@@ -85,7 +78,8 @@ alone from 1.0 on, as `PsiError` does (`format.md` §12).
 - **One mistake, one error.** A `database` that is missing is one error, not one for each of its
   fields.
 - **Each says which path and where**: `database.port` is not an `Int`, at the place of the value; for a
-  key that is missing, the place of the map it is missing from.
+  key that is missing, the place of the map it is missing from. The message says so, "is missing from the
+  map at", or the place would read as that of the key.
 - **A path is not written by `Id.path`** for a tree from an untrusted source, which recurses
   (`AGENTS.md`, on Psi); Psi's `Message.path` is private to it. Either `Id.path` stops recursing, which
   is better for everyone, or the module has its own.
@@ -219,7 +213,7 @@ object Database {
   trusted input only, does not.
 
 The sketch above was compiled and run on 2.13.18 and 3.9.0, with its errors collected and placed as §3
-says; the recursive case, `strict`, derivation and the overloads past three were not.
+says, over the decoder of two methods that §2 had at first (§11); the recursive case, `strict`, derivation and the overloads past three were not.
 
 ## 7. Combinators
 
@@ -284,7 +278,9 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
   it: errors collected, `null` as `None`. Not kept: both dependencies; numbers read by whatever the JVM
   accepts; exceptions held in errors, their messages quoting the value; a `null` in a map dropped.
 - **Absence** (§2). I first argued that a decoder has to take an `INone`, unlike Psi's. Writing it down
-  showed that an `INone` cannot say where it was missing from, hence `missing` with the map's location.
+  showed that an `INone` could not say where it was missing from, hence a second method, `missing`, given
+  the container's location. The user then gave `INone` that location itself (#304), which left one
+  method.
 - **Unknown keys** (§6). I proposed ignoring them, with `exact` to refuse them. The user: it is for the
   program to choose, by a property given where the decoder is built, its name left open. I took circe's
   `strict`.

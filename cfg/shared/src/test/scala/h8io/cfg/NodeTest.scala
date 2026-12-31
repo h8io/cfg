@@ -8,16 +8,18 @@ class NodeTest extends AnyFlatSpec with Matchers with MockFactory {
 
   "None" should "be created successfully" in {
     val key = Id.Key("unexistent", Id.Root)
-    Node.None(key) shouldBe Node.INone(key)
+    val location = mock[Location]
+    Node.None(key, location) shouldBe Node.INone(key, location)
   }
 
   it should "be correctly extracted" in {
     val key = Id.Key("unexistent", Id.Root)
-    Node.INone(key) should matchPattern { case Node.None(`key`) => }
+    val location = mock[Location]
+    Node.INone(key, location) should matchPattern { case Node.None(`key`, `location`) => }
   }
 
   it should "be the node of its own error" in {
-    val none = Node.INone(Id.Key("unexistent", Id.Root))
+    val none = Node.INone(Id.Key("unexistent", Id.Root), mock[Location])
     none.node should be theSameInstanceAs none
   }
 

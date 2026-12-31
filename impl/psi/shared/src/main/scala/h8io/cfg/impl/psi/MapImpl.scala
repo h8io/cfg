@@ -9,7 +9,7 @@ import h8io.cfg.*
 private[psi] final class MapImpl[+I <: Id](val id: I, val tree: Tree.Map) extends Node.IMap[I] {
   override def apply(key: String): INode[Id.Key] = {
     val childId = Id.Key(key, id)
-    tree.entries.get(key).fold[INode[Id.Key]](Node.None(childId))(wrap(childId, _))
+    tree.entries.get(key).fold[INode[Id.Key]](Node.None(childId, location))(wrap(childId, _))
   }
 
   override def tag: Option[Tag] = tree.tag
