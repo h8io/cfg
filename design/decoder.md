@@ -14,6 +14,9 @@ already argued through is not reopened.
 |---|---|
 | Artifact | `cfg-decoder` |
 | Direction | Reading only, `Node` to `A`; nothing writes an `A` back as a `Node` |
+| Objects | A decoder derived on request, as circe's `semiauto` does, or built from fields by hand (§6) |
+| Unknown keys | The program's choice, made where the decoder of the object is built (§6) |
+| Tags | Ignored: no decoder of the module reads one (§4) |
 
 Proposed with them, following from the name:
 
@@ -120,8 +123,9 @@ Proposed:
 - **`FiniteDuration`, `Duration`**: a number and a unit, `30s`, `5 minutes`, as Scala writes them.
 - **`java.time`** on the JVM only, Scala.js having none without a library.
 
-A tag on a value is ignored by all of these: `!!int 5` in YAML carries one, and refusing the tags a
-decoder does not know would refuse it.
+**Tags are ignored**, here and in the rest of the module: `!!int 5` in YAML carries one, and refusing the
+tags a decoder does not know would refuse it. A program that wants a tag reads it in a decoder of its
+own, `apply` being given the node.
 
 ## 5. `null`, `Option` and collections
 
@@ -133,6 +137,44 @@ decoder does not know would refuse it.
 - **No value is made a sequence of one**: `hosts: a` is an error for a `List[String]`.
 
 ## 6. Objects
+
+### Derived
+
+```scala
+import h8io.cfg.decoder.semiauto.deriveDecoder
+
+final case class Database(host: String, port: Int, user: Option[String])
+
+object Database {
+  implicit val decoder: Decoder[Database] = deriveDecoder[Database].strict
+}
+```
+
+- **On request alone**: a field whose type has no decoder in scope does not compile, and nothing is
+  derived for it unasked.
+- **For case classes.** A sealed trait does not compile: with tags ignored, nothing in the tree says
+  which of its classes is meant. A program chooses in a decoder of its own (§7).
+- **The keys are the names of the fields**, as written.
+- **Two implementations of one thing**, a macro on 2.13 and a `Mirror` on 3, which build what the fields
+  by hand build, below, so that errors, absence and unknown keys are written once. The default values
+  of a case class are §9 item 7.
+
+### Unknown keys
+
+Both ways give an `ObjectDecoder[A]`, a `Decoder[A]` that knows its keys, with one property more:
+
+- **`strict`** gives the same decoder refusing every key it does not know, each an error at its own
+  place. Without it they are ignored. The name is circe's for the same thing; `exact` says less, and
+  `ignoreUnknownFields` would name what happens anyway.
+- **It holds for one object**, not for those inside it, whose decoders are values of their own, made
+  strict or not where they are built.
+- **It comes before `map`**, whose result is a plain `Decoder` and knows no keys.
+- **Why ignoring is what happens when nothing is said**: `HOCON()` loads the system properties into the
+  root, `java.version` among them, and a Psi file may hold maps that are there only to be substituted,
+  so a strict root would nearly always be refused. The cost is that `prot: 5433` leaves a `port` with a
+  default at that default, with no error.
+
+### By hand
 
 ```scala
 final case class Database(host: String, port: Int, user: Option[String])
@@ -149,22 +191,18 @@ object Database {
 
 - **A field is a value**, a `Field[A]` with its name, and `Fields[A]` is several of them joined by `zip`,
   each read whatever the others gave. That is how every error is collected with no Cats, and it means a
-  decoder knows its keys before it reads anything, which finding unknown ones needs (below). A decoder
+  decoder knows its keys before it reads anything, which finding unknown ones needs (above). A decoder
   written as a function of the map, `map => for { host <- …; port <- … } …`, would stop at the first
   error and know nothing of its keys.
 - **`Decoder.of` is overloaded** for 1 to 22 fields. More are joined by `zip`, or, better, grouped.
 - **A default belongs to the field**, not to the type, and stands for a key that is missing. It is not
   used where the value is wrong. For a `null`, §9 item 1.
-- **Unknown keys are ignored**, and `exact` on the decoder refuses them. Ignoring has a cost: `prot: 5433`
-  leaves `port` at 5432 with no error. Refusing by default costs more: `HOCON()` loads the system
-  properties into the root, `java.version` among them, and a Psi file may hold maps that are there only
-  to be substituted, so the root would nearly always be refused.
 - **A type that contains itself** has an `implicit lazy val`, and the decoder of a field is taken by
   name. Decoding recurses as deep as the tree goes, which Psi and `cfg-yaml` limit and `cfg-hocon`, for
   trusted input only, does not.
 
 The sketch above was compiled and run on 2.13.18 and 3.9.0, with its errors collected and placed as §3
-says; the recursive case, `exact` and the overloads past three were not.
+says; the recursive case, `strict`, derivation and the overloads past three were not.
 
 ## 7. Combinators
 
@@ -174,19 +212,17 @@ says; the recursive case, `exact` and the overloads past three were not.
   exception is an error, its message kept unless the value is a secret. Nowhere else is an exception
   caught: one thrown in `map` is a fault of the program's, and goes on up.
 - `orElse(other)`, whose error, where both fail, holds what each said.
-- `Decoder.tagged("postgres" -> …, "sqlite" -> …)`, for a sealed trait: the tag written on the value
-  chooses. A tag it does not know is an error at the place of the tag, which `Tag.location` is there
-  for (`format.md` §5); no tag, one at the value. HOCON has no tags: §9 item 4.
 
-There is no `flatMap`: what is decoded choosing how the rest is decoded is what `tagged` is for, and a
-monad whose `zip` collects errors and whose `flatMap` does not is two behaviours under one name.
+There is no `flatMap`: a monad whose `zip` collects errors and whose `flatMap` does not is two
+behaviours under one name. Where what is read chooses how the rest is read, the classes of a sealed
+trait for one, a program writes the decoder itself: `apply` is given the node, looks at a key of it, and
+calls the decoder of the class. Where that one is `strict`, the key is unknown to it, so it is given the
+map without it: `map - "type"`.
 
 ## 8. What it leaves out
 
 - **Writing**, §1.
-- **Derivation**, for now. It is two implementations, a macro on 2.13 and a `Mirror` on 3, and a `Mirror`
-  does not give a case class's default values, so 3 needs a macro as well for those. It would be built
-  on §6 and only add to it, so it can come in a release after, 1.x included.
+- **Sealed traits**, and any meaning of a tag (§6, §4).
 - **Validation** beyond a value of its own: `emap` on an object checks its fields against one another.
 - **A schema**, one document of what a config may hold. The names of fields are a start towards one,
   nothing more.
@@ -198,18 +234,22 @@ monad whose `zip` collects errors and whose `flatMap` does not is two behaviours
    wrote `null` to have none goes unnoticed; an error does not. The cost is that a file cannot unset
    what an earlier one set and get the default back.
 2. **Which words are a `Boolean`?** HOCON's own `getBoolean` takes `yes`, `no`, `on` and `off` too, and
-   YAML 1.2 `True` and `TRUE`, `False` and `FALSE`. `cfg-schema` took HOCON's six in any case. *Recommended: `true` and
-   `false` alone*, the rest a decoder of the program's own. The cost falls on those coming from HOCON.
-3. **Are unknown keys ignored?** *Recommended: yes*, with `exact` to refuse them (§6).
-4. **How does a program using HOCON choose among the types of a sealed trait?** By a key, `type:
-   postgres`, there being no tags. *Recommended: `tagged` alone at first*, a `Decoder.by("type")(…)`
-   when someone needs it.
+   YAML 1.2 `True` and `TRUE`, `False` and `FALSE`. `cfg-schema` took HOCON's six in any case.
+   *Recommended: `true` and `false` alone*, the rest a decoder of the program's own. The cost falls on
+   those coming from HOCON.
+3. **Are unknown keys ignored?** Settled: the program chooses (§6).
+4. **How does a program using HOCON choose among the types of a sealed trait?** Settled: tags are ignored,
+   with any loader, and the module has nothing for it (§7).
 5. **Is there a `Secret[A]`** a program can ask for, whose `toString` is `***`? It would take a plain
    scalar as well, YAML and HOCON having no way to mark one. *Recommended: yes, in the first release*:
    without it the mark `!` ends where the case class begins, and the first `log(config)` prints the
    password.
 6. **Is it called from Java**, as Psi is? *Recommended: not promised in the first release*; implicits
    and `Decoder.of` say little to Java.
+7. **Does a derived decoder use the default values of the case class?** `port: Int = 5432` with no `port`
+   in the file. circe's `semiauto` does not. *Recommended: yes*: someone who writes a default in a
+   class of settings means it, and without this they would have to leave derivation to have one. The
+   cost is a macro on 3 as well, a `Mirror` not giving default values.
 
 ## 10. Steps
 
@@ -217,8 +257,9 @@ One PR each, green on `./test.sh` with 100% coverage, unpublished (`publish / sk
 
 1. The module on both platforms, `Decoder`, the errors, secrets in them.
 2. Scalars (§4), `Option` and collections (§5).
-3. Objects (§6), combinators (§7), `Secret` if item 5 of §9 is a yes.
-4. `java.time`, the docs, the release; `docs/compatibility.md` and `AGENTS.md` list the artifact.
+3. Objects by hand and `strict` (§6), combinators (§7), `Secret` if item 5 of §9 is a yes.
+4. Derivation (§6), on 2.13 and 3 in one PR, one set of tests for both.
+5. `java.time`, the docs, the release; `docs/compatibility.md` and `AGENTS.md` list the artifact.
 
 Every artifact has one version (`plan.md`, "Towards 1.0"), so once published this one reaches 1.0 with
 the rest, however new it is then. If it is not trusted by that time, it stays unpublished until it is.
@@ -236,3 +277,11 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
   accepts; exceptions held in errors, their messages quoting the value; a `null` in a map dropped.
 - **Absence** (§2). I first argued that a decoder has to take an `INone`, unlike Psi's. Writing it down
   showed that an `INone` cannot say where it was missing from, hence `missing` with the map's location.
+- **Unknown keys** (§6). I proposed ignoring them, with `exact` to refuse them. The user: it is for the
+  program to choose, by a property given where the decoder is built, its name left open. I took circe's
+  `strict`.
+- **Derivation** (§6) is in the module, which I had left for a later release: the user expects objects
+  to be decoded as circe's `semiauto` does it. What is built by hand stays, being what a derived
+  decoder is made of.
+- **Tags are ignored** (§4), the user's call. `Decoder.tagged`, which I had proposed for sealed traits, is
+  gone, and nothing stands in for it.
