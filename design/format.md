@@ -3180,7 +3180,8 @@ Fixed on a review, the format unchanged, nothing put to the user to decide but t
   compared two built the same way apart once for every path to each pair, so that two loads of
   `a0: ""`, `a1: "${a0}${a0}"`, … `a100` never finished comparing.
 - **A grafted node writes the path it was taken by with `Message.path`**, as every path from the
-  input is written: `Id.path` recursed as deep as the node, doubling the stack `graft` uses.
+  input is written: `Id.path` recursed as deep as the node, doubling the stack `graft` uses. Since
+  2027-01-01 `Id.path` does not recurse, and `Message.path` is gone.
 - **A remote jar's copy that cannot be deleted is left behind**: the failure to delete it took
   the place of the read's outcome, a success or the error that ended it.
 - **The last segment of a `file`, where an extension is looked for, is the file system's** (§6):

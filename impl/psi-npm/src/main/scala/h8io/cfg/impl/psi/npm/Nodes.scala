@@ -49,7 +49,7 @@ sealed abstract class NodeJS private[npm] () extends js.Object {
 
   def location: LocationJS = new LocationJS(underlying.location)
 
-  def path: String = Message.path(underlying.id)
+  def path: String = underlying.id.path
 
   def toJS(): Any = Values.toJS(underlying)
 

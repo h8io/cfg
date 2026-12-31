@@ -13,15 +13,15 @@ import scala.annotation.{switch, tailrec}
   *   - [[Id.Index]] — a positional element inside a sequence node
   */
 sealed trait Id {
-  def path: String
+
+  /** The address from the root down. It takes no stack, however many segments there are. */
+  final def path: String = Id.render(this, Nil)
 }
 
 object Id {
 
   /** The root of the config tree. Its [[path]] is the empty string. */
-  sealed trait Root extends Id {
-    final def path: String = ""
-  }
+  sealed trait Root extends Id
 
   case object Root extends Root
 
@@ -40,9 +40,7 @@ object Id {
     * @param parent
     *   the parent path
     */
-  final case class Key(key: String, parent: Id) extends Branch {
-    def path: String = if (parent == Id.Root) quote(key) else parent.path + '.' + quote(key)
-  }
+  final case class Key(key: String, parent: Id) extends Branch
 
   /** A positional element inside a sequence node.
     *
@@ -55,9 +53,16 @@ object Id {
 
     /** Returns `true` if this index is within `[0, n)`. */
     @inline def fits(n: Int): Boolean = index >= 0 && index < n
-
-    def path: String = parent.path + '[' + index + ']'
   }
+
+  /** The path of `id`, followed by the pieces of the path `below` it. */
+  @tailrec private def render(id: Id, below: List[String]): String =
+    id match {
+      case _: Root => below.mkString
+      case Key(key, _: Root) => (quote(key) :: below).mkString
+      case Key(key, parent) => render(parent, "." :: quote(key) :: below)
+      case Index(index, parent) => render(parent, "[" + index.toString + "]" :: below)
+    }
 
   /** Whether `key` is written bare, as `^[\p{L}_][\p{L}\p{N}_-]*$` matches it: a letter or `_`, then letters, numbers,
     * `_` and `-`, each a code point. Checked by hand, not by that pattern: Scala.js takes the classes of Unicode
