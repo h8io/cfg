@@ -33,22 +33,6 @@ private[psi] object Message extends MessagePlatform {
         }
     }.mkString
 
-  /** A path as `Id.path` writes it, built a segment at a time: `Id.path` recurses, and a path written in a source may
-    * have any number of segments.
-    */
-  def path(id: h8io.cfg.Id): String = {
-    @scala.annotation.tailrec
-    def segments(id: h8io.cfg.Id, below: List[h8io.cfg.Id.Branch]): List[h8io.cfg.Id.Branch] =
-      id match {
-        case branch: h8io.cfg.Id.Branch => segments(branch.parent, branch :: below)
-        case _ => below
-      }
-    segments(id, Nil).iterator.zipWithIndex.map {
-      case (h8io.cfg.Id.Key(key, _), i) => (if (i == 0) "" else ".") + h8io.cfg.Id.Key(key, h8io.cfg.Id.Root).path
-      case (h8io.cfg.Id.Index(index, _), _) => "[" + index.toString + "]"
-    }.mkString
-  }
-
   /** Where a relative path led, `led`, in parentheses after it, from the root: ` (a.b.x)`; nothing for one that is not
     * relative, or that led where no path from the root reaches.
     */

@@ -89,6 +89,13 @@ class IdTest extends AnyFlatSpec with Matchers {
     Id.Index(17, Id.Index(0, Id.Root)).path shouldBe "[0][17]"
   }
 
+  "A path" should "take no stack, however many segments it has" in {
+    val n = 100000
+    val id = (0 until n).foldLeft[Id](Id.Root)((parent, _) => Id.Index(0, Id.Key("a", parent)))
+    // compared as a Boolean, so that a failure does not print it
+    (id.path == Iterator.fill(n)("a[0]").mkString(".")) shouldBe true
+  }
+
   "Index.fits" should "check if the index is in bounds of collection with size n" in {
     Id.Index(0, Id.Root).fits(1) shouldBe true
     Id.Index(16, Id.Root).fits(17) shouldBe true

@@ -13,7 +13,7 @@ import h8io.cfg.Id
 private[psi] final case class Path(up: Int, branch: Id.Branch, from: Option[Id] = None) {
 
   /** As written, its dots included. */
-  def written: String = "." * up + Message.path(branch)
+  def written: String = "." * up + branch.path
 }
 
 private[psi] object Path {

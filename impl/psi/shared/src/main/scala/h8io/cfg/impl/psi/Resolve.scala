@@ -677,9 +677,9 @@ private[psi] final class Resolve(
           step(lookup(from, path.branch)) match {
             case Left(Cycle) if cycleFromEnd =>
               cycleFromEnd = false
-              failed(CycleFromEnd(at, path.written, led.map(Message.path)))
-            case Left(Cycle) => failed(SubstitutionCycle(at, path.written, led.map(Message.path)))
-            case Right(None) if !optional => failed(UnresolvedSubstitution(at, path.written, led.map(Message.path)))
+              failed(CycleFromEnd(at, path.written, led.map(_.path)))
+            case Left(Cycle) => failed(SubstitutionCycle(at, path.written, led.map(_.path)))
+            case Right(None) if !optional => failed(UnresolvedSubstitution(at, path.written, led.map(_.path)))
             case other => other.map(_.map(led.getOrElse(path.branch) -> _))
           }
         finally following = following.tail
@@ -1217,7 +1217,7 @@ private[psi] object Resolve {
   private[psi] def graft(value: Tree.Value, at: SourceLocation, path: Path, tag: Option[Tag]): Tree.Value = {
     val dots = "." * path.up
     def moved(value: Tree.Value, id: Id.Branch, tag: Option[Tag]): Tree.Value = {
-      val location = ReferenceLocation(at, dots + Message.path(id), value.location)
+      val location = ReferenceLocation(at, dots + id.path, value.location)
       value match {
         case scalar: Tree.Scalar => scalar.copy(tag = tag.orElse(scalar.tag), location = location)
         case node: Tree.Null => node.copy(tag = tag.orElse(node.tag), location = location)

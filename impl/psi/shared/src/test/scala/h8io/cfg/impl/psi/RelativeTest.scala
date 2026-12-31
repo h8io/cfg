@@ -30,7 +30,7 @@ class RelativeTest extends AnyFlatSpec with Matchers {
     val parameters: Seq[Parameter] = Nil
 
     def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, String]] =
-      Right(node => Right(Message.path(node.id) + "=" + node.toString.trim.replace("\n", ";")))
+      Right(node => Right(node.id.path + "=" + node.toString.trim.replace("\n", ";")))
   }
 
   private val loader: PsiLoader =

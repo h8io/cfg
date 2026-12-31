@@ -27,7 +27,7 @@ class BlockFormatterTest extends AnyFlatSpec with Matchers {
     }
 
   private val upper = transformer[String, String]()(_ => text => Right(text.toUpperCase))
-  private val shown = transformer[Node.Some, String]()(_ => node => Right(Message.path(node.id) + "=" + text(node)))
+  private val shown = transformer[Node.Some, String]()(_ => node => Right(node.id.path + "=" + text(node)))
   private val lengthOf = transformer[String, Int]()(_ => text => Right(text.length))
   private val twice = transformer[Int, Int]()(_ => n => Right(n * 2))
   private val hex = transformer[Int, String]()(_ => n => Right(Integer.toHexString(n)))

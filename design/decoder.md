@@ -80,9 +80,7 @@ alone from 1.0 on, as `PsiError` does (`format.md` §12).
 - **Each says which path and where**: `database.port` is not an `Int`, at the place of the value; for a
   key that is missing, the place of the map it is missing from. The message says so, "is missing from the
   map at", or the place would read as that of the key.
-- **A path is not written by `Id.path`** for a tree from an untrusted source, which recurses
-  (`AGENTS.md`, on Psi); Psi's `Message.path` is private to it. Either `Id.path` stops recursing, which
-  is better for everyone, or the module has its own.
+- **A path is written by `Id.path`**, which takes no stack, however deep the tree.
 
 ### Secrets
 
