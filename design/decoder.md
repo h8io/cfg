@@ -3,8 +3,8 @@
 Working document for a module that turns a config tree into the program's own types: a `Node` into an
 `Int`, a `List[String]`, a case class.
 
-**Status:** a draft, nothing coded. §1 lists what is decided; §§2–8 are proposals until the user
-settles them; §9 lists the questions to answer before coding, each with a recommendation. As in
+**Status:** nothing coded. §1 lists what the user has decided, the questions that stood before coding
+among it (§9); the rest of §§2–8 is proposed, and stands unless the user objects. As in
 [`format.md`](format.md), a decision is recorded in its section and logged in §11, so that a question
 already argued through is not reopened.
 
@@ -15,7 +15,11 @@ already argued through is not reopened.
 | Artifact | `cfg-decoder` |
 | Direction | Reading only, `Node` to `A`; nothing writes an `A` back as a `Node` |
 | Objects | A decoder derived on request, as circe's `semiauto` does, or built from fields by hand (§6) |
-| Unknown keys | The program's choice, made where the decoder of the object is built (§6) |
+| Unknown keys | The program's choice: ignored, or refused by `strict` on the decoder of the object (§6) |
+| Defaults | For a missing key, not for a `null`; a derived decoder uses those of the case class (§6) |
+| `Boolean` | `true` and `false`, no other word (§4) |
+| Secrets | A `Secret[A]` that prints as `***`, in the first release (§3) |
+| Java | Not promised in the first release |
 | Tags | Ignored: no decoder of the module reads one (§4) |
 
 Proposed with them, following from the name:
@@ -95,7 +99,12 @@ A decoder reads a secret's value as any other's, and must not show it in an erro
   (`format.md` §11), what a function of the program says of a secret, or of a map or a sequence holding
   one, is not kept: the error says that the value at this path was refused, and no more.
 - **Past the decoder it is the program's.** A `password: String` in a case class is printed by its
-  `toString`. §9 item 5.
+  `toString`, so there is a type to ask for instead, `password: Secret[String]`:
+  - Its `toString` is `***`, and `value` gives the `A`. It is a final class and no case class, for the
+    reason `IScalar.Secret` is none (`format.md` §5): a `Product` hands its fields to whatever prints it.
+  - It takes a value not marked as well, YAML and HOCON having no way to mark one. The program has said
+    that it is a secret, so what is wrong with it is reported as for one marked.
+  - A marked value is still read as a plain `String` where the program asks for one.
 
 ## 4. Scalars
 
@@ -118,7 +127,8 @@ Proposed:
 - **Length is limited** for `BigInt` and `BigDecimal`, whose parsing is worse than linear, and so is the
   exponent of a `BigDecimal`: `1e1000000000` is parsed at once and fills the memory as soon as it is
   turned into an integer.
-- **`Boolean`**: `true` and `false`. §9 item 2.
+- **`Boolean`**: `true` and `false`, in lower case. HOCON's `yes`, `no`, `on` and `off` and YAML's `True` are
+  errors, and the message says which words there are.
 - **`String`**: any scalar's text. A `null` is an error.
 - **`FiniteDuration`, `Duration`**: a number and a unit, `30s`, `5 minutes`, as Scala writes them.
 - **`java.time`** on the JVM only, Scala.js having none without a library.
@@ -156,8 +166,9 @@ object Database {
   which of its classes is meant. A program chooses in a decoder of its own (§7).
 - **The keys are the names of the fields**, as written.
 - **Two implementations of one thing**, a macro on 2.13 and a `Mirror` on 3, which build what the fields
-  by hand build, below, so that errors, absence and unknown keys are written once. The default values
-  of a case class are §9 item 7.
+  by hand build, below, so that errors, absence and unknown keys are written once.
+- **A default value of the case class** is the field's default, `port: Int = 5432` being `.or(5432)`,
+  evaluated each time it is needed. A `Mirror` does not give default values, so 3 has a macro for them.
 
 ### Unknown keys
 
@@ -196,7 +207,10 @@ object Database {
   error and know nothing of its keys.
 - **`Decoder.of` is overloaded** for 1 to 22 fields. More are joined by `zip`, or, better, grouped.
 - **A default belongs to the field**, not to the type, and stands for a key that is missing. It is not
-  used where the value is wrong. For a `null`, §9 item 1.
+  used where the value is wrong, nor for a `null`, which goes to the decoder: `timeout: null` over a
+  default of 30 s is an error for a `FiniteDuration`, not 30 s given to someone who meant none.
+- **An `Option` with a default** tells the three apart: with `Option[FiniteDuration] = Some(30.seconds)`, a
+  missing key is the default, a `null` is `None`, and a value is itself.
 - **A type that contains itself** has an `implicit lazy val`, and the decoder of a field is taken by
   name. Decoding recurses as deep as the tree goes, which Psi and `cfg-yaml` limit and `cfg-hocon`, for
   trusted input only, does not.
@@ -229,27 +243,18 @@ map without it: `map - "type"`.
 
 ## 9. Questions before coding
 
-1. **Does a default stand for a `null`?** `timeout: null` over a default of 30 s: "the default" or "no
-   timeout"? *Recommended: an error*, as for any decoder that is no `Option`. Giving 30 s to someone who
-   wrote `null` to have none goes unnoticed; an error does not. The cost is that a file cannot unset
-   what an earlier one set and get the default back.
-2. **Which words are a `Boolean`?** HOCON's own `getBoolean` takes `yes`, `no`, `on` and `off` too, and
-   YAML 1.2 `True` and `TRUE`, `False` and `FALSE`. `cfg-schema` took HOCON's six in any case.
-   *Recommended: `true` and `false` alone*, the rest a decoder of the program's own. The cost falls on
-   those coming from HOCON.
-3. **Are unknown keys ignored?** Settled: the program chooses (§6).
-4. **How does a program using HOCON choose among the types of a sealed trait?** Settled: tags are ignored,
-   with any loader, and the module has nothing for it (§7).
-5. **Is there a `Secret[A]`** a program can ask for, whose `toString` is `***`? It would take a plain
-   scalar as well, YAML and HOCON having no way to mark one. *Recommended: yes, in the first release*:
-   without it the mark `!` ends where the case class begins, and the first `log(config)` prints the
-   password.
-6. **Is it called from Java**, as Psi is? *Recommended: not promised in the first release*; implicits
-   and `Decoder.of` say little to Java.
-7. **Does a derived decoder use the default values of the case class?** `port: Int = 5432` with no `port`
-   in the file. circe's `semiauto` does not. *Recommended: yes*: someone who writes a default in a
-   class of settings means it, and without this they would have to leave derivation to have one. The
-   cost is a macro on 3 as well, a `Mirror` not giving default values.
+All settled in session 1, and written where they belong:
+
+1. Does a default stand for a `null`? No, a `null` is an error for any decoder but an `Option`'s (§6). The
+   cost: a file cannot unset what an earlier one set and get the default back.
+2. Which words are a `Boolean`? `true` and `false` (§4). The cost falls on those coming from HOCON.
+3. Are unknown keys ignored? The program chooses, by `strict` (§6).
+4. How does a program using HOCON choose among the classes of a sealed trait? By a decoder of its own;
+   tags are ignored with any loader (§7).
+5. Is there a `Secret[A]`? Yes, in the first release (§3).
+6. Is it called from Java, as Psi is? Not promised in the first release.
+7. Does a derived decoder use the default values of the case class? Yes (§6), where circe's `semiauto`
+   does not: someone who writes a default in a class of settings means it.
 
 ## 10. Steps
 
@@ -257,8 +262,8 @@ One PR each, green on `./test.sh` with 100% coverage, unpublished (`publish / sk
 
 1. The module on both platforms, `Decoder`, the errors, secrets in them.
 2. Scalars (§4), `Option` and collections (§5).
-3. Objects by hand and `strict` (§6), combinators (§7), `Secret` if item 5 of §9 is a yes.
-4. Derivation (§6), on 2.13 and 3 in one PR, one set of tests for both.
+3. Objects by hand and `strict` (§6), combinators (§7), `Secret` (§3).
+4. Derivation (§6), default values included, on 2.13 and 3 in one PR, one set of tests for both.
 5. `java.time`, the docs, the release; `docs/compatibility.md` and `AGENTS.md` list the artifact.
 
 Every artifact has one version (`plan.md`, "Towards 1.0"), so once published this one reaches 1.0 with
@@ -285,3 +290,5 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
   decoder is made of.
 - **Tags are ignored** (§4), the user's call. `Decoder.tagged`, which I had proposed for sealed traits, is
   gone, and nothing stands in for it.
+- **The rest of §9**: the user took `strict` and every recommendation, the default values of a case class
+  among them.
