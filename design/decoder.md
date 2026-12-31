@@ -43,7 +43,8 @@ trait Decoder[A] {
   /** Decodes a node that is there, a null included. */
   def apply(node: Node.Some): Either[DecodingErrors, A]
 
-  /** What a key that is missing from the map at `in` gives: an error, unless the decoder has a value for it. */
+  /** What a key or an index missing from the container at `in` gives: an error, unless the decoder has a value for it.
+    */
   def missing(node: Node.None, in: Location): Either[DecodingErrors, A] =
     Left(DecodingErrors(Missing(node, in)))
 }
@@ -52,8 +53,10 @@ trait Decoder[A] {
 - **Two methods, for a node and for its absence.** `Option[Int]` has to give `None` for a key that is
   not there, so absence has to reach the decoder. One method taking any `Node` would do that too, but
   `INone` carries only its `Id`, not the container it was missing from, so the error could not say
-  where: only what looked the key up knows the map. Every other decoder writes `apply` alone, as a
-  lambda, and never sees an `INone`.
+  where: only what looked it up knows the container. In the module that is a field of an object alone, a
+  sequence and a `Map` being decoded by their iterators, which give no `INone`; a decoder of the
+  program's own, a pair read by `seq(0)` and `seq(1)`, looks up an index. Every other decoder writes
+  `apply` alone, as a lambda, and never sees an `INone`.
 - **Every combinator forwards both**, `map` included: an `Option[Int]` mapped is still given for a
   missing key. A test holds each of them to it.
 - **Invariant in `A`.** Were it covariant, a `Decoder[Some[Int]]` in scope would do for an

@@ -132,7 +132,7 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
 `Node` is the tree itself:
 - `INode[I]` — the base trait, parameterised by the `Id` type at this position
 - `Node.ISome` — present nodes (Null, Scalar, Map, Seq)
-- `Node.INone` — a missing key; also a `NodeError`
+- `Node.INone` — a missing key or index, its `Id` always an `Id.Branch`, never the root; also a `NodeError`
 - `Node.INull` — an explicit null value; also a `NodeError`
 - `Node.IScalar` — a string value with its tag and a `Location`: `IScalar.Plain`, or `IScalar.Secret` for a value the
   source marked secret, whose `toString` hides it and which is no `Product`; matched alike by `IScalar(…)`

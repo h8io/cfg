@@ -18,23 +18,24 @@ sealed trait INode[+I <: Id] {
 
 object Node {
 
-  /** A missing key — the node was looked up but did not exist in the parent container.
+  /** A missing key or index — the node was looked up but did not exist in the parent container, so its id is always an
+    * [[Id.Branch]], never the root.
     *
     * Also a [[NodeError]].
     *
     * @param id
-    *   path at which the key was expected
+    *   path at which the node was expected
     */
-  final case class INone[+I <: Id](id: I) extends INode[I] with NodeError {
+  final case class INone[+I <: Id.Branch](id: I) extends INode[I] with NodeError {
     def node: INone[I] = this
   }
 
-  /** Type alias for [[INone]] with an unspecified path type. */
-  type None = INone[Id]
+  /** Type alias for [[INone]] at an unspecified path, always below a container. */
+  type None = INone[Id.Branch]
 
   object None {
-    def apply[I <: Id](id: I): INone[I] = INone(id)
-    def unapply[I <: Id](node: INone[I]): scala.Some[I] = Some(node.id)
+    def apply[I <: Id.Branch](id: I): INone[I] = INone(id)
+    def unapply[I <: Id.Branch](node: INone[I]): scala.Some[I] = Some(node.id)
   }
 
   /** A node that is physically present in the source (has a [[tag]] and a [[location]]). */
