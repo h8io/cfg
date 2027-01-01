@@ -4,8 +4,8 @@ package h8io.cfg
   *
   * Every node in the tree is an `INode`. Use the type alias [[Node]] when the path type does not matter. Concrete
   * variants (all in the [[Node]] companion):
-  *   - [[Node.INone]] — key was looked up but not found; also a [[NodeError]]
-  *   - [[Node.INull]] — explicit null value in the source; also a [[NodeError]]
+  *   - [[Node.INone]] — key was looked up but not found
+  *   - [[Node.INull]] — explicit null value in the source
   *   - [[Node.IScalar]] — a leaf string value, plain or secret
   *   - [[Node.IMap]] / [[Node.ISeq]] — container nodes (map and sequence)
   *
@@ -26,16 +26,14 @@ object Node {
   /** A missing key or index — the node was looked up but did not exist in the parent container, so its id is always an
     * [[Id.Branch]], never the root.
     *
-    * Also a [[NodeError]].
+    * Not an error in itself: whether the value may be left out is for whoever reads the tree to say.
     *
     * @param id
     *   path at which the node was expected
     * @param location
     *   location of the container it is missing from, the node itself being nowhere in the source
     */
-  final case class INone[+I <: Id.Branch](id: I, location: Location) extends INode[I] with NodeError {
-    def node: INone[I] = this
-  }
+  final case class INone[+I <: Id.Branch](id: I, location: Location) extends INode[I]
 
   /** Type alias for [[INone]] at an unspecified path, always below a container. */
   type None = INone[Id.Branch]
@@ -59,7 +57,7 @@ object Node {
 
   /** An explicit `null` value in the source.
     *
-    * Also a [[NodeError]].
+    * Not an error in itself: whether the value may be `null` is for whoever reads the tree to say.
     *
     * @param id
     *   path of this node
@@ -68,9 +66,7 @@ object Node {
     * @param location
     *   source location
     */
-  final case class INull[+I <: Id](id: I, tag: Option[Tag], location: Location) extends ISome[I] with NodeError {
-    def node: INull[I] = this
-  }
+  final case class INull[+I <: Id](id: I, tag: Option[Tag], location: Location) extends ISome[I]
 
   /** Type alias for [[INull]] with an unspecified path type. */
   type Null = INull[Id]
