@@ -3,7 +3,7 @@
 Working document for a module that turns a config tree into the program's own types: a `Node` into an
 `Int`, a `List[String]`, a case class.
 
-**Status:** steps 1 to 3 of §10 are coded. §1 lists what the user has decided, the questions that stood before coding
+**Status:** steps 1 to 4 of §10 are coded. §1 lists what the user has decided, the questions that stood before coding
 among it (§9); what is not coded of §§2–8 is proposed, and stands unless the user objects. As in
 [`format.md`](format.md), a decision is recorded in its section and logged in §11, so that a question
 already argued through is not reopened.
@@ -176,11 +176,17 @@ object Database {
   derived for it unasked.
 - **For case classes.** A sealed trait does not compile: with tags ignored, nothing in the tree says
   which of its classes is meant. A program chooses in a decoder of its own (§7).
-- **The keys are the names of the fields**, as written.
+  So does a class with a second list of parameters, `case class A(a: Int)(b: Int)`, or an object.
+- **The error names the field** that has no decoder, and every such field at once: "no decoder of Config can be
+  derived: no Decoder[Plain] is in scope for its plain".
+- **The keys are the names of the fields**, as written. There is no limit of 22. A repeated parameter,
+  `names: String*`, is read as a `Seq`.
 - **Two implementations of one thing**, a macro on 2.13 and a `Mirror` on 3, which build what the fields
   by hand build, below, so that errors, absence and unknown keys are written once.
 - **A default value of the case class** is the field's default, `port: Int = 5432` being `.or(5432)`,
   evaluated each time it is needed. A `Mirror` does not give default values, so 3 has a macro for them.
+  On 2.13 those of a class defined in a method cannot be reached, its companion being unknown to a macro: it does not
+  compile, where a class with none does.
 
 ### Unknown keys
 
@@ -328,3 +334,5 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
 - **Step 3 coded**: `Decoder.of`, `Decoder.field`, `Fields`, `strict`, the combinators, `Secret`. Settled in coding it:
   a `Secret` marks the node it gives its decoder; `Secret.value` is the program's to answer for (§3); a missing
   map is an error whatever the defaults in it (§6); `orElse` says a thing once (§7).
+- **Step 4 coded**: `semiauto.deriveDecoder`, a macro on each version, the one on 3 over a `Mirror`. What
+  both write is a list of `Decoder.field`, and `internal.Derived`, which makes the decoder of it, is theirs alone.

@@ -29,7 +29,8 @@ ThisBuild / dynverSeparator := "-"
 // each of them has been looked at
 def unsupportedScala(version: String): Nothing = throw new MessageOnlyException(s"Unsupported Scala version $version")
 
-// The compiler's reflection API, which the Scala 2 macros of reflect need where a Type is summoned; Scala 3 has its own
+// The compiler's reflection API, for the Scala 2 macros: cfg-decoder's own, and those of reflect where a Type is
+// summoned; Scala 3 has its own
 def scalaReflect(version: String): Seq[ModuleID] =
   CrossVersion.partialVersion(version) match {
     case Some((2, 13)) => Seq("org.scala-lang" % "scala-reflect" % version % Provided)
@@ -124,7 +125,12 @@ val cfg = crossProject(JVMPlatform, JSPlatform)
 val decoder = crossProject(JVMPlatform, JSPlatform)
   .crossType(CrossType.Full)
   .in(file("decoder"))
-  .settings(name := "cfg-decoder", publish / skip := true)
+  .settings(
+    name := "cfg-decoder",
+    publish / skip := true,
+    // the macro that derives a decoder on Scala 2, which brings the compiler's reflection API along where it expands
+    libraryDependencies ++= scalaReflect(scalaVersion.value)
+  )
   .jsSettings(coverageEnabled := false)
   .dependsOn(cfg)
 

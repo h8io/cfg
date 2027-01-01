@@ -16,7 +16,15 @@ sealed abstract class Fields[A] {
   final def zip[B](other: Fields[B]): Fields[(A, B)] = new Fields.Zip(this, other)
 }
 
-private object Fields {
+private[decoder] object Fields {
+
+  /** Any number of fields, as the vector of their values. */
+  final class All(fields: List[Field[?]]) extends Fields[Vector[Any]] {
+    def keys: List[String] = fields.map(_.key)
+
+    def read(map: Node.Map): Either[DecodingErrors, Vector[Any]] =
+      CollectionDecoders.collect(fields.iterator, Vector.newBuilder[Any])(_.read(map))
+  }
 
   final class Zip[A, B](first: Fields[A], second: Fields[B]) extends Fields[(A, B)] {
     def keys: List[String] = first.keys ::: second.keys

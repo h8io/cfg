@@ -2,7 +2,8 @@ package h8io.cfg.decoder
 
 import h8io.cfg.Node
 
-/** A decoder of a map whose keys are known: `Decoder.of` makes one of its fields.
+/** A decoder of a map whose keys are known: `Decoder.of` makes one of its fields, and `semiauto.deriveDecoder` of a
+  * case class.
   *
   * A map that is missing is an error, even where each of its fields has a default: give the field that holds it a
   * default, or read it as an `Option`.
@@ -36,7 +37,7 @@ final class ObjectDecoder[A] private (read: Node.Map => Either[DecodingErrors, A
   private val known: Set[String] = keys.toSet
 }
 
-private object ObjectDecoder {
+private[decoder] object ObjectDecoder {
   def apply[A, B](fields: Fields[A])(make: A => B): ObjectDecoder[B] =
     new ObjectDecoder(fields.read(_).map(make), fields.keys.distinct, exact = false)
 }
