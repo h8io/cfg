@@ -139,6 +139,28 @@ a: 1
       List("a", "b", "c", "d", "g", "p", "u")
   }
 
+  it should "render a tag no shorthand holds as it is, so that it reads back the same" in
+    List(
+      "!<!!special>" -> "!special",
+      "!<!a!b>" -> "a!b",
+      "!a%21b" -> "a!b",
+      "!a%2Cb" -> "a,b",
+      "!a%5Bb%5D" -> "a[b]",
+      "!a%2521" -> "a%2521",
+      "!<x!y>" -> "x!y",
+      "!<tag:yaml.org,2002:a!b>" -> "tag:yaml.org,2002:a!b",
+      "!<tag:yaml.org,2002:a,b>" -> "tag:yaml.org,2002:a,b"
+    ).foreach { case (written, name) =>
+      withClue(written) {
+        List("x", "[x]", "{x: 1}").foreach { value =>
+          val map = MapImpl(Id.Root, yaml"${"a: " + written + " " + value}")
+          map("a").asInstanceOf[Node.ISome[Id.Key]].tag.map(_.name) shouldBe Some(name)
+          val shown = MapImpl(Id.Root, yaml"${map.toString}")
+          shown("a").asInstanceOf[Node.ISome[Id.Key]].tag.map(_.name) shouldBe Some(name)
+        }
+      }
+    }
+
   it should "render a scalar the core schema resolves with no tag" in {
     val shown = MapImpl(Id.Root, yaml"{a: Null, b: 0x10, c: TRUE, d: ~, e: 'Null', f: 1e3}").toString
     shown shouldBe "{a: Null, b: 0x10, c: TRUE, d: ~, e: 'Null', f: 1e3}\n"

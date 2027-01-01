@@ -32,19 +32,20 @@ private[yaml] final class Written private (events: Vector[Event]) {
            else
              new ScalarEvent(
                scalar.getAnchor,
-               scalar.getTag,
+               scalar.getTag.map(Written.shorthand(_)),
                new ImplicitTuple(false, false),
                scalar.getValue,
                scalar.getScalarStyle,
                scalar.getStartMark,
-               scalar.getEndMark))
+               scalar.getEndMark
+             ))
       case start: SequenceStartEvent =>
         out +=
           (if (node.isResolved) start
            else
              new SequenceStartEvent(
                start.getAnchor,
-               start.getTag,
+               start.getTag.map(Written.shorthand(_)),
                false,
                start.getFlowStyle,
                start.getStartMark,
@@ -57,7 +58,7 @@ private[yaml] final class Written private (events: Vector[Event]) {
            else
              new MappingStartEvent(
                start.getAnchor,
-               start.getTag,
+               start.getTag.map(Written.shorthand(_)),
                false,
                start.getFlowStyle,
                start.getStartMark,
@@ -82,5 +83,19 @@ private[yaml] final class Written private (events: Vector[Event]) {
 }
 
 private[yaml] object Written {
+  private def Core: String = "tag:yaml.org,2002:"
+
+  /** `tag` as the emitter has to be given it to write one that reads back. It writes a tag as a shorthand, `!a` or
+    * `!!a`, whatever follows the `!`, and there a second `!` ends a handle and `,`, `[` and `]` end the tag; escaped,
+    * they are read as they are. The composer leaves no other such character in a tag unescaped.
+    */
+  private def shorthand(tag: String): String =
+    if (tag.startsWith("!")) "!" + escaped(tag.substring(1))
+    else if (tag.startsWith(Core)) Core + escaped(tag.substring(Core.length))
+    else tag
+
+  private def escaped(suffix: String): String =
+    suffix.replace("!", "%21").replace(",", "%2C").replace("[", "%5B").replace("]", "%5D")
+
   def apply(root: YamlNode, events: Vector[Event]): Vector[Event] = new Written(events).result(root)
 }

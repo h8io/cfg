@@ -19,7 +19,7 @@ format is [imported](directives.md#importing-yaml-and-hocon) as it is.
 | Blocks | braces or indentation, mixed | indentation, or `{…}` in flow | braces |
 | Fields on one line | separated by `,` | in flow, by `,` | by `,` |
 | A value with spaces | quoted | as written | as written, the words joined |
-| Typing | none: every value a string | none in `cfg-yaml`, nulls aside | Typesafe Config's: `1e5` is `100000.0` |
+| Typing | none: every value a string | none in `cfg-yaml`, nulls aside | Typesafe Config's: `1e5` is `100000` |
 | Null | `null` | `null`, `Null`, `NULL`, `~` | `null` |
 | `a.b` as a key | nests | one key | nests |
 | A key with a dot in it | `` `a.b` `` | `a.b` | `"a.b"` |
@@ -87,7 +87,7 @@ hosts:
 - **Keys with dots in them go in backticks**: `` `akka.actor`: x ``, where HOCON quotes, `"akka.actor" = x`. Double
   quotes hold values only.
 - **A value with whitespace is quoted**: HOCON joins `my service` into one value, Psi reports it.
-- **Nothing is typed**: `1e5` stays as written, where Typesafe Config gives `100000.0`. Reading `30s` as a duration
+- **Nothing is typed**: `1e5` stays as written, where Typesafe Config gives `100000`. Reading `30s` as a duration
   or `512M` as a size is the program's business, as reading a number is.
 - **A substitution is `$host`, and goes inside the string**: `"jdbc:{$host}/db"` substitutes, HOCON's
   `"jdbc:"${host}"/db"` is an error. Outside quotes `$` always opens one, with no braces, so a literal `$` is quoted

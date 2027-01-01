@@ -117,9 +117,14 @@ private[psi] final class Expand private (
           None
         )
       case concatenation: AST.Concatenation =>
-        Some(concatenation.copy(parts = concatenation.parts.flatMap(part(_, stack, depth + 1))))
+        val expanded = concatenation.copy(parts = concatenation.parts.flatMap(part(_, stack, depth + 1)))
+        // a string with a secret a call gave in it is one, as the call alone would be
+        Some(if (expanded.parts.exists(secret)) AST.Secret(expanded) else expanded)
       case AST.FormattedBlock(inner, formatting) =>
-        this.value(inner, stack, depth).map(AST.FormattedBlock(_, formatting))
+        this.value(inner, stack, depth).map {
+          case AST.Secret(marked) => AST.Secret(AST.FormattedBlock(marked, formatting))
+          case value => AST.FormattedBlock(value, formatting)
+        }
       case _ => Some(value)
     }
 
@@ -452,33 +457,40 @@ private[psi] object Expand {
       transformers: Transformers,
       limits: Limits) {
 
+    // `paths` gives what of a value given goes up past the root, which an early call's is checked for with its source
     private def made[A](late: AST.Call, arguments: Node.IMap[Id.Root], base: Int)(
         put: (Expand, Fragment.Some, Boolean) => A,
-        none: A): Made[A] = {
+        none: A)(paths: A => Vector[PsiError]): Made[A] = {
       val expand = new Expand(directives, disabled, reading, transformers, limits)
       // a late call is bound
       val bound = late.bound.get
       val secret = bound.marked || holds(arguments)
       val fragment = expand.invoke(late, bound.directive, arguments, bound.stack, base, secret)
       val value = fragment.fold(none)(put(expand, _, secret || bound.stack.head.hidden))
-      Made(value, expand.errors.toList, expand.included.toList)
+      Made(value, expand.errors.toList ++ paths(value), expand.included.toList)
     }
 
-    /** What `late` gives in value position, `depth` levels around it, with `tag` in place of its own. */
-    def value(late: AST.Call, arguments: Node.IMap[Id.Root], tag: Option[Tag], depth: Int): Made[Option[AST.Value]] =
-      made(late, arguments, depth + 1)(_.placed(late, tag, _, depth, _), None)
+    /** What `late` gives in value position, `depth` levels around it, with `tag` in place of its own; a relative path
+      * in it may go `level` containers up.
+      */
+    def value(late: AST.Call, arguments: Node.IMap[Id.Root], tag: Option[Tag], depth: Int, level: Int)
+        : Made[Option[AST.Value]] =
+      made(late, arguments, depth + 1)(_.placed(late, tag, _, depth, _), Option.empty[AST.Value])(
+        _.toVector.flatMap(pastRoot(_, level)))
 
-    /** What `late` gives among the fields of a block `depth` levels deep. */
-    def fields(late: AST.Call, arguments: Node.IMap[Id.Root], depth: Int): Made[Vector[AST.Statement]] =
-      made(late, arguments, depth + 1)(_.fields(late, _, depth, _), Vector.empty)
+    /** What `late` gives among the fields of a block `depth` levels deep, which itself stands in `level` containers. */
+    def fields(late: AST.Call, arguments: Node.IMap[Id.Root], depth: Int, level: Int): Made[Vector[AST.Statement]] =
+      made(late, arguments, depth + 1)(_.fields(late, _, depth, _), Vector.empty[AST.Statement])(pastRoot(_, level))
 
-    /** What `late` gives injected among the elements of a sequence, which stand `depth` levels deep. */
+    /** What `late` gives injected among the elements of a sequence, which stand `depth` levels deep: nodes of a
+      * handler, with no path in them.
+      */
     def elements(late: AST.Call, arguments: Node.IMap[Id.Root], depth: Int): Made[Vector[AST.Value]] =
-      made(late, arguments, depth + 1)(_.injected(late, _, depth, _), Vector.empty)
+      made(late, arguments, depth + 1)(_.injected(late, _, depth, _), Vector.empty[AST.Value])(_ => Vector.empty)
 
     /** What `late` gives in quotes, standing `depth` levels deep. */
     def text(late: AST.Call, arguments: Node.IMap[Id.Root], depth: Int): Made[Option[Token.Called]] =
-      made(late, arguments, depth)(_.text(late, _, _), None)
+      made(late, arguments, depth)(_.text(late, _, _), Option.empty[Token.Called])(_ => Vector.empty)
   }
 
   object Calls {
@@ -489,6 +501,14 @@ private[psi] object Expand {
 
   /** What a late call gave, `value`, with the errors found making it and the names of the sources it parsed. */
   final case class Made[A](value: A, errors: List[PsiError], included: List[String])
+
+  /** Whether a part of a string, expanded, holds a secret a call gave. */
+  private def secret(part: Token.Part): Boolean =
+    part match {
+      case Token.Called(_, _, secret) => secret
+      case Token.Gave(_, value, _) => Merge.secretAt(value).isDefined
+      case _ => false
+    }
 
   /** How many sources deep directives may parse, a backstop for a key that changes on every step. */
   def MaxDepth: Int = 64

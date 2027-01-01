@@ -41,6 +41,29 @@ class LateIncludeTest extends AnyFlatSpec with Matchers {
     }
   }
 
+  it should "report a relative path past the root, replaced or not, as with a target written out" in {
+    val dir = Files.createTempDirectory("psi")
+    val x = write(dir, "x.psi", "x: $...bad\nx: ok")
+    def past(source: Path): List[PsiError] = List(PastRoot(SourceLocation(url(source), 1, 4), "...bad"))
+    List("x.psi", "$f").foreach { target =>
+      withClue(target) {
+        val call = "#include(file: " + target + ")"
+        errors(write(dir, "main.psi", "f: x.psi\na: " + call)) shouldBe past(x)
+        errors(write(dir, "main.psi", "f: x.psi\na: 1\na: " + call)) shouldBe past(x)
+        errors(write(dir, "main.psi", "f: x.psi\na: " + call + "*")) shouldBe past(x)
+        errors(write(dir, "main.psi", "f: x.psi\na { " + call + "* }")) shouldBe past(x)
+        errors(write(dir, "main.psi", "f: x.psi\na: \"{" + call + "; join(',')}\"")) should contain(past(x).head)
+        // a level deeper it stands in the tree
+        loaded(write(dir, "main.psi", "f: x.psi\na { b: " + call + " }")).toString shouldBe
+          "f: x.psi\na:\n  b:\n    x: ok\n"
+      }
+    }
+    // in what a late call gives, a late call's argument stands where it does
+    val y = write(dir, "y.psi", "b: #include(file: $...bad)\nb: ok")
+    errors(write(dir, "main.psi", "f: y.psi\na: #include(file: $f)")) shouldBe
+      List(PastRoot(SourceLocation(url(y), 1, 19), "...bad"))
+  }
+
   it should "report a source already on the stack that led to it as a cycle" in {
     val dir = Files.createTempDirectory("psi")
     val main = write(dir, "main.psi", "self: main.psi\nx { #include(file: $self)* }")

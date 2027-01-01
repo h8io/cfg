@@ -33,6 +33,7 @@ class PlatformDecodersTest extends AnyFlatSpec with Matchers {
     read[Instant]("2027-01-01T09:30:00Z") shouldBe Right(moment)
     read[Instant]("2027-01-01T09:30Z") shouldBe Right(moment)
     read[Instant]("2027-01-01T18:30:00+09:00") shouldBe Right(moment)
+    read[Instant]("2027-01-01T10:53:45.000+01:23:45") shouldBe Right(moment)
     read[Instant]("2027-01-01T09:30:00.000000001Z") shouldBe Right(moment.plusNanos(1))
     refused[Instant]("an Instant (such as 2027-01-01T09:30:00Z)")(
       "",
@@ -70,10 +71,12 @@ class PlatformDecodersTest extends AnyFlatSpec with Matchers {
     read[ZoneId]("UTC") shouldBe Right(ZoneOffset.UTC)
     read[ZoneId]("Z") shouldBe Right(ZoneOffset.UTC)
     read[ZoneId]("+05:30") shouldBe Right(ZoneOffset.ofHoursMinutes(5, 30))
+    read[ZoneId]("+01:23:45") shouldBe Right(ZoneOffset.ofTotalSeconds(5025))
     read[ZoneId]("Europe/Paris") shouldBe Right(ZoneId.of("Europe/Paris"))
     read[ZoneId]("America/Argentina/Buenos_Aires") shouldBe Right(ZoneId.of("America/Argentina/Buenos_Aires"))
     refused[ZoneId]("a ZoneId (such as Europe/Paris, UTC or +01:00)")(
-      "", "EST", "MSK", "GMT+1", "+1", "+19:00", "Europe/Atlantis", "europe/paris", "Europe/")
+      "", "EST", "MSK", "GMT+1", "+1", "+19:00", "Europe/Atlantis", "europe/paris", "Europe/", "/", "/Paris",
+      "Europe//Paris", "A" + "/X" * 100000, "A/" + "X" * 100000)
   }
 
   "A java.time.Duration" should "be written as a FiniteDuration is" in {

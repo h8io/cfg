@@ -138,16 +138,21 @@ private[npm] object Values {
       }
     }
 
+  /** An object with no prototype, so that an argument left out is `undefined` whatever it is called: one named
+    * `constructor` or `toString` would otherwise be found on `Object.prototype`.
+    */
+  private def bare[A](): js.Dictionary[A] = js.Object.create(null).asInstanceOf[js.Dictionary[A]]
+
   /** The arguments of a directive's call, as an object of nodes. */
   def nodes(arguments: Node.IMap[Id.Root]): js.Dictionary[Any] = {
-    val obj = js.Dictionary.empty[Any]
+    val obj = bare[Any]()
     arguments.iterator.foreach(child => set(obj, child.id.key, NodeJS(child)))
     obj
   }
 
   /** The arguments of a transformer's call, every value a scalar string, as an object of strings. */
   def arguments(arguments: Node.IMap[Id.Root]): js.Dictionary[String] = {
-    val obj = js.Dictionary.empty[String]
+    val obj = bare[String]()
     arguments.iterator.foreach(child =>
       child match {
         case Node.IScalar(_, _, value, _) => set(obj.asInstanceOf[js.Dictionary[Any]], child.id.key, value)

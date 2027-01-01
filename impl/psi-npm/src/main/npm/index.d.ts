@@ -152,7 +152,8 @@ export interface DirectiveContext {
  * resolved. */
 export interface Directive {
   readonly parameters?: Parameter[];
-  /** The arguments given, by parameter name, each the node it is: a scalar, null, a map or a sequence. */
+  /** The arguments given, by parameter name, each the node it is: a scalar, null, a map or a sequence. `args` has no
+   * prototype, so one left out is `undefined` whatever its name. */
   apply(args: Record<string, Node>, context: DirectiveContext): Fragment;
 }
 

@@ -108,7 +108,8 @@ class ScalarDecodersTest extends AnyFlatSpec with Matchers with ScalaCheckProper
   it should "be limited in its length and its exponent" in
     refused[BigDecimal](
       "a BigDecimal (a number such as 0.5 or 1e6, of at most 1000 characters and an exponent from -10000 to 10000)")(
-      "9" * 1001 :: "1e10001" :: "1e-10001" :: "1e1000000000" :: "1e99999999999999999999" :: NoDecimal)
+      "9" * 1001 :: "1e10001" :: "1e-10001" :: "1e-2147483648" :: "1e2147483647" :: "1e1000000000" ::
+        "1e99999999999999999999" :: NoDecimal)
 
   "A duration" should "be a number and any name Scala gives a unit" in {
     val names =

@@ -32,7 +32,7 @@ import scala.annotation.varargs
   * HOCON and JSON files, however, go through Typesafe Config's own parser, which infers types (booleans, numbers,
   * lists, etc.) before this library can see the values. Scalars are then recovered by calling `unwrapped.toString` on
   * the parsed Java object, so the string stored in `Node.IScalar` may not match the original text in the file exactly
-  * (e.g. a number written as `1e5` may come back as `100000.0`).
+  * (e.g. a number written as `1e5` comes back as `100000`).
   *
   * YAML tags are not propagated; `tag` is always `None`.
   *
