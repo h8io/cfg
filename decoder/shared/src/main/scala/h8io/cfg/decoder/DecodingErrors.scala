@@ -24,3 +24,9 @@ final case class DecodingErrors(errors: ::[DecodingError]) extends CfgError {
     DecodingErrors(::(errors.head, errors.tail ::: other.errors.filterNot(error => said(error.message))))
   }
 }
+
+object DecodingErrors {
+
+  /** The errors given, one at least: a decoder that makes an error of its own gives `Left(DecodingErrors(error))`. */
+  def apply(first: DecodingError, rest: DecodingError*): DecodingErrors = DecodingErrors(::(first, rest.toList))
+}

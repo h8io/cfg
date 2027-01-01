@@ -72,7 +72,7 @@ val config: Either[CfgError, Config] = Decoder.decode[Config](YAML(url))
 ## 3. Errors
 
 `DecodingErrors` is a non-empty list and a `CfgError`, as `PsiErrors` is; there is no Cats here either.
-A `DecodingError` is a `NodeError`, with a `location` and a `message`, not sealed, and promising those
+A `DecodingError` is a `NodeError`, with a `location`, a `reason` and a `message`, not sealed, and promising those
 alone from 1.0 on, as `PsiError` does (`format.md` §12).
 
 - **All of them at once.** The fields of an object and the elements of a sequence are decoded each on
@@ -83,6 +83,9 @@ alone from 1.0 on, as `PsiError` does (`format.md` §12).
   key that is missing, the place of the map it is missing from. The message says so, "is missing from the
   map at", or the place would read as that of the key. The message holds the path and the place, and is
   what an error prints as: its node may be a map, which `toString` would write whole.
+- **The `reason` is what is wrong alone**, "not an Int", without the path and the place, for a program that
+  shows those itself. An error of a program's own gives the node and the reason, and has its message made
+  of them: "database.port: taken, at f:3:7". `DecodingErrors(error)` is what its decoder gives as a `Left`.
 - **A path is written by `Id.path`**, which takes no stack, however deep the tree.
 
 ### Secrets
@@ -344,3 +347,6 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
 - **Step 4 coded**: `semiauto.deriveDecoder`, a macro on each version, the one on 3 over a `Mirror`. What
   both write is a list of `Decoder.field`, and `internal.Derived`, which makes the decoder of it, is theirs alone.
 - **Step 5 coded**: `java.time` (§4) and the docs. The release is a step of its own, the user having put it off.
+- **`DecodingError.reason`**, and `DecodingErrors` made of the errors given, after trying the module in a program that
+  shows the place of an error itself: it had only the `message`, with the path and the place in it, and had to
+  match on every error to say the rest in its own words. The messages of the errors here are as they were.
