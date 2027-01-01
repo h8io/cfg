@@ -50,6 +50,13 @@ final case class Unexpected(node: Node.Some, expected: String) extends DecodingE
   }
 }
 
+/** A key of a map that is none of the `known` ones, where the decoder is [[ObjectDecoder.strict strict]]. */
+final case class UnknownKey(node: Node.ISome[Id.Key], known: List[String]) extends DecodingError {
+  def message: String =
+    DecodingError.subject(node) + " is not a known key," + DecodingError.place(node) + "; the map takes " +
+      known.map(Id.Key(_, Id.Root).path).mkString(", ")
+}
+
 /** A node refused for a `reason` the decoder gives in its own words, which may quote it: [[Decoder.fail]] makes this
   * error only for a node with no secret in it.
   */
