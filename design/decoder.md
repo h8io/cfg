@@ -3,7 +3,7 @@
 Working document for a module that turns a config tree into the program's own types: a `Node` into an
 `Int`, a `List[String]`, a case class.
 
-**Status:** step 1 of §10 is coded. §1 lists what the user has decided, the questions that stood before coding
+**Status:** steps 1 and 2 of §10 are coded. §1 lists what the user has decided, the questions that stood before coding
 among it (§9); what is not coded of §§2–8 is proposed, and stands unless the user objects. As in
 [`format.md`](format.md), a decision is recorded in its section and logged in §11, so that a question
 already argued through is not reopened.
@@ -119,19 +119,25 @@ the platform's parser accepts. What the JVM's accept, checked on JDK 25:
 | `٣`, an Arabic digit, as an `Int` | `3` |
 | a million digits as a `BigInteger` | the number, after 9.5 s |
 
-Proposed:
+So each text is matched here first, and only then given to the platform:
 
 - **Integers**, `Byte` to `Long` and `BigInt`: an optional sign and ASCII digits, in range. Not `1e3`,
   not `0x10`. HOCON's `1e5` reaches us as `100000.0` (`format.md` §1) and is refused with it.
 - **`Double`, `Float`, `BigDecimal`**: an optional sign, digits, a fraction, an exponent. A finite text
-  that overflows to `Infinity` is an error, not a value.
+  that overflows to `Infinity` is an error, not a value. Digits stand on both sides of the point: `.5` and `5.`,
+  numbers in YAML, are refused.
 - **Length is limited** for `BigInt` and `BigDecimal`, whose parsing is worse than linear, and so is the
   exponent of a `BigDecimal`: `1e1000000000` is parsed at once and fills the memory as soon as it is
-  turned into an integer.
+  turned into an integer. The limits are 1000 characters, and an exponent from -10000 to 10000.
 - **`Boolean`**: `true` and `false`, in lower case. HOCON's `yes`, `no`, `on` and `off` and YAML's `True` are
   errors, and the message says which words there are.
 - **`String`**: any scalar's text. A `null` is an error.
-- **`FiniteDuration`, `Duration`**: a number and a unit, `30s`, `5 minutes`, as Scala writes them.
+- **`FiniteDuration`, `Duration`**: a number and a unit, `30s`, `5 minutes`, the units named as Scala names
+  them; and `Inf` and `-Inf` for a `Duration`. Scala's own parser is not used: it drops spaces anywhere and reads
+  a fraction as a `Double`, `1d s` being a second to it. A fraction, `1.5 minutes`, is taken where it comes to a
+  whole number of nanoseconds. A number with no unit, milliseconds in HOCON, is refused.
+- **The message says what is taken**, the range of a whole number included: "is not an Int (a whole number from
+  -2147483648 to 2147483647)", so that `3000000000` is not said to be no number.
 - **`java.time`** on the JVM only, Scala.js having none without a library.
 
 **Tags are ignored**, here and in the rest of the module: `!!int 5` in YAML carries one, and refusing the
@@ -143,7 +149,8 @@ own, `apply` being given the node.
 - **`Option[A]`** is `None` for a key that is missing and for a `null`, and `Some` otherwise. A value that
   is there and wrong is an error, never `None`.
 - **`Vector`, `List`, `Seq`** from a sequence, **`Map[String, A]`** from a map. A `null` in one goes to
-  the decoder of its elements, so it is an error unless they are `Option`s. The removed `cfg-schema`
+  the decoder of its elements, so it is an error unless they are `Option`s. Every element is read, and the errors
+  of all are given. The removed `cfg-schema`
   dropped it from a map without a word and refused it in a sequence.
 - **No value is made a sequence of one**: `hosts: a` is an error for a `List[String]`.
 
@@ -305,3 +312,5 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
 - **`INone` and `INull` are no longer `NodeError`s.** The user asked whether anything used that, and nothing
   did: the decoder wraps them in `Missing` and `Unexpected`, which say what was expected. A `null` is a value to an
   `Option`, and a missing key one to a field with a default, so it is the reader that makes an error of them.
+- **Step 2 coded**: scalars, `Option`, sequences and maps, found with nothing imported. Settled in coding it: the
+  numbers of the limits, a fraction of a unit, `Inf`, and ranges in the messages (§4).
