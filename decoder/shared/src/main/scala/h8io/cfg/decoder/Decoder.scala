@@ -2,7 +2,7 @@ package h8io.cfg.decoder
 
 import h8io.cfg.Node
 
-import scala.annotation.tailrec
+import scala.annotation.{implicitNotFound, tailrec}
 import scala.util.control.NonFatal
 
 /** Reads a node of a config tree as an `A`, or says what is wrong with it.
@@ -17,6 +17,7 @@ import scala.util.control.NonFatal
   * }
   * }}}
   */
+@implicitNotFound("no Decoder[${A}] is in scope; semiauto.deriveDecoder derives one for a case class")
 trait Decoder[A] {
   def apply(node: Node): Either[DecodingErrors, A]
 
