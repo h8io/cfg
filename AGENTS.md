@@ -12,9 +12,11 @@ sbt compile
 # Run all tests on 2.13 and 3.9
 sbt +testFull
 
-# Run tests for a single module (cfg and psi on each platform: cfgJVM, cfgJS, psiJVM, psiJS)
+# Run tests for a single module (cfg, decoder and psi on each platform: cfgJVM, cfgJS, decoderJVM, …)
 sbt cfgJVM/testFull
 sbt cfgJS/testFull
+sbt decoderJVM/testFull
+sbt decoderJS/testFull
 sbt hocon/testFull
 sbt yaml/testFull
 sbt psiJVM/testFull
@@ -99,7 +101,12 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
   `cfg-psi-hocon`, packages `h8io.cfg.impl.psi.yaml`, `h8io.cfg.impl.psi.hocon`) — Psi's `#yaml` and `#hocon`, which
   import a file through `cfg-yaml`'s `YAML.parse` and `cfg-hocon`'s `HOCON.isolated`; apart, so that neither Psi nor
   the loaders depend on more (`format.md` §6).
-- **Scala.js** — `cfg` and `psi` are cross-projects (`sbt-scalajs-crossproject`, `CrossType.Full`): the code in
+- **`decoder`** (sbt projects `decoderJVM`, `decoderJS`, artifact `cfg-decoder`, package `h8io.cfg.decoder`) — reads a
+  tree, whatever loaded it, as the types of a program: `Decoder`, its errors, `semiauto.deriveDecoder` (see
+  [Conventions](#conventions) for its macros). Depends on `cfg` alone. Not published yet (`publish / skip`), nor in the
+  API docs. Its design notes are `design/decoder.md`, read and kept as `format.md` is for Psi, and its guide
+  `docs/decoder.md` follows every change it describes. No error of it may show the text of a secret (§3 of the notes).
+- **Scala.js** — `cfg`, `decoder` and `psi` are cross-projects (`sbt-scalajs-crossproject`, `CrossType.Full`): the code in
   `shared/`, the platform's in `jvm/` and `js/`. In JavaScript no URL is read, so Psi there has `parse`, `check` and the
   builder, and no `#include` (its name stays reserved), and its messages name no character, `Character.getName` being
   the JVM's. What reads URLs lives in the `…Platform` traits under `jvm/`, `js/` holding their empty counterparts; tests
