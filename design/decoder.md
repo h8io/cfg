@@ -3,7 +3,7 @@
 Working document for a module that turns a config tree into the program's own types: a `Node` into an
 `Int`, a `List[String]`, a case class.
 
-**Status:** steps 1 and 2 of §10 are coded. §1 lists what the user has decided, the questions that stood before coding
+**Status:** steps 1 to 3 of §10 are coded. §1 lists what the user has decided, the questions that stood before coding
 among it (§9); what is not coded of §§2–8 is proposed, and stands unless the user objects. As in
 [`format.md`](format.md), a decision is recorded in its section and logged in §11, so that a question
 already argued through is not reopened.
@@ -104,7 +104,11 @@ A decoder reads a secret's value as any other's, and must not show it in an erro
   - Its `toString` is `***`, and `value` gives the `A`. It is a final class and no case class, for the
     reason `IScalar.Secret` is none (`format.md` §5): a `Product` hands its fields to whatever prints it.
   - It takes a value not marked as well, YAML and HOCON having no way to mark one. The program has said
-    that it is a secret, so what is wrong with it is reported as for one marked.
+    that it is a secret, so what is wrong with it is reported as for one marked: the decoder inside is given
+    the node with every scalar in it marked, and has nothing else to know.
+  - What takes the `value` out answers for it: an `emap` on a `Decoder[Secret[String]]`, or on the object it
+    is a field of, that quotes the `value` of one not marked in the source shows it. A `Secret` put in a message whole is
+    `***`.
   - A marked value is still read as a plain `String` where the program asks for one.
 
 ## 4. Scalars
@@ -196,6 +200,8 @@ Both ways give an `ObjectDecoder[A]`, a `Decoder[A]` that knows its keys, with o
 ### By hand
 
 ```scala
+import h8io.cfg.decoder.Decoder.field
+
 final case class Database(host: String, port: Int, user: Option[String])
 
 object Database {
@@ -223,8 +229,10 @@ object Database {
   name. Decoding recurses as deep as the tree goes, which Psi and `cfg-yaml` limit and `cfg-hocon`, for
   trusted input only, does not.
 
-The sketch above was compiled and run on 2.13.18 and 3.9.0, with its errors collected and placed as §3
-says, over the decoder of two methods that §2 had at first (§11); the recursive case, `strict`, derivation and the overloads past three were not.
+- **A map that is missing is an error**, `database` and not its fields, even where every field has a default: what
+  to do without it is said where it is a field, by `.or(…)` or an `Option`.
+- **An unknown key's error names those there are**, "database.prot is not a known key, at …; the map takes
+  host, port, user", and comes after the errors of the fields.
 
 ## 7. Combinators
 
@@ -233,7 +241,10 @@ says, over the decoder of two methods that §2 had at first (§11); the recursiv
 - `attempt(f)`, for the many constructors that throw, `attempt(java.net.URI.create)`: a non-fatal
   exception is an error, its message kept unless the value is a secret. Nowhere else is an exception
   caught: one thrown in `map` is a fault of the program's, and goes on up.
-- `orElse(other)`, whose error, where both fail, holds what each said.
+- `orElse(other)`, whose error, where both fail, holds what each said, and what both said, a key that is
+  missing, once.
+
+`Decoder[Int]` is the decoder in scope, to start from: `Decoder[Int].map(…)`.
 
 There is no `flatMap`: a monad whose `zip` collects errors and whose `flatMap` does not is two
 behaviours under one name. Where what is read chooses how the rest is read, the classes of a sealed
@@ -314,3 +325,6 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
   `Option`, and a missing key one to a field with a default, so it is the reader that makes an error of them.
 - **Step 2 coded**: scalars, `Option`, sequences and maps, found with nothing imported. Settled in coding it: the
   numbers of the limits, a fraction of a unit, `Inf`, and ranges in the messages (§4).
+- **Step 3 coded**: `Decoder.of`, `Decoder.field`, `Fields`, `strict`, the combinators, `Secret`. Settled in coding it:
+  a `Secret` marks the node it gives its decoder; `Secret.value` is the program's to answer for (§3); a missing
+  map is an error whatever the defaults in it (§6); `orElse` says a thing once (§7).
