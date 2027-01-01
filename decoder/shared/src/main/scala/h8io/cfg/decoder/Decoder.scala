@@ -87,7 +87,7 @@ object Decoder extends ScalarDecoders with PlatformDecoders with CollectionDecod
   def fail(node: Node, reason: String): Either[DecodingErrors, Nothing] =
     error(if (mayHoldSecret(List(Iterator.single(node)), SearchLimit)) FailedOnSecret(node) else Failed(node, reason))
 
-  private def error(error: DecodingError): Either[DecodingErrors, Nothing] = Left(DecodingErrors(::(error, Nil)))
+  private def error(error: DecodingError): Either[DecodingErrors, Nothing] = Left(DecodingErrors(error))
 
   /** How many nodes are searched for a secret. The aliases of YAML share nodes, so that a small file may hold a tree
     * with more of them than can be visited.

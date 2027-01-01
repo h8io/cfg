@@ -64,7 +64,8 @@ println("```\n" + broken.fold(_.toString, _.toString) + "\n```")
 ```
 
 They are `DecodingErrors`, a `CfgError`, whose `errors` is the list and whose `message` is this report. Each is a
-`DecodingError`, with the `node`, a `location` and a `message`. An error shows no text of a value marked
+`DecodingError`, with the `node`, a `location`, a `message`, and the `reason`, which is what is wrong without the path
+and the place, for a program that shows those in its own way: "not an Int". An error shows no text of a value marked
 [secret](tree.md#secrets).
 
 ## What is read
@@ -181,6 +182,10 @@ object Storage {
 ```
 
 `map - "type"` is the map without the key already read, which a strict decoder would refuse.
+
+An error may also be a class of your own, a `DecodingError` with the `node` and the `reason`, given as
+`Left(DecodingErrors(error))`. Unlike the reason given to `Decoder.fail`, its `reason` is shown whatever the node is, so
+it should quote nothing of one that may be [secret](#secrets).
 
 ## Secrets
 
