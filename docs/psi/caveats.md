@@ -370,8 +370,8 @@ that order from `.properties` to `.conf`, so that the later wins, and `optional:
 
 ## `#hocon` keeps no order of keys
 
-Psi keeps keys in the order they first appear in ([merging](merging.md)), and `#yaml` the order of its file, a key
-repeated in one mapping standing where it was written last. Typesafe Config keeps none, so the keys `#hocon` adds come in an order the file does not fix, and a program that goes through them in order,
+Psi keeps keys in the order they first appear in ([merging](merging.md)), and so does `#yaml`. Typesafe Config keeps
+none, so the keys `#hocon` adds come in an order the file does not fix, and a program that goes through them in order,
 or a map written back, may see them in another. Keys a source defined before the import keep their places.
 
 ## `#text` keeps the final line break

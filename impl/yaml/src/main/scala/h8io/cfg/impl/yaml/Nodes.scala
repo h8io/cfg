@@ -13,6 +13,7 @@ import org.snakeyaml.engine.v2.schema.{CoreSchema, Schema}
 
 import java.io.Reader
 import java.util.{Collections, IdentityHashMap, List as JList, Optional}
+import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
 private[yaml] object Nodes {
@@ -122,9 +123,12 @@ private[yaml] object Nodes {
 
   @inline def wrap[I <: Id](id: I, mapping: MappingNode): Node.IMap[I] = MapImpl(id, mapping)
 
-  /** The entries of a mapping as composed, in source order, each key repeated left with its last. */
+  /** The entries of a mapping as composed, in source order, each key repeated left with its last, which stands where
+    * the first did, as an entry an overlay replaces does.
+    */
   private def collapsed(mapping: MappingNode): Vector[NodeTuple] =
-    mapping.getValue.asScala.reverseIterator.distinctBy(keyOf).toVector.reverse
+    mapping.getValue.asScala.iterator.map(tuple => keyOf(tuple) -> tuple).to(mutable.LinkedHashMap).valuesIterator
+      .toVector
 
   /** The entries of a mapping in source order, by key. */
   def entriesOf(mapping: MappingNode): Vector[(String, NodeTuple)] =

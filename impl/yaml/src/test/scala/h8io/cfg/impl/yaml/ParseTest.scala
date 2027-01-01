@@ -47,8 +47,8 @@ class ParseTest extends AnyFlatSpec with Matchers {
       e.getCause shouldBe a[NumberFormatException]
     }
 
-  it should "keep the last of a key repeated in a mapping at any depth, in what it writes too" in {
-    parse("a: 1\na: 2\nb: [{k: 1, l: 0, k: 2}]\n").toString shouldBe "a: 2\nb: [{l: 0, k: 2}]\n"
+  it should "keep the last of a key repeated in a mapping at any depth, where the first stood, in what it writes too" in {
+    parse("a: 1\na: 2\nb: [{k: 1, l: 0, k: 2}]\n").toString shouldBe "a: 2\nb: [{k: 2, l: 0}]\n"
     parse("a: &x {k: 1, k: 2}\nb: *x\n").toString shouldBe "a: &x {k: 2}\nb: *x\n"
     parse("a: {<<: {k: 1, k: 3}, l: 0, l: 2}\n") match {
       case root: Node.IMap[?] => root("a").toString shouldBe "{l: 2, k: 3}\n"

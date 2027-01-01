@@ -1104,8 +1104,8 @@ the map already at its key, and a later source goes on where the one before it e
 is a nest of blocks — `a.b.c: v` is `a { b { c: v } }`, each block standing where its key segment
 is written — so `a.b.c: 1` and `a.b.d: 2` define `a` and `b` twice each, and merge them.
 
-**Key order** is the order of first appearance, as in `impl/yaml` over sources; within one mapping a key
-repeated stands there where it was written last, through `#yaml` too. A key keeps its place when a
+**Key order** is the order of first appearance, as in `impl/yaml`, within a mapping and over sources
+(session 72). A key keeps its place when a
 later value replaces its own, `:=` included, and holds one even when a substitution or a call at it gives nothing:
 a later value takes it (session 72). What an import adds comes in the order its format
 gives: a YAML file's as written, `#prop`'s block sorted by name, a HOCON file's in none, Typesafe
@@ -4365,8 +4365,8 @@ An external review, each finding reproduced; the rules stand, and the code now f
 - **A late call reports every required argument left out**, not the first alone.
 - **An early call that gives nothing holds the place of its key** (§7), as `$?x` finding nothing does: with `a: 1`,
   `b: 2`, `a := #env(NO, optional: true)` and `a: 3`, `a` comes first.
-- **In `impl/yaml`** a key repeated in one mapping takes the place of its last occurrence, which its tests hold and these
-  notes did not say. Its `toString` wrote a tag with a `!` or a `,` after the first `!` so that it read back
+- **In `impl/yaml`** a key repeated in one mapping took the place of its last occurrence, its tests holding that; it
+  takes the first's, as over sources and as here, the user agreeing to one rule. Its `toString` wrote a tag with a `!` or a `,` after the first `!` so that it read back
   as another or not at all.
 - **In JavaScript** the arguments given to a handler are an object with no prototype: one left out and named
   `toString` was the function of `Object.prototype`.
