@@ -48,10 +48,22 @@ class SecretTest extends AnyFlatSpec with Matchers {
       Directive.text(arguments, "text").map(text => context.parse("t", text.mkString))
   }
 
+  /** Gives the length of a node as written. */
+  private object Length extends NodeToString {
+    val parameters: Seq[Parameter] = Seq.empty
+
+    def apply(arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, String]] =
+      Right(node => Right(node.toString.length.toString))
+  }
+
   private val loader: PsiLoader =
     Psi.builder
       .withDirectives("echo" -> Echo, "plain" -> Plain, "hidden" -> Hidden, "elements" -> Elements, "parse" -> Parse)
-      .withTransformers("quotes" -> StringToString(text => Left(Problem(text))))
+      .withTransformers(
+        "quotes" -> StringToString(text => Left(Problem(text))),
+        "same" -> StringToString(Right(_)),
+        "length" -> Length
+      )
       .withEnvironment(Map("USER" -> "admin"))
       .build
       .fold(e => fail(e.toString), identity)
@@ -513,6 +525,24 @@ class SecretTest extends AnyFlatSpec with Matchers {
     errors("x { q: 1 }\na { $x*, b: #echo(a: !'1')* }\na: y") shouldBe
       List(SecretOverridden(at(3, 4), DirectiveLocation(at(2, 13), "echo", HiddenOrigin)))
     secrets("x { q: 1 }\na { $x*, b: x }\na: y") shouldBe Nil
+  }
+
+  it should "be checked in a string a call in it gave a secret, as where the call stands alone" in {
+    val calls = List("\"{#plain(!'s')}\"", "\"a{#hidden}b\"", "\"{#echo(a: !'1'); length}\"", "\"{#hidden; same}\"",
+      "\"\"\"<; same\n  {#hidden}\n  \"\"\"")
+    calls.foreach { call =>
+      withClue(call) {
+        secrets("p: " + call) shouldBe List("p")
+        errors("p: " + call + "\np: y") should matchPattern { case List(SecretOverridden(_, _)) => }
+        errors("a { p: [" + (if (call.startsWith("\"\"\"")) "!'x'" else call) + "] }\na: y") should matchPattern {
+          case List(SecretOverridden(_, _)) =>
+        }
+        // a secret itself, it replaces one
+        secrets("p: !\"s\"\np: " + call) shouldBe List("p")
+        secrets("v: 1\np: !$v\np: " + call) shouldBe List("p")
+      }
+    }
+    secrets("p: \"{#plain(s)}{#plain(s); same}\"\np: y") shouldBe Nil
   }
 
   it should "be checked as written, not by what a substitution finds" in {

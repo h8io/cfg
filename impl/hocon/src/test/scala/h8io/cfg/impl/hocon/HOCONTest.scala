@@ -80,6 +80,13 @@ class IsolatedTest extends AnyFlatSpec with Matchers {
     path.toUri.toURL
   }
 
+  "HOCON" should "give a number as Typesafe Config writes the value it read" in {
+    val root = HOCON.isolated(file("a: 1e5, b: 1.5, c: 007, d: 1e30"))
+    List("a" -> "100000", "b" -> "1.5", "c" -> "7", "d" -> "1.0E30").foreach { case (key, value) =>
+      root(key) should matchPattern { case Node.IScalar(_, None, `value`, _) => }
+    }
+  }
+
   it should "fail with a ConfigException on an escape a parser lets out as another" in
     List(".properties" -> "x=\\u12XZ", ".yaml" -> "x: \"\\UFFFFFFFF\"").foreach { case (extension, text) =>
       val file = Files.createTempFile("cfg-hocon", extension)

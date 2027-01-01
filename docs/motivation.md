@@ -20,7 +20,7 @@ config](https://github.com/lightbend/config), HOCON's reference library, and onl
 YAML through it.
 
 HOCON's parser had one more cost: it types values before anyone sees them, so `1e5` written in a file comes back as
-`100000.0`, and a scalar is no longer the text that was written.
+`100000`, and a scalar is no longer the text that was written.
 
 ## One format for both
 

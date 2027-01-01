@@ -82,7 +82,7 @@ These are found with nothing imported:
 | `scala.concurrent.duration.Duration` | the same, or `Inf` or `-Inf` |
 | `Instant`, `OffsetDateTime` | ISO 8601 with an offset: `2027-01-01T09:30:00Z` |
 | `LocalDateTime`, `LocalDate`, `LocalTime` | ISO 8601 with none: `2027-01-01T09:30:00`, `2027-01-01`, `09:30` |
-| `ZoneId` | `UTC`, an offset, `+01:00`, or an IANA name, `Europe/Paris`; no abbreviation |
+| `ZoneId` | `UTC`, an offset, `+01:00`, with seconds or not, or an IANA name, `Europe/Paris`; no abbreviation |
 | `Option[A]` | `None` for a key that is missing and for a null; a value that is wrong is an error |
 | `Vector[A]`, `List[A]`, `Seq[A]` | a sequence; a single value is not taken for a sequence of one |
 | `Map[String, A]` | a map |
@@ -92,7 +92,8 @@ These are found with nothing imported:
   number with no unit is an error, and not milliseconds as in HOCON.
 - **A `BigInt` and a `BigDecimal`** have at most 1000 characters, and the exponent of a `BigDecimal` is from -10000 to
   10000.
-- **`1e5` in HOCON** comes as `100000.0`, its parser typing values first, and is no `Int`.
+- **`1e5` in HOCON** comes as `100000`, its parser typing values first, and is an `Int` there. In YAML and Psi it stays
+  `1e5`, which is none.
 - **Tags are ignored.** A decoder of your own is given the node, and may read its `tag`.
 - **In Scala.js** there is no `java.time`, and the rest is there.
 

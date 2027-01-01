@@ -190,17 +190,25 @@ The same holds in a source read by `#include`: a path in it starts at the root o
 at the block the `#include` stands in, where HOCON would look first. A source that refers to its own keys writes them
 with a dot, `$.x`, which starts where it is included.
 
-## A relative path counts the elements written
+## An index counts the elements an injection brings in
 
-Below an element of a sequence, `$.x` finds its own element wherever it ends up, and `$..[1]` the second element
-written, whatever an injection before them brings in. The path it is told by, in an error or as the position of the
-node a formatter is given, is the one written, `s[1].x` below, not where the element stands once loaded, `s[2]`:
-knowing that would wait for the injections before it.
+Below an element of a sequence, `$.x` finds its own element wherever it ends up. An index counts the elements of the
+sequence as it ends up: `$..[1]` below is `b`, the second of them, and not the second written. But the path a relative
+one is told by, in an error or as the position of the node a formatter is given, has the element where it is written,
+`s[1].x` for the `$.x` below, not where it stands once loaded, `s[2]`: knowing that would wait for the injections before
+it.
 
 ```scala mdoc:passthrough
 Example.psi("""
 prefix: [a, b]
 s: [$prefix*, { y: $.x }]
+""")
+```
+
+```scala mdoc:passthrough
+Example.psi("""
+prefix: [a, b]
+s: [$prefix*, c, { y: $..[1] }]
 """)
 ```
 
@@ -362,8 +370,8 @@ that order from `.properties` to `.conf`, so that the later wins, and `optional:
 
 ## `#hocon` keeps no order of keys
 
-Psi keeps keys in the order they first appear in ([merging](merging.md)), and so does `#yaml`. Typesafe Config keeps
-none, so the keys `#hocon` adds come in an order the file does not fix, and a program that goes through them in order,
+Psi keeps keys in the order they first appear in ([merging](merging.md)), and `#yaml` the order of its file, a key
+repeated in one mapping standing where it was written last. Typesafe Config keeps none, so the keys `#hocon` adds come in an order the file does not fix, and a program that goes through them in order,
 or a map written back, may see them in another. Keys a source defined before the import keep their places.
 
 ## `#text` keeps the final line break

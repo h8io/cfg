@@ -239,6 +239,18 @@ test("transformers run over blocks, values and nodes", () => {
     { a: "HI", z: ["1", "2"], c: "3" });
 });
 
+test("an argument left out is undefined, whatever it is called", () => {
+  const names = ["constructor", "toString", "__proto__"];
+  const parameters = names.map(name => ({ name, required: false }));
+  const given = args => names.filter(name => args[name] !== undefined).join("+");
+  const load = loader({
+    directives: { given: { parameters, apply: given } },
+    transformers: { given: { parameters, from: "string", apply: args => () => given(args) } },
+  });
+  assert.deepEqual(load.parse("o", 'a: #given\nb: #given(toString: 1)\nc: "{$b; given}"\nd: "{$b; given(__proto__: 1)}"'),
+    { a: "", b: "toString", c: "", d: "__proto__" });
+});
+
 test("a formatter formats what a call in a string gives, early or late", () => {
   const load = loader({
     directives: { list: { parameters: [{ name: "n", required: false }], apply: args => args.n ?? ["a", "b"] } },

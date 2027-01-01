@@ -124,18 +124,31 @@ private[psi] object Tree {
     * @param steps
     *   what was written in the map from its first injection on, to be merged into it in order once each injection is
     *   resolved; the keys and entries are the fields written before it. A map with none is complete.
+    * @param vacant
+    *   the keys among `keys` with no entry, each holding the place of a field whose call gave nothing, for a later one
+    *   at it to take; a resolved map has none
     */
   final case class Map(
       keys: Vector[String],
       entries: immutable.Map[String, Value],
       tag: Option[Tag],
       location: PsiLocation,
-      steps: Vector[Step] = Vector.empty)
+      steps: Vector[Step] = Vector.empty,
+      vacant: immutable.Set[String] = immutable.Set.empty)
       extends Layer {
+
+    /** The fields, in order. */
+    def fields: Vector[(String, Value)] = keys.flatMap(key => entries.get(key).map(key -> _))
 
     /** This map with `value` at `key`: in its place when the key is there, last when it is not. */
     def updated(key: String, value: Value): Map =
-      copy(keys = if (entries.contains(key)) keys else keys :+ key, entries = entries.updated(key, value))
+      copy(keys = placed(key), entries = entries.updated(key, value), vacant = vacant - key)
+
+    /** This map with nothing at `key`, which keeps its place, or takes the last when it has none. */
+    def vacated(key: String): Map = copy(keys = placed(key), entries = entries - key, vacant = vacant + key)
+
+    private def placed(key: String): Vector[String] =
+      if (entries.contains(key) || vacant(key)) keys else keys :+ key
 
     /** This map without `key`. */
     def removed(key: String): Map = copy(keys = keys.filter(_ != key), entries = entries - key)

@@ -68,7 +68,8 @@ private[decoder] trait ScalarDecoders {
       if (text.length > MaxLength) None
       else
         text match {
-          case Decimal(_, exponent) if Option(exponent).forall(_.toIntOption.exists(_.abs <= MaxExponent)) =>
+          case Decimal(_, exponent)
+              if Option(exponent).forall(_.toIntOption.exists(e => -MaxExponent <= e && e <= MaxExponent)) =>
             Some(BigDecimal.exact(text))
           case _ => None
         }

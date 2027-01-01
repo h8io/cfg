@@ -30,7 +30,7 @@ business. No third-party format we wrap actually honours that:
 
 - `impl/hocon` — typesafe-config parses values into Java types *before* we see them, and scalars are
   recovered with `unwrapped.toString`. This is already documented as a defect in `HOCON.scala`:
-  `1e5` comes back as `"100000.0"`, so `IScalar.value` is not what the file said. Tags are always
+  `1e5` comes back as `"100000"`, so `IScalar.value` is not what the file said. Tags are always
   `None` because HOCON has no concept of them. `Location` is whatever `ConfigOrigin.description`
   returns.
 - `impl/yaml` — closer: scalars as written, and explicit tags read through `Node.isResolved`, public
@@ -1104,8 +1104,10 @@ the map already at its key, and a later source goes on where the one before it e
 is a nest of blocks — `a.b.c: v` is `a { b { c: v } }`, each block standing where its key segment
 is written — so `a.b.c: 1` and `a.b.d: 2` define `a` and `b` twice each, and merge them.
 
-**Key order** is the order of first appearance, as in `impl/yaml`. A key keeps its place when a
-later value replaces its own, `:=` included. What an import adds comes in the order its format
+**Key order** is the order of first appearance, as in `impl/yaml` over sources; within one mapping a key
+repeated stands there where it was written last, through `#yaml` too. A key keeps its place when a
+later value replaces its own, `:=` included, and holds one even when a substitution or a call at it gives nothing:
+a later value takes it (session 72). What an import adds comes in the order its format
 gives: a YAML file's as written, `#prop`'s block sorted by name, a HOCON file's in none, Typesafe
 Config keeping its objects in hash maps.
 
@@ -1155,7 +1157,8 @@ password: null            // allowed: null hides nothing
   dropped as the sources merge, before anything is resolved, and resolving it only to look would
   report its errors, count against the limits and make its calls (session 60). What an early call
   gave is written by then, and is looked into whether injected after the key, `a: #include(…)*`, or
-  not (session 70). Where a substitution,
+  not (session 70), or within a string: a string a call in it gave a secret is one marked, earlier or later
+  (session 72). Where a substitution,
   an injection or a call replaces a secret, the check waits for what it finds, as a merge with one
   waits (below), and what it finds is checked by its own `!`, as written; inside a map merged key by
   key a value found secret keeps a secret one, there being no `!` to write at its key. The rule is
@@ -4349,3 +4352,21 @@ code now follows them everywhere. The user asked for them in one change.
   back: §6 has a call do what a substitution standing there does, and §7 has nothing before a `:=`
   survive. The user agreed. A default for a value that may be missing is written with `:`.
 - It stays early: such a field in an argument does not make the call it is given to late.
+
+### Session 72 — 2027-01-01
+
+An external review, each finding reproduced; the rules stand, and the code now follows them.
+
+- **A secret an early call gave within a string**, `"{#env(X, default: !'s')}"`, formatted or not, was replaced
+  unmarked with no error (§7), where the call alone had one. Such a string is now marked as the call alone is, so it
+  also replaces a secret.
+- **A relative path past the root in what a late call gives** was an error only when it was resolved, and passed when
+  something replaced it, where an early call's always was (§6): what a late call gives is checked as it is put.
+- **A late call reports every required argument left out**, not the first alone.
+- **An early call that gives nothing holds the place of its key** (§7), as `$?x` finding nothing does: with `a: 1`,
+  `b: 2`, `a := #env(NO, optional: true)` and `a: 3`, `a` comes first.
+- **In `impl/yaml`** a key repeated in one mapping takes the place of its last occurrence, which its tests hold and these
+  notes did not say. Its `toString` wrote a tag with a `!` or a `,` after the first `!` so that it read back
+  as another or not at all.
+- **In JavaScript** the arguments given to a handler are an object with no prototype: one left out and named
+  `toString` was the function of `Object.prototype`.

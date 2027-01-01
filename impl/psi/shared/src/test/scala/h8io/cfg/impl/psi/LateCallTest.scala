@@ -234,7 +234,37 @@ class LateCallTest extends AnyFlatSpec with Matchers {
     root.hint shouldBe Some("call it in a block, or give its arguments without a substitution")
   }
 
-  "A call that gives nothing" should "leave what a substitution finding nothing leaves, early and late" in {
+  it should "report every required argument left out, as an early call does" in {
+    object Both extends Directive {
+      val parameters: Seq[Parameter] = Seq(Parameter("a", required = true), Parameter("b", required = true))
+
+      def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
+        Right(Fragment(arguments))
+    }
+    val both = Psi.builder.withDirectives("both" -> Both).build.fold(e => fail(e.toString), identity)
+    List("#both()", "#both($?x, $?y)").foreach { call =>
+      both.parse("s", "k: " + call).fold(_.errors, root => fail(root.toString)) shouldBe
+        List(MissingArgument(at(1, 4), "a"), MissingArgument(at(1, 4), "b"))
+    }
+  }
+
+  "A call that gives nothing" should "hold the place of its key, as a substitution finding nothing does" in
+    List("$?no", "#cat(none)", "#cat($n)").foreach { nothing =>
+      List(
+        "a: 1\nb: 2\na := X\na: 3" -> "a: 3\nb: 2",
+        "a: X\nb: 2\na: 3" -> "a: 3\nb: 2",
+        "a := X\nb: 2\na := X\na: 3" -> "a: 3\nb: 2",
+        "a: X\na: X\nb: 2\na: 3" -> "a: 3\nb: 2",
+        "e {}\nm { a: 1, b: 2, a := X, $e*, a: 3 }" -> "e: {}\nm:\n  a: 3\n  b: 2",
+        "m { a: 1, b: 2 }\nm { a := X }\nm { a: 3 }" -> "m:\n  a: 3\n  b: 2"
+      ).foreach { case (source, expected) =>
+        withClue(source + ", " + nothing) {
+          shown("n: none\n" + source.replace("X", nothing)).trim shouldBe "n: none\n" + expected
+        }
+      }
+    }
+
+  it should "leave what a substitution finding nothing leaves, early and late" in {
     val absent = List("$?no", "#cat(none)", "#cat($n)", "#env(name: NONE, optional: true)")
     List(
       "a: 1\na: X" -> "a: 1",

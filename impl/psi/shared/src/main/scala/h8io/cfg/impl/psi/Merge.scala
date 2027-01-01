@@ -60,10 +60,10 @@ private[psi] final class Merge {
       case rest @ ::(_, _) =>
         val nested = field.copy(keys = rest)
         put(map, keys.head.name, AST.Operator.Merge, AST.Block(Vector(nested), None, keys.head.location))
-      case Nil if operator == AST.Operator.Merge => map
+      case Nil if operator == AST.Operator.Merge && map.entries.contains(keys.head.name) => map
       case Nil =>
         if (!secret) map.entries.get(keys.head.name).foreach(replaced(_, location))
-        map.removed(keys.head.name)
+        map.vacated(keys.head.name)
     }
   }
 
@@ -295,7 +295,7 @@ private[psi] object Merge {
       case injection: Tree.Injection => Option.when(injection.secret)(injection.location)
       case called: Tree.CalledElements => Option.when(called.secret)(called.location)
       case map: Tree.Map =>
-        map.keys.iterator.flatMap(key => secretAt(map.entries(key))).nextOption().orElse(
+        map.fields.iterator.flatMap(field => secretAt(field._2)).nextOption().orElse(
           map.steps.iterator.flatMap {
             case injection: Tree.Step.Injection => Option.when(injection.secret)(injection.location)
             case call: Tree.Step.Call => Option.when(call.secret)(call.call.location)
@@ -320,7 +320,7 @@ private[psi] object Merge {
     }
 
   /** Where a value written holds a secret written as one, as [[secretAt]] says. */
-  private def secretAt(value: AST.Value): Option[PsiLocation] =
+  private[psi] def secretAt(value: AST.Value): Option[PsiLocation] =
     value match {
       case marked: AST.Secret => Some(marked.location)
       case AST.Block(statements, _, _) => statements.iterator.flatMap(secretAt(_: AST.Statement)).nextOption()

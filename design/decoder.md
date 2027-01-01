@@ -129,7 +129,7 @@ the platform's parser accepts. What the JVM's accept, checked on JDK 25:
 So each text is matched here first, and only then given to the platform:
 
 - **Integers**, `Byte` to `Long` and `BigInt`: an optional sign and ASCII digits, in range. Not `1e3`,
-  not `0x10`. HOCON's `1e5` reaches us as `100000.0` (`format.md` §1) and is refused with it.
+  not `0x10`. HOCON's `1e5` reaches us as `100000` (`format.md` §1), and is read.
 - **`Double`, `Float`, `BigDecimal`**: an optional sign, digits, a fraction, an exponent. A finite text
   that overflows to `Infinity` is an error, not a value. Digits stand on both sides of the point: `.5` and `5.`,
   numbers in YAML, are refused.
@@ -147,7 +147,7 @@ So each text is matched here first, and only then given to the platform:
   -2147483648 to 2147483647)", so that `3000000000` is not said to be no number.
 - **`java.time`** on the JVM only, Scala.js having none without a library: `Instant`, `OffsetDateTime`,
   `LocalDateTime`, `LocalDate` and `LocalTime` in ISO 8601, matched before they are parsed, since `Instant.parse`
-  takes an offset on some JDKs and only `Z` on others. A `ZoneId` is `UTC`, an offset or a name with a `/`, as
+  takes an offset on some JDKs and only `Z` on others. An offset may have seconds, as what `#now` writes may. A `ZoneId` is `UTC`, an offset or a name with a `/`, as
   for Psi's `#now`. Its `Duration` is written `30s`, as Scala's, and not `PT30S`: a file does not say which of the
   two the program uses. No `ZonedDateTime`, whose offset and zone may disagree, and no `Period`.
 
@@ -350,3 +350,6 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
 - **`DecodingError.reason`**, and `DecodingErrors` made of the errors given, after trying the module in a program that
   shows the place of an error itself: it had only the `message`, with the path and the place in it, and had to
   match on every error to say the rest in its own words. The messages of the errors here are as they were.
+- **A review** found a `ZoneId` of many segments overflowing the stack in a regular expression, `1e-2147483648` as a
+  `BigDecimal` throwing, and an offset with seconds refused. And `1e5` in HOCON is `100000`, an `Int`, which these
+  notes had as `100000.0`.

@@ -18,7 +18,7 @@ val cfg = YAML(defaults, local) // a Node.IMap[Id.Root]
 - YAML 1.2 with the core schema: `~`, `null`, `Null` and `NULL` are nulls, and `<<` merge keys work.
 - Each source is one document, rooted at a mapping. Keys are scalars.
 - A source is in UTF-8, or in UTF-16 or UTF-32 with a byte order mark.
-- A key repeated in a mapping keeps its last value, and the tree is written with it alone.
+- A key repeated in a mapping keeps its last value, in its last place, and the tree is written with it alone.
 - An alias shares its anchor's node; one that makes a node contain itself is an error, a merge key included:
   `a: &a {<<: *a}`.
 - No substitutions and no includes: a file is taken as written.

@@ -44,7 +44,7 @@ private[decoder] trait PlatformDecoders {
     */
   implicit val zoneIdDecoder: Decoder[ZoneId] = {
     val offset = parse(Offset)(ZoneOffset.of(_): ZoneId)
-    val name = parse("[A-Za-z0-9._+-]+(/[A-Za-z0-9._+-]+)+")(ZoneId.of(_))
+    val name = parse(named(_))(ZoneId.of(_))
     scalar("a ZoneId (such as Europe/Paris, UTC or +01:00)") {
       case "UTC" => Some(ZoneOffset.UTC)
       case text => offset(text).orElse(name(text))
@@ -61,15 +61,29 @@ private[decoder] trait PlatformDecoders {
 private object PlatformDecoders {
   def Date: String = "[0-9]{4}-[0-9]{2}-[0-9]{2}"
   def Time: String = "[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,9})?)?"
-  def Offset: String = "(Z|[+-][0-9]{2}:[0-9]{2})"
+  def Offset: String = "(Z|[+-][0-9]{2}:[0-9]{2}(:[0-9]{2})?)"
+
+  val Segment: Regex = "[A-Za-z0-9._+-]+".r
+
+  /** Whether `text` is shaped as an IANA name with a `/`. Its segments are matched apart: a group repeated in a regular
+    * expression takes the stack each time, which a long text would overflow.
+    */
+  def named(text: String): Boolean = {
+    val segments = text.split("/", -1)
+    segments.length > 1 && segments.forall(Segment.matches(_))
+  }
 
   /** What `read` makes of a text `pattern` matches, or nothing where there is no such date, time or zone. */
   def parse[A](pattern: String)(read: String => A): String => Option[A] = {
     val regex: Regex = pattern.r
+    parse(regex.matches(_))(read)
+  }
+
+  /** As the other, of a text that `matches`. */
+  def parse[A](matches: String => Boolean)(read: String => A): String => Option[A] =
     text =>
-      if (regex.matches(text))
+      if (matches(text))
         try Some(read(text))
         catch { case _: DateTimeException => None }
       else None
-  }
 }
