@@ -3,8 +3,8 @@
 Working document for a module that turns a config tree into the program's own types: a `Node` into an
 `Int`, a `List[String]`, a case class.
 
-**Status:** nothing coded. §1 lists what the user has decided, the questions that stood before coding
-among it (§9); the rest of §§2–8 is proposed, and stands unless the user objects. As in
+**Status:** step 1 of §10 is coded. §1 lists what the user has decided, the questions that stood before coding
+among it (§9); what is not coded of §§2–8 is proposed, and stands unless the user objects. As in
 [`format.md`](format.md), a decision is recorded in its section and logged in §11, so that a question
 already argued through is not reopened.
 
@@ -51,7 +51,9 @@ trait Decoder[A] {
 - **A decoder that has no value for an `INone` or an `INull` refuses it.** `Decoder.refuse(node, "an
   Int")` makes the error for whatever node it is given, so that `case other => Decoder.refuse(other, …)`
   is enough: a key that is missing, a `null`, and a map where a scalar was expected each have a message
-  of their own.
+  of their own. What it is told is what the decoder takes, never what it found.
+- **`Decoder.fail(node, reason)`** is for a decoder that says itself what is wrong, and hides the reason
+  where it may quote a secret (§3).
 - **Invariant in `A`.** Were it covariant, a `Decoder[Some[Int]]` in scope would do for an
   `Option[Int]`, and implicit resolution would choose between them by rules nobody remembers.
 - **Not Psi's `Decoder`.** `h8io.cfg.impl.psi.Decoder[O]` is a link of a formatter's chain: it has
@@ -79,7 +81,8 @@ alone from 1.0 on, as `PsiError` does (`format.md` §12).
   fields.
 - **Each says which path and where**: `database.port` is not an `Int`, at the place of the value; for a
   key that is missing, the place of the map it is missing from. The message says so, "is missing from the
-  map at", or the place would read as that of the key.
+  map at", or the place would read as that of the key. The message holds the path and the place, and is
+  what an error prints as: its node may be a map, which `toString` would write whole.
 - **A path is written by `Id.path`**, which takes no stack, however deep the tree.
 
 ### Secrets
@@ -93,6 +96,9 @@ A decoder reads a secret's value as any other's, and must not show it in an erro
 - **A program's own message may quote it too**, `emap(s => Left(s + " is no URL"))`. As in Psi
   (`format.md` §11), what a function of the program says of a secret, or of a map or a sequence holding
   one, is not kept: the error says that the value at this path was refused, and no more.
+- **The search for one is bounded**, at 10 000 nodes, and takes no stack. The aliases of YAML share
+  nodes, so that thirty levels of two aliases each are a tree of a billion, and HOCON's depth has no limit. What
+  holds more is taken to hold a secret: the reason is lost, never the secret.
 - **Past the decoder it is the program's.** A `password: String` in a case class is printed by its
   `toString`, so there is a type to ask for instead, `password: Secret[String]`:
   - Its `toString` is `***`, and `value` gives the `A`. It is a final class and no case class, for the
@@ -289,3 +295,10 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
   gone, and nothing stands in for it.
 - **The rest of §9**: the user took `strict` and every recommendation, the default values of a case class
   among them.
+
+### Session 2 — 2027-01-01
+
+- **Step 1 coded**: `Decoder`, with `decode`, `refuse` and `fail`; the errors `Missing`, `Unexpected`,
+  `Failed` and `FailedOnSecret`, the last two named as Psi's are.
+- **The search for a secret is bounded** (§3), which writing it showed to be needed: visiting every node
+  below the one refused may never end.

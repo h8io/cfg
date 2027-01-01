@@ -111,13 +111,22 @@ Test / scalacOptions += "-Wconf:msg=possible missing interpolator:s"
 
 libraryDependencies ++= TestBundle % Test
 
-// Scala.js reads no URL, and the loaders of YAML and HOCON stand on Java libraries: cfg and Psi alone are built for it.
+// Scala.js reads no URL, and the loaders of YAML and HOCON stand on Java libraries: the rest, cfg, cfg-decoder and Psi,
+// is built for it.
 // Their code is the JVM's, measured there; the JavaScript builds run what of the tests needs no file or URL.
 val cfg = crossProject(JVMPlatform, JSPlatform)
   .crossType(CrossType.Full)
   .in(file("cfg"))
   .settings(name := ProjectName)
   .jsSettings(coverageEnabled := false)
+
+// Reads a tree, whatever loaded it, as the types of a program (design/decoder.md); not published until it is complete
+val decoder = crossProject(JVMPlatform, JSPlatform)
+  .crossType(CrossType.Full)
+  .in(file("decoder"))
+  .settings(name := "cfg-decoder", publish / skip := true)
+  .jsSettings(coverageEnabled := false)
+  .dependsOn(cfg)
 
 val hocon = (project in file("impl/hocon"))
   .settings(name := "cfg-hocon", libraryDependencies ++= Seq(Config, JUnitInterface % Test))
@@ -200,7 +209,7 @@ val psiNpm = (project in file("impl/psi-npm"))
 val root = (project in file("."))
   .enablePlugins(ScoverageSummaryPlugin)
   .settings(name := "cfg-all", publish / skip := true)
-  .aggregate(cfg.jvm, cfg.js, hocon, psi.jvm, psi.js, psiHocon, psiNpm, psiYaml, yaml)
+  .aggregate(cfg.jvm, cfg.js, decoder.jvm, decoder.js, hocon, psi.jvm, psi.js, psiHocon, psiNpm, psiYaml, yaml)
 
 val pages = (project in file("pages"))
   .settings(
@@ -221,7 +230,7 @@ val pages = (project in file("pages"))
     cleanFiles += baseDirectory.value / "target",
     ScalaUnidoc / unidoc / target := baseDirectory.value / "target" / s"scala-${scalaBinaryVersion.value}" / "unidoc",
     ScalaUnidoc / unidoc / unidocProjectFilter :=
-      inAnyProject -- inProjects(root, thisProjectRef.value, cfg.js, psi.js, psiNpm),
+      inAnyProject -- inProjects(root, thisProjectRef.value, cfg.js, decoder.jvm, decoder.js, psi.js, psiNpm),
     // sbt-unidoc concatenates the modules' separately resolved classpaths, so snakeyaml-engine 3.0.1 (pulled by
     // typesafe-config-yaml into hocon) shadows 3.2 (yaml). Use this project's own classpath, resolved as a whole.
     ScalaUnidoc / unidoc / fullClasspath := (Compile / fullClasspath).value,
