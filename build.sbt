@@ -121,7 +121,8 @@ val cfg = crossProject(JVMPlatform, JSPlatform)
   .settings(name := ProjectName)
   .jsSettings(coverageEnabled := false)
 
-// Reads a tree, whatever loaded it, as the types of a program (design/decoder.md); not published until it is complete
+// Reads a tree, whatever loaded it, as the types of a program (design/decoder.md); not published until it is trusted.
+// Publishing it, `publish / skip` goes, and so does its exclusion from unidoc below
 val decoder = crossProject(JVMPlatform, JSPlatform)
   .crossType(CrossType.Full)
   .in(file("decoder"))
@@ -245,5 +246,5 @@ val pages = (project in file("pages"))
     mdocVariables :=
       Map("VERSION" -> (if (isSnapshot.value) previousStableVersion.value else None).getOrElse(version.value))
   )
-  .dependsOn(cfg.jvm, hocon, psi.jvm, psiHocon, psiYaml, yaml)
+  .dependsOn(cfg.jvm, decoder.jvm, hocon, psi.jvm, psiHocon, psiYaml, yaml)
   .enablePlugins(ScalaUnidocPlugin, MdocPlugin)

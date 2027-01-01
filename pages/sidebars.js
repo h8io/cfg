@@ -5,6 +5,7 @@ module.exports = {
     'tree',
     'yaml',
     'hocon',
+    'decoder',
     {
       type: 'category',
       label: 'Psi',

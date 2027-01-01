@@ -3,7 +3,7 @@
 Working document for a module that turns a config tree into the program's own types: a `Node` into an
 `Int`, a `List[String]`, a case class.
 
-**Status:** steps 1 to 4 of §10 are coded. §1 lists what the user has decided, the questions that stood before coding
+**Status:** everything in §10 is coded but the release, which waits until the module is trusted. §1 lists what the user has decided, the questions that stood before coding
 among it (§9); what is not coded of §§2–8 is proposed, and stands unless the user objects. As in
 [`format.md`](format.md), a decision is recorded in its section and logged in §11, so that a question
 already argued through is not reopened.
@@ -142,7 +142,11 @@ So each text is matched here first, and only then given to the platform:
   whole number of nanoseconds. A number with no unit, milliseconds in HOCON, is refused.
 - **The message says what is taken**, the range of a whole number included: "is not an Int (a whole number from
   -2147483648 to 2147483647)", so that `3000000000` is not said to be no number.
-- **`java.time`** on the JVM only, Scala.js having none without a library.
+- **`java.time`** on the JVM only, Scala.js having none without a library: `Instant`, `OffsetDateTime`,
+  `LocalDateTime`, `LocalDate` and `LocalTime` in ISO 8601, matched before they are parsed, since `Instant.parse`
+  takes an offset on some JDKs and only `Z` on others. A `ZoneId` is `UTC`, an offset or a name with a `/`, as
+  for Psi's `#now`. Its `Duration` is written `30s`, as Scala's, and not `PT30S`: a file does not say which of the
+  two the program uses. No `ZonedDateTime`, whose offset and zone may disagree, and no `Period`.
 
 **Tags are ignored**, here and in the rest of the module: `!!int 5` in YAML carries one, and refusing the
 tags a decoder does not know would refuse it. A program that wants a tag reads it in a decoder of its
@@ -289,7 +293,10 @@ One PR each, green on `./test.sh` with 100% coverage, unpublished (`publish / sk
 2. Scalars (§4), `Option` and collections (§5).
 3. Objects by hand and `strict` (§6), combinators (§7), `Secret` (§3).
 4. Derivation (§6), default values included, on 2.13 and 3 in one PR, one set of tests for both.
-5. `java.time`, the docs, the release; `docs/compatibility.md` and `AGENTS.md` list the artifact.
+5. `java.time`, the docs, `AGENTS.md`.
+6. The release, when the user says: `publish / skip` goes, and the exclusion from unidoc; `docs/compatibility.md`
+   and the table of `docs/README.md` list the artifact, and the notes that it is not published go from there and from
+   `docs/decoder.md`.
 
 Every artifact has one version (`plan.md`, "Towards 1.0"), so once published this one reaches 1.0 with
 the rest, however new it is then. If it is not trusted by that time, it stays unpublished until it is.
@@ -336,3 +343,4 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
   map is an error whatever the defaults in it (§6); `orElse` says a thing once (§7).
 - **Step 4 coded**: `semiauto.deriveDecoder`, a macro on each version, the one on 3 over a `Mirror`. What
   both write is a list of `Decoder.field`, and `internal.Derived`, which makes the decoder of it, is theirs alone.
+- **Step 5 coded**: `java.time` (§4) and the docs. The release is a step of its own, the user having put it off.

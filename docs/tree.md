@@ -129,3 +129,5 @@ Psi's tells a value a substitution put somewhere apart from where it came from (
 `CfgError` is the trait of every error about a configuration, raised while loading it or by whatever reads it, and
 `NodeError` one about a node, which it carries. A program that reads the tree can make its own errors these, so that
 whatever reports them knows the path and the place in the source.
+
+Reading a tree as the program's own types, numbers and case classes, is [Decoding](decoder.md).

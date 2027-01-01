@@ -55,7 +55,7 @@ trait Decoder[A] {
 /** The decoders a program finds with nothing imported: of numbers, strings and durations, of an `Option`, of sequences
   * and maps, and of a [[Secret]]; and what makes one of an object, `Decoder.of`.
   */
-object Decoder extends ScalarDecoders with CollectionDecoders with ObjectDecoders {
+object Decoder extends ScalarDecoders with PlatformDecoders with CollectionDecoders with ObjectDecoders {
 
   /** The decoder of `A` in scope, to make another of it: `Decoder[Int].map(…)`. */
   def apply[A](implicit decoder: Decoder[A]): Decoder[A] = decoder
