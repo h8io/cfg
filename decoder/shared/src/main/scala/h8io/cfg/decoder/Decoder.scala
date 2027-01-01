@@ -20,7 +20,10 @@ trait Decoder[A] {
   def apply(node: Node): Either[DecodingErrors, A]
 }
 
-object Decoder {
+/** The decoders a program finds with nothing imported: of numbers, strings and durations, of an `Option`, and of
+  * sequences and maps.
+  */
+object Decoder extends ScalarDecoders with CollectionDecoders {
 
   /** Reads `node` by the decoder of `A` in scope. */
   def decode[A](node: Node)(implicit decoder: Decoder[A]): Either[DecodingErrors, A] = decoder(node)
