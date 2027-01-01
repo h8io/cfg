@@ -132,8 +132,8 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
 `Node` is the tree itself:
 - `INode[I]` — the base trait, parameterised by the `Id` type at this position; every node has an `id` and a `location`
 - `Node.ISome` — present nodes (Null, Scalar, Map, Seq)
-- `Node.INone` — a missing key or index, its `Id` always an `Id.Branch`, never the root; also a `NodeError`
-- `Node.INull` — an explicit null value; also a `NodeError`
+- `Node.INone` — a missing key or index, its `Id` always an `Id.Branch`, never the root
+- `Node.INull` — an explicit null value
 - `Node.IScalar` — a string value with its tag and a `Location`: `IScalar.Plain`, or `IScalar.Secret` for a value the
   source marked secret, whose `toString` hides it and which is no `Product`; matched alike by `IScalar(…)`
 - `Node.IMap` / `Node.ISeq` — container nodes, looked up by a bare key or index (`map("port")`, `seq(0)`); the
@@ -144,7 +144,8 @@ Every `ISome` carries `tag: Option[Tag]` — the tag written in the source, its 
 `!x` in YAML both give `x`) and its own `location`, where it was written, `None` when none was written; a value has one
 at most. `Id.path` renders a key that is not bare in backticks, as Psi writes it.
 
-`CfgError` / `NodeError` are traits for all error types; nodes that represent errors implement them directly.
+`CfgError` / `NodeError` are traits for all error types. No node is an error itself, `INone` and `INull` included:
+whether a value may be missing or null is for whoever reads the tree to say.
 
 ### HOCON loader (`h8io.cfg.impl.hocon`)
 

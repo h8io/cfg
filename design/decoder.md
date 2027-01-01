@@ -302,3 +302,6 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
   `Failed` and `FailedOnSecret`, the last two named as Psi's are.
 - **The search for a secret is bounded** (§3), which writing it showed to be needed: visiting every node
   below the one refused may never end.
+- **`INone` and `INull` are no longer `NodeError`s.** The user asked whether anything used that, and nothing
+  did: the decoder wraps them in `Missing` and `Unexpected`, which say what was expected. A `null` is a value to an
+  `Option`, and a missing key one to a field with a default, so it is the reader that makes an error of them.
