@@ -85,9 +85,9 @@ class MergeTest extends AnyFlatSpec with Matchers with Inside {
     }
   }
 
-  "entriesOf" should "collapse the entries sharing a key onto the last one" in {
+  "entriesOf" should "collapse the entries sharing a key onto the last one, where the first stood" in {
     entriesOf(yaml"{a: 1, b: 2, a: 3}").map { case (key, tuple) =>
       key -> tuple.getValueNode.asInstanceOf[ScalarNode].getValue
-    } should contain theSameElementsInOrderAs List("b" -> "2", "a" -> "3")
+    } should contain theSameElementsInOrderAs List("a" -> "3", "b" -> "2")
   }
 }

@@ -77,7 +77,7 @@ b: c
     }.toList should contain theSameElementsInOrderAs List("a" -> None, "b" -> Some("c"), "null" -> Some("null"))
   }
 
-  it should "collapse the entries sharing a key onto the last one" in {
+  it should "collapse the entries sharing a key onto the last one, where the first stood" in {
     MapImpl(Id.Root,
       yaml"""
 dup: 1
@@ -85,7 +85,7 @@ other: x
 dup: 2
 """).iterator.map {
       inside(_) { case Node.Scalar(Id.Key(key, Id.Root), None, scalar, _) => key -> scalar }
-    }.toList should contain theSameElementsInOrderAs List("other" -> "x", "dup" -> "2")
+    }.toList should contain theSameElementsInOrderAs List("dup" -> "2", "other" -> "x")
   }
 
   "size" should "count the keys rather than the entries" in {
