@@ -225,6 +225,8 @@ sbt 2 differs from sbt 1 in ways that matter here:
 - Task results, compilation included, are cached on disk machine-wide (`~/.cache/sbt`). A cached compilation bypasses
   the scoverage compiler plugin, so its instrumentation data is never written; `cleanFull` empties that cache (and
   `target`) and is how `test.sh` starts. CI starts with an empty cache anyway.
+- `.jvmopts` gives sbt a heap of 4 GB: `test.sh` runs every Scala version in one process, which the launcher's default of
+  1 GB does not hold. Steps run apart, each in a process of its own, do not show that the whole fits.
 - Bare settings in `build.sbt` apply to every project, which is what `ThisBuild` used to be for. sbt-dynver's keys are
   the exception: the plugin reads them from `ThisBuild`.
 - Every project's `target` lives under the root's `target/out`. `pages` writes mdoc and unidoc output to
