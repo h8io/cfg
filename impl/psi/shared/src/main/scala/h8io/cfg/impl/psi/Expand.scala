@@ -547,11 +547,18 @@ private[psi] object Expand {
 
   /** How many levels `statements` open below where they stand, a dotted key's keys after the first counted. */
   private def levels(statements: Vector[AST.Statement]): Int =
-    // an expanded document holds no directive
-    statements.iterator.collect {
+    statements.iterator.map {
       case field: AST.Field => field.keys.size - 1 + height(field.value)
       case absent: AST.Absent => absent.keys.size - 1
+      case AST.DirectiveStatement(late, _, _) => height(late)
+      // what it finds is checked where it is put
+      case _: AST.InjectionStatement => 0
     }.foldLeft(0)(math.max)
+
+  /** How many levels `late`, a late call, takes: its parentheses, and what its arguments open inside them. */
+  private def height(late: AST.Call): Int =
+    1 + late.bound.iterator.flatMap(_.arguments).map { case (_, argument) => height(argument.value) }
+      .foldLeft(0)(math.max)
 
   /** How many levels `value` opens. */
   private def height(value: AST.Value): Int =
@@ -560,9 +567,19 @@ private[psi] object Expand {
       case AST.Sequence(elements, _, _) => 1 + elements.iterator.map(e => height(e.value)).foldLeft(0)(math.max)
       // what a call gave, a map or a sequence, stands where the node it makes does
       case AST.Contents(AST.Injected.Given(_, gave), _, _) => math.max(1, height(gave))
+      case AST.Contents(AST.Injected.Calling(late), _, _) => height(late)
       case _: AST.Contents => 1
+      case AST.DirectiveValue(late, _) => height(late)
+      // a scalar, but what its late calls are given, and what its formatters are, is resolved below it
+      case AST.Concatenation(parts, _, _) =>
+        parts.iterator.map {
+          case Token.Calling(late, _) => height(late)
+          case Token.Gave(_, gave, _) => height(gave)
+          case _ => 0
+        }.foldLeft(0)(math.max)
+      case AST.FormattedBlock(inner, _) => height(inner)
       case AST.Secret(marked) => height(marked)
-      case _ => 0
+      case _: AST.Scalar | _: AST.Null | _: AST.Substitution => 0
     }
 
   /** The relative paths among `statements`, standing in a block `level` levels below the root, the sources included in

@@ -330,6 +330,25 @@ class SecretTest extends AnyFlatSpec with Matchers {
     errors("a: \"{#plain(!'p'q)}\"") shouldBe List(MissingSeparator(at(1, 17), "'***'"))
   }
 
+  it should "quote nothing of the rest of a string that holds such a call" in {
+    errors("a: \"{#plain(!'p')}\\q\"") shouldBe List(InvalidEscape(at(1, 19), "***"))
+    errors("a: \"{#plain(!'p')}\u0001\"") shouldBe List(CharacterInSecret(at(1, 19), CharacterInSecret.Control))
+    errors("\"{#plain(!'p')}q\": 1") shouldBe List(QuotedKey(at(1, 1), "***"))
+    errors("a: \"\\q{#plain(!'p')}\"") shouldBe List(InvalidEscape(at(1, 5), "\\q"))
+    errors("a: \"\"\"\n  {#plain(!'p')}\\q\n  \\r\\s\n  \"\"\"") shouldBe
+      List(InvalidEscape(at(2, 17), "***"), InvalidEscape(at(3, 5), "\\s"))
+  }
+
+  it should "quote what a comment that starts there holds on the lines after it" in {
+    errors("a: !\"p\" /*\u0001\n  \u0001\n*/") shouldBe
+      List(CharacterInSecret(at(1, 11), CharacterInSecret.Control), ControlCharacter(at(2, 3), '\u0001'))
+    errors("a: !\"p\"\n/** \u0001 */ b: 1") shouldBe List(ControlCharacter(at(2, 5), '\u0001'))
+  }
+
+  it should "quote nothing of a block that starts there, on any line of it" in {
+    errors("a: !\"p\", b: \"\"\"\n  \\q\n  \"\"\"") shouldBe List(InvalidEscape(at(2, 3), "***"))
+  }
+
   it should "quote what stands on the lines after it" in {
     errors("a: !\"p\"\nb!: 1") shouldBe List(InvalidKey(at(2, 1), "b!"))
     errors("a: !\n  b: \"p\"\nc!: 1") shouldBe List(InvalidKey(at(3, 1), "c!"))

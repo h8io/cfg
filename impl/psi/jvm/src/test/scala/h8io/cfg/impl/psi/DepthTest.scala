@@ -170,6 +170,50 @@ class DepthTest extends AnyFlatSpec with Matchers {
     errors("a { b { c { #cache* } } }", cache) shouldBe List(DepthExceeded(at(1, 13), 3, fatal = false))
   }
 
+  it should "fail its call where what its late calls are given, or what a formatter in it is, does not fit" in {
+    val echo = new Directive {
+      val parameters: Seq[Parameter] = Seq(Parameter("n", required = true))
+      def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
+        arguments("n") match {
+          case node: Node.ISome[?] => Right(Fragment(node))
+          case other => fail(other.toString)
+        }
+    }
+    val keeps = new NodeToString {
+      val parameters: Seq[Parameter] = Nil
+      def apply(
+          arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, String]] =
+        Right(_ => Right("k"))
+    }
+    val inner = Seq(
+      "#echo({ p: { q: $v } })*",
+      "c: #echo({ p: { q: $v } })",
+      "c: #echo({ p: { q: $v } })*",
+      "c: !#echo({ p: { q: $v } })",
+      "c: [#echo([[$v]])*]",
+      "c: \"{#echo([[$v]]); keeps}\"",
+      "c: \"{#echo([[v]]); keeps}\"",
+      "c: \"\"\"; same\n{#echo([[v]]); keeps}\n\"\"\""
+    )
+    for (text <- inner) withClue(text) {
+      var cached = Option.empty[Fragment]
+      val cache = directive("cache") { context =>
+        if (cached.isEmpty) cached = Some(context.parse("t", text))
+        cached.getOrElse(Fragment.None)
+      }
+      def load(source: String) =
+        Psi.builder.withDirective("echo", echo).withDirective(cache._1, cache._2)
+          .withTransformer("keeps", keeps)
+          .withTransformer("same", StringToString.keeps)
+          .withDepthLimit(6).build.fold(e => fail(e.toString), identity).parse("s", "v: 1\n" + source)
+      // used again as deep as it was parsed, it fits still
+      load("x: #cache").map(_.toString.nonEmpty) shouldBe Right(true)
+      load("x: #cache\ny: #cache").map(_.toString.nonEmpty) shouldBe Right(true)
+      load("x { y { z { u { w: #cache } } } }").left.map(_.errors) shouldBe
+        Left(List(DepthExceeded(at(2, 20), 6, fatal = false)))
+    }
+  }
+
   it should "fail its call when built from a node too deep for where it lands" in {
     val node = Psi.parse("n", "p { q { r { } } }").fold(e => fail(e.toString), identity)
     val built = directive("built")(_ => Fragment(node))

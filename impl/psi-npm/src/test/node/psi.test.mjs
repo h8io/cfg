@@ -227,6 +227,55 @@ test("a value that holds one object many times is converted once, the node limit
   assert.deepEqual(load.parse("g", "x: #shared()"), { x: { p: { x: "1" }, q: [{ x: "1" }] } });
 });
 
+test("what tagged() and secret() made cannot be changed, nor made to hold itself", () => {
+  const t = tagged("t", null);
+  const s = secret(null);
+  assert.throws(() => { t.value = t; }, TypeError);
+  assert.throws(() => { t.tag = 42; }, TypeError);
+  assert.throws(() => { s.value = s; }, TypeError);
+  const around = [];
+  around.push(secret(around), tagged("t", around));
+  const e = errorsOf(() => loader({ depthLimit: 8, directives: { d: { apply: () => around } } }).parse("s", "a: #d"));
+  assert.match(e.errors[0].message, /deeper than the depth limit, 8/);
+});
+
+test("values marked and tagged many times over are marked and tagged once", () => {
+  let wrapped = "v";
+  for (let i = 0; i < 100000; i++) wrapped = secret(tagged("t" + i, wrapped));
+  assert.equal(loader({ directives: { d: { apply: () => wrapped } } }).parseNode("s", "a: #d").toString(),
+    'a: @t99999 !"***"\n');
+});
+
+test("a secret that holds one object or node many times is hidden once, the node limit stopping what it grows to", () => {
+  let doubled = "leaf";
+  for (let i = 0; i < 60; i++) doubled = [doubled, doubled];
+  const shared = { x: 1 };
+  const node = parseNode("n", "y: [p, null]");
+  const load = loader({ nodeLimit: 1000, directives: {
+    doubled: { apply: () => secret(doubled) },
+    shared: { apply: () => [shared, secret([shared, node]), node] },
+  } });
+  const e = errorsOf(() => load.parse("g", "x: #doubled"));
+  assert.deepEqual(e.errors.map((e) => e.kind), ["FragmentTooLarge"]);
+  assert.equal(load.parseNode("g", "x: #shared").toString(),
+    'x:\n  - x: 1\n  - - x: !"***"\n    - y:\n        - !"***"\n        - null\n  - y:\n      - p\n      - null\n');
+});
+
+test("a transformer giving a node past the node limit fails", () => {
+  let doubled = "leaf";
+  for (let i = 0; i < 100; i++) doubled = { a: doubled, b: doubled };
+  const load = loader({ nodeLimit: 4, transformers: {
+    doubled: { to: "node", apply: () => () => doubled },
+    hidden: { to: "node", apply: () => () => secret(doubled) },
+    four: { to: "node", apply: () => () => ["a", "b", "c"] },
+    five: { to: "node", apply: () => () => ["a", "b", "c", "d"] },
+  } });
+  const given = name => load.parse("g", `a: x\nb: "{$a; ${name} ~> join(\"\")}"`);
+  for (const name of ["doubled", "hidden", "five"])
+    assert.match(errorsOf(() => given(name)).errors[0].message, /larger than the node limit, 4/);
+  assert.equal(given("four").b, "abc");
+});
+
 test("transformers run over blocks, values and nodes", () => {
   const load = loader({
     transformers: {

@@ -42,22 +42,34 @@ private[psi] final class Lexer(
   // the rest of the line a value marked secret ends on, `from` until `to`: what a quote not escaped cuts off a secret
   private var tailFrom = 0
   private var tailTo = 0
-  // where the token being read starts, or the whitespace before it
-  private var tokenAt = start
+  // where the token read last starts and ends
+  private var tokenFrom = start
+  private var tokenTo = start
+  // where the string being read starts, -1 outside one
+  private var stringAt = -1
   // how many calls in quotes and formatters have been read
   private var nested = 0
 
-  /** Whether an error about the token read last names no text: inside a value marked secret, or after it on its line.
+  /** Whether an error about the token read last names no text: inside a value marked secret, or when any of the token
+    * stands after one on its line, as the end of a string does that holds a call given a secret.
     */
-  private[psi] def hides: Boolean = masking > 0 || tailFrom <= tokenAt && tokenAt < tailTo
+  private[psi] def hides: Boolean = masking > 0 || tokenFrom < tailTo && tailFrom < tokenTo
+
+  /** Whether an error at `i`, found as it is read, names no text: inside a value marked secret, after it on its line,
+    * or in a string that starts there, on any line of it.
+    */
+  private def hidesAt(i: Int): Boolean = masking > 0 || inTail(i) || inTail(stringAt)
+
+  private def inTail(i: Int): Boolean = tailFrom <= i && i < tailTo
 
   /** Hides the rest of the line from here on, a value marked secret having ended here. */
   private[psi] def hideTail(): Unit =
     // the tail of an earlier secret on the line ends where this one does
     if (offset < tailFrom || offset >= tailTo) {
       tailFrom = offset
-      tailTo = offset
-      while (has(tailTo) && !isNewline(tailTo)) tailTo += 1
+      // the line of the source, past the end of the part of it this lexer reads
+      val feed = text.indexOf('\n', offset)
+      tailTo = if (feed < 0) text.length else feed
     }
 
   /** Hides the tail that `other`, reading a part of the same source, hides. */
@@ -66,27 +78,33 @@ private[psi] final class Lexer(
     tailTo = other.tailTo
   }
 
-  /** `error`, one the parser of a formatter or of a block's markers reports, naming no text inside a value marked
-    * secret or after it on its line: an escape in an argument hidden, a marker not named, and a transformer refusing
-    * its arguments inside the value reported by its name alone.
+  /** Reports `error` at `at`, one the parser of a formatter or of a block's markers reports, naming no text inside a
+    * value marked secret or after it on its line: an escape in an argument hidden, a marker not named, and a
+    * transformer refusing its arguments inside the value reported by its name alone.
     */
-  private def hiding(error: SourceLocation => PsiError): SourceLocation => PsiError =
-    if (!hides) error
-    else
-      location =>
-        error(location) match {
-          case InvalidEscape(at, _) => InvalidEscape(at, Message.Hidden)
-          case UnknownMarker(at, _) => InvalidMarker(at)
-          case MarkerTwice(at, _) => InvalidMarker(at)
-          case LeadingZeroWidth(at, _) => InvalidMarker(at)
-          case ConflictingIndent(at, _) => InvalidMarker(at)
-          case TransformerFailed(at, name, _) if masking > 0 => FailedOnSecret(at, "transformer " + Message.quote(name))
-          case other => other
-        }
+  private def reportHiding(error: SourceLocation => PsiError, at: Int): Unit =
+    report(
+      if (!hidesAt(at)) error
+      else
+        location =>
+          error(location) match {
+            case InvalidEscape(at, _) => InvalidEscape(at, Message.Hidden)
+            case UnknownMarker(at, _) => InvalidMarker(at)
+            case MarkerTwice(at, _) => InvalidMarker(at)
+            case LeadingZeroWidth(at, _) => InvalidMarker(at)
+            case ConflictingIndent(at, _) => InvalidMarker(at)
+            case TransformerFailed(at, name, _) if masking > 0 =>
+              FailedOnSecret(at, "transformer " + Message.quote(name))
+            case other => other
+          },
+      at
+    )
 
-  /** `error`, or the error of `kind` of character in a secret, which names none, where [[hides]] says so. */
+  /** `error` of the character here, or the error of `kind` of character in a secret, which names none, where
+    * [[hidesAt]] says so.
+    */
   private def character(error: SourceLocation => PsiError, kind: CharacterInSecret.Kind): SourceLocation => PsiError =
-    if (hides) CharacterInSecret(_, kind) else error
+    if (hidesAt(offset)) CharacterInSecret(_, kind) else error
 
   /** The errors found so far, in order. */
   def errors: List[PsiError] = reported.toList
@@ -183,12 +201,12 @@ private[psi] final class Lexer(
 
   def next(mode: Mode): Token = {
     val before = offset
-    tokenAt = before
     skipBlanks()
     val start = offset
-    tokenAt = start
     val startsLine = atLineStart
     val kind = if (ended || offset >= until) End else read(mode)
+    tokenFrom = start
+    tokenTo = offset
     atLineStart = kind == Newline
     afterDash = kind == Dash
     Token(kind, source.location(start), startsLine, spaced = start > before)
@@ -394,7 +412,7 @@ private[psi] final class Lexer(
       case _ =>
         while (has(offset) && !endsKey(offset)) offset += 1
         val key = text.substring(start, offset)
-        if (!Id.isSafeKey(key)) report(InvalidKey(_, if (hides) Message.Hidden else key), start)
+        if (!Id.isSafeKey(key)) report(InvalidKey(_, if (hidesAt(start)) Message.Hidden else key), start)
         Name(key, quoted = false)
     }
 
@@ -455,7 +473,7 @@ private[psi] final class Lexer(
     val (read, end) = readEscape(text, start, has(start + 1) && !isNewline(start + 1))
     read match {
       case Some(escaped) => value ++= escaped
-      case None => report(InvalidEscape(_, if (hides) Message.Hidden else text.substring(start, end)), start)
+      case None => report(InvalidEscape(_, if (hidesAt(start)) Message.Hidden else text.substring(start, end)), start)
     }
     offset = end
   }
@@ -465,7 +483,7 @@ private[psi] final class Lexer(
     * each level of calls would multiply the readings of the next.
     */
   private def string(start: Int, quote: Char): Kind = {
-    val place = Place(start, until, depth, masking, hides)
+    val place = Place(start, until, depth, masking, hidesAt(start))
     known.get(place) match {
       case Some(reading) =>
         offset = reading.offset
@@ -477,7 +495,9 @@ private[psi] final class Lexer(
       case None =>
         val count = reported.length
         val before = nested
+        stringAt = start
         val kind = if (at(start + 1, quote) && at(start + 2, quote)) triple(start, quote) else quoted()
+        stringAt = -1
         if (nested > before)
           known(place) = new Reading(kind, offset, ended, tailFrom, tailTo, reported.drop(count).toList)
         kind
@@ -606,7 +626,7 @@ private[psi] final class Lexer(
       }
     offsets += offset
     new MarkerParser(
-      line.result(), offsets.result(), (error, at) => report(hiding(error), at), source.location, transformers)
+      line.result(), offsets.result(), reportHiding(_, _), source.location, transformers)
       .stages()
   }
 
@@ -910,7 +930,7 @@ private[psi] final class Lexer(
       new FormatterParser(
         CharBuffer.wrap(text, from, stop),
         from to stop,
-        (error, at) => report(hiding(error), at),
+        reportHiding(_, _),
         source.location,
         transformers).formatter()
     offset = from + end

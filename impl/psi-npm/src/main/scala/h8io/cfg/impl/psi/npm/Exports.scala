@@ -43,20 +43,19 @@ object Exports {
         Checks.fields(Checks.record(value, key)))
     def limit(key: String, default: Int): Int = option(key).fold(default)(Checks.int(_, key))
     val depth = limit("depthLimit", PsiLoader.DefaultDepthLimit)
+    val nodes = limit("nodeLimit", PsiLoader.DefaultNodeLimit)
     val disabled = option("disabledDirectives").fold(Seq.empty[String])(value =>
       Checks.array(value, "disabledDirectives").toSeq.map(Checks.string(_, "a disabled directive")))
     val builder = Psi.builder
       .withSystemProperties(strings("properties"))
       .withEnvironment(strings("environment"))
       .withDepthLimit(depth)
-      .withSizeLimit(
-        limit("nodeLimit", PsiLoader.DefaultNodeLimit),
-        limit("characterLimit", PsiLoader.DefaultCharacterLimit))
+      .withSizeLimit(nodes, limit("characterLimit", PsiLoader.DefaultCharacterLimit))
     val withDirectives = handlers("directives").foldLeft(disabled.foldLeft(builder)(_.disableDirective(_))) {
       case (built, (name, handler)) => built.withDirective(name, Handlers.directive(name, handler, depth))
     }
     val withTransformers = handlers("transformers").foldLeft(withDirectives) { case (built, (name, handler)) =>
-      built.withTransformer(name, Handlers.transformer(name, handler, depth))
+      built.withTransformer(name, Handlers.transformer(name, handler, depth, nodes))
     }
     withTransformers.build.fold(errors => throw js.JavaScriptException(PsiBuildErrorsJS(errors)), new LoaderJS(_))
   }
@@ -72,10 +71,14 @@ object Exports {
   @JSExportTopLevel("check")
   def check(name: Any, text: Any): js.Array[PsiErrorJS] = default.check(name, text)
 
-  /** A value with a tag, as `@tag value` writes it. */
+  /** A value marked secret, as `!value` writes it; frozen, so that it cannot be made to hold itself. */
   @JSExportTopLevel("secret")
-  def secret(value: Any): SecretJS = new SecretJS(value)
+  def secret(value: Any): SecretJS = js.Object.freeze(new SecretJS(value))
 
+  /** A value with a tag, as `@tag value` writes it; frozen, so that its tag stays the string checked here, and it
+    * cannot be made to hold itself.
+    */
   @JSExportTopLevel("tagged")
-  def tagged(tag: Any, value: Any): TaggedJS = new TaggedJS(Checks.string(tag, "a tag"), value)
+  def tagged(tag: Any, value: Any): TaggedJS =
+    js.Object.freeze(new TaggedJS(Checks.string(tag, "a tag"), value))
 }

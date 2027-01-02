@@ -359,3 +359,7 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
 - **The module is published** (step 6 of §10), at the user's word, after it was tried in a program that reads its
   parameters with it. It has the version of the other artifacts, so it reaches 1.0 with them, and the promise of
   `docs/compatibility.md` holds for it then.
+- **A field of a literal type** asks for the decoder of that type on both versions: on 3 `version: 1` took the
+  `Decoder[Int]`, one of `1` in scope passed over, and read a `2` into it. Found by an external review.
+- **`Decoder` stays a plain trait**, no function `Node => Either[DecodingErrors, A]`: on 2.13 an implicit decoder would
+  then be an implicit conversion from `Node`.

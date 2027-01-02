@@ -3,6 +3,7 @@ package h8io.cfg.impl.psi.npm
 import h8io.cfg.{Id, Node, Tag}
 import h8io.cfg.impl.psi.*
 
+import scala.annotation.tailrec
 import scala.collection.{immutable, mutable}
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
@@ -62,15 +63,15 @@ private[npm] object Values {
     * their own fields maps, a field `undefined` left out; a node is itself, a tagged value takes its tag, and a value
     * marked secret is one, its every scalar.
     *
-    * An array or an object met again at the same depth and with the same tag is converted once, the trees sharing what
-    * it gave: a value that holds one many times is no bigger than it is in JavaScript, and the node limit, counted as
-    * the fragment is taken, stops what it would grow to.
+    * An array or an object met again at the same depth, with the same tag and secret alike is converted once, the trees
+    * sharing what it gave: a value that holds one many times is no bigger than it is in JavaScript, and the node limit,
+    * counted as the fragment is taken, or by [[fits]] for what a transformer gives, stops what it would grow to.
     */
   def fromJS(value: Any, limit: Int): Tree.Value = {
-    val converted = mutable.HashMap.empty[(Identity, Int, Option[Tag]), Tree.Value]
+    val converted = mutable.HashMap.empty[(Identity, Int, Option[Tag], Boolean), Tree.Value]
     // not getOrElseUpdate: what converts it adds to the map
-    def shared(value: Any, depth: Int, tag: Option[Tag])(convert: => Tree.Value): Tree.Value = {
-      val key = (new Identity(value.asInstanceOf[AnyRef]), depth, tag)
+    def shared(value: Any, depth: Int, tag: Option[Tag], secret: Boolean)(convert: => Tree.Value): Tree.Value = {
+      val key = (new Identity(value.asInstanceOf[AnyRef]), depth, tag, secret)
       converted.get(key) match {
         case Some(tree) => tree
         case None =>
@@ -79,34 +80,66 @@ private[npm] object Values {
           tree
       }
     }
-    def convert(value: Any, depth: Int, tag: Option[Tag]): Tree.Value =
+    def convert(from: Any, depth: Int, around: Boolean): Tree.Value =
       if (depth > limit) throw new TooDeep(limit)
-      else
+      else {
+        val (value, tag, secret) = unwrapped(from, None, around)
         value match {
           case null => Tree.Null(tag, NoSourceLocation)
-          case s: String => Tree.Scalar(s, tag, NoSourceLocation)
+          case s: String => Tree.Scalar(s, tag, NoSourceLocation, secret)
           case d: Double =>
             if (d.isNaN || d.isInfinite) Checks.fail(d.toString + " is no value of Psi")
-            else Tree.Scalar(js.Dynamic.global.String(d).asInstanceOf[String], tag, NoSourceLocation)
-          case b: Boolean => Tree.Scalar(b.toString, tag, NoSourceLocation)
-          case node: NodeJS => tagged(tree(node.underlying), tag)
-          // the outer tag wins, as a node's own gives way to one written before it
-          case t: TaggedJS => convert(t.value, depth, tag.orElse(Some(Tag(t.tag, NoSourceLocation))))
-          case s: SecretJS => Merge.hidden(convert(s.value, depth, tag))
+            else Tree.Scalar(js.Dynamic.global.String(d).asInstanceOf[String], tag, NoSourceLocation, secret)
+          case b: Boolean => Tree.Scalar(b.toString, tag, NoSourceLocation, secret)
+          case node: NodeJS =>
+            val own = tree(node.underlying)
+            tagged(if (secret) shared(node.underlying, 0, None, secret)(Merge.hidden(own)) else own, tag)
           case _: ParsedJS => Checks.fail("a parsed source is given only alone, not inside a value")
           case a: js.Array[?] =>
-            shared(a, depth, tag)(Tree.Sequence(a.toVector.map(convert(_, depth + 1, None)), tag, NoSourceLocation))
+            shared(a, depth, tag, secret)(
+              Tree.Sequence(a.toVector.map(convert(_, depth + 1, secret)), tag, NoSourceLocation))
           case _ if plain(value) =>
-            shared(value, depth, tag) {
+            shared(value, depth, tag, secret) {
               val entries = Checks.fields(value.asInstanceOf[js.Dictionary[Any]]).map { case (key, child) =>
-                key -> convert(child, depth + 1, None)
+                key -> convert(child, depth + 1, secret)
               }
               Tree.Map(entries.map(_._1).toVector, immutable.Map(entries*), tag, NoSourceLocation)
             }
           case _ => Checks.fail(
               js.typeOf(value) + " " + js.Dynamic.global.String(value.asInstanceOf[js.Any]) + " is no value of Psi")
         }
-    convert(value, 0, None)
+      }
+    convert(value, 0, around = false)
+  }
+
+  /** `value` out of what `tagged` and `secret` made around it, however many, with its tag and whether it is secret: the
+    * outer tag wins, as a node's own gives way to one written before it. None holds itself, both being frozen.
+    */
+  @tailrec private def unwrapped(value: Any, tag: Option[Tag], secret: Boolean): (Any, Option[Tag], Boolean) =
+    value match {
+      case t: TaggedJS => unwrapped(t.value, tag.orElse(Some(Tag(t.tag, NoSourceLocation))), secret)
+      case s: SecretJS => unwrapped(s.value, tag, secret = true)
+      case _ => (value, tag, secret)
+    }
+
+  /** Whether `value` holds at most `limit` nodes, one that stands in many places counted in each, its size found once.
+    */
+  def fits(value: Tree.Value, limit: Int): Boolean = {
+    val sizes = new java.util.IdentityHashMap[Tree.Value, java.lang.Long]
+    def sum(children: Iterator[Tree.Value]): Long =
+      // no further than past the limit, which a value of many such levels would overflow
+      children.foldLeft(1L)((sum, child) => math.min(sum + size(child), limit + 1L))
+    def size(value: Tree.Value): Long =
+      Option(sizes.get(value)).fold {
+        val found = value match {
+          case map: Tree.Map => sum(map.entries.valuesIterator)
+          case sequence: Tree.Sequence => sum(sequence.elements.iterator)
+          case _ => 1L
+        }
+        sizes.put(value, found): Unit
+        found
+      }(_.longValue)
+    size(value) <= limit
   }
 
   /** A JavaScript object as a key by identity, not by its contents. */

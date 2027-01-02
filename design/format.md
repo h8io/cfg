@@ -4370,3 +4370,24 @@ An external review, each finding reproduced; the rules stand, and the code now f
   as another or not at all.
 - **In JavaScript** the arguments given to a handler are an object with no prototype: one left out and named
   `toString` was the function of `Object.prototype`.
+
+### Session 73 — 2027-01-02
+
+An external review again, each finding reproduced; the rules stand, and the code now follows them.
+
+- **A doc comment on the first line of a block** (§4): the block's width was taken from the field after it, where every
+  other line starts at the comment. `a:⏎  /** d */ b: 1` was refused, and with no indent, `a:⏎/** d */ b: 1`, it gave
+  an empty `a` with no error.
+- **The tail of a secret** (§11, session 67) was told by where the token being read starts. In a string holding a call
+  given a secret, `"{#d(!'p')}\q"`, the rest of the string was quoted; and a comment that starts after a secret hid the
+  characters refused on its later lines. An error is now hidden by its own place, and in a block that starts in the
+  tail on every line of it, which the secret may hold.
+- **A fragment used again deeper** (§11) was measured without the arguments of its late calls and without what the
+  formatters in its strings are given, and went past the depth limit; far enough past it, with no substitution being
+  followed, the load gave a tree not resolved, which threw when read. Both are measured now, a late call a level, its
+  arguments below it, as where it is written.
+- **In JavaScript** what `tagged` and `secret` make is frozen: one made to hold itself hung the load or overflowed the
+  stack, and a tag set to a number went past its check. What `secret` holds many times is hidden once, and a node a
+  transformer gives may hold no more nodes than the node limit, or the transformer fails: nodes that share their parts
+  took time and memory exponential in their depth. Each is measured alone, what a transformer builds still not being
+  counted against the load (§11).
