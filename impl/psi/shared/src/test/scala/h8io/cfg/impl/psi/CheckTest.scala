@@ -59,4 +59,42 @@ class CheckTest extends AnyFlatSpec with Matchers {
   it should "name the source in its locations" in {
     Psi.check("app.psi", "a:b\n").map(_.location.source) shouldBe List("app.psi")
   }
+
+  it should "not read what is nested in calls in quotes again and again at every level" in {
+    val levels = 12
+    List(
+      ("{#d(\"", "\")}", "a: \"", "\""),
+      ("{#d(a: \"", "\")}", "a: \"", "\""),
+      ("{#d(\"", "\")}", "a:\n  - \"", "\""),
+      ("{#d(\"", "\")}", "#d(\"", "\")*"),
+      ("{#d(\"", "\")}", "a: #d(\"\"\"; t\n  ", "\n  \"\"\")"),
+      ("{#d(\"", "\"); t}", "a: \"", "\""),
+      // broken: a second value with no separator, a wrong bracket, a call and a string never closed
+      ("{#d(x \"", "\")}", "a: \"", "\""),
+      ("{#d(\"x\" \"", "\")}", "a: \"", "\""),
+      ("{#d(!\"x\" \"", "\")}", "a: \"", "\""),
+      ("{#d({a: \"x\" \"", "\"})}", "a: \"", "\""),
+      ("{#d(\"", "\"]}", "a: \"", "\""),
+      ("{#d(\"", "\"", "a: \"", "\""),
+      ("{#d(\"", "", "a: \"", "")
+    ).foreach { case (open, close, before, after) =>
+      var made = 0
+      val counted = new StringToString {
+        def parameters: Seq[Parameter] = Nil
+        def apply(
+            arguments: Node.IMap[Id.Root]): Either[TransformerError, String => Either[TransformerError, String]] = {
+          made += 1
+          Right(Right(_))
+        }
+      }
+      val loader = Psi.builder.withTransformer("t", counted).build.fold(e => fail(e.toString), identity)
+      loader.check("s", before + open * levels + "{$x; t}" + close * levels + after + "\n")
+      withClue(before + open + close + after)(made should (be >= 1 and be <= levels * levels))
+    }
+  }
+
+  it should "report once what is wrong in a string read again" in {
+    Psi.check("s", "a: \"{#d(\"{#d(\"{$x; nope}\")}\")}\"\n") shouldBe
+      List(UnknownTransformer(SourceLocation("s", 1, 20), "nope"))
+  }
 }
