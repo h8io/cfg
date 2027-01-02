@@ -16,6 +16,8 @@ import scala.collection.mutable
   *
   * @param limit
   *   how many levels deep the tree may go, which the arguments of a call in quotes count against
+  * @param known
+  *   the strings read already that hold a call or a formatter, shared with the lexers of the calls in quotes
   */
 private[psi] final class Lexer(
     source: Source,
@@ -23,7 +25,8 @@ private[psi] final class Lexer(
     transformers: Transformers,
     limit: Int,
     start: Int = 0,
-    end: Int = -1) {
+    end: Int = -1,
+    known: mutable.Map[Place, Reading] = mutable.HashMap.empty[Place, Reading]) {
   private val text = source.text
   private val until = if (end < 0) text.length else end
   private var offset = start
@@ -41,6 +44,8 @@ private[psi] final class Lexer(
   private var tailTo = 0
   // where the token being read starts, or the whitespace before it
   private var tokenAt = start
+  // how many calls in quotes and formatters have been read
+  private var nested = 0
 
   /** Whether an error about the token read last names no text: inside a value marked secret, or after it on its line.
     */
@@ -339,9 +344,8 @@ private[psi] final class Lexer(
       case ',' => advance(1, Comma)
       case ')' if inArguments => advance(1, RightParen)
       case '/' if isDocComment => skipBlockComment().fold[Kind](End)(comment => DocComment(comment.substring(1)))
-      case '"' if startsWith("\"\"\"") => triple(start, '"')
-      case '"' => quoted()
-      case '\'' if startsWith("'''") => triple(start, '\'')
+      case '"' => string(start, '"')
+      case '\'' if startsWith("'''") => string(start, '\'')
       case '\'' => raw()
       case '`' => backticked(start).fold[Kind](End)(Name(_, quoted = true))
       case '#' =>
@@ -456,6 +460,30 @@ private[psi] final class Lexer(
     offset = end
   }
 
+  /** A scalar in `"…"` or a triple-quoted one. The parser reads ahead and comes back, and a call in quotes holds
+    * strings that are read the same way: one that holds a call or a formatter is kept with what reading it found, or
+    * each level of calls would multiply the readings of the next.
+    */
+  private def string(start: Int, quote: Char): Kind = {
+    val place = Place(start, until, depth, masking, hides)
+    known.get(place) match {
+      case Some(reading) =>
+        offset = reading.offset
+        ended = reading.ended
+        tailFrom = reading.tailFrom
+        tailTo = reading.tailTo
+        reported ++= reading.errors
+        reading.kind
+      case None =>
+        val count = reported.length
+        val before = nested
+        val kind = if (at(start + 1, quote) && at(start + 2, quote)) triple(start, quote) else quoted()
+        if (nested > before)
+          known(place) = new Reading(kind, offset, ended, tailFrom, tailTo, reported.drop(count).toList)
+        kind
+    }
+  }
+
   /** A scalar in `"…"`, with its escapes and substitutions. */
   private def quoted(): Kind = {
     val start = offset
@@ -557,6 +585,7 @@ private[psi] final class Lexer(
   private def triple(start: Int, quote: Char): Kind = {
     offset = start + 3
     val (stages, formatting) = blockMarkers()
+    nested += 1
     if (has(offset)) {
       offset += (if (at(offset, '\r')) 2 else 1)
       content(start, quote).fold[Kind](End)(lines => scalar(arrange(lines, stages, start), formatting))
@@ -797,7 +826,8 @@ private[psi] final class Lexer(
     */
   private def call(): Option[Part] = {
     val start = offset
-    val lexer = new Lexer(source, transformers, limit, offset + 1, lineStop(offset + 2))
+    nested += 1
+    val lexer = new Lexer(source, transformers, limit, offset + 1, lineStop(offset + 2), known)
     lexer.masking = masking
     lexer.hideAs(this)
     val read = new Parser(lexer, depth, limit).quoted(source.location(start))
@@ -875,6 +905,7 @@ private[psi] final class Lexer(
   private def formatted(part: Formatting => Part): Option[Part] = {
     val from = offset + 1
     val stop = lineStop(from)
+    nested += 1
     val (formatting, end) =
       new FormatterParser(
         CharBuffer.wrap(text, from, stop),
@@ -1091,6 +1122,20 @@ private[psi] object Lexer {
       val afterDash: Boolean,
       val ended: Boolean,
       val reported: Int)
+
+  /** Where a string is read, and all that what is read there depends on: where it starts, the end of what is read, the
+    * levels around it, the secrets it stands in, and whether its errors name no text.
+    */
+  final case class Place(start: Int, until: Int, depth: Int, masking: Int, hides: Boolean)
+
+  /** A string read: its token, where the lexer stood after it, the tail of a secret it left hidden, and its errors. */
+  final class Reading(
+      val kind: Kind,
+      val offset: Int,
+      val ended: Boolean,
+      val tailFrom: Int,
+      val tailTo: Int,
+      val errors: List[PsiError])
 
   /** Whitespace inside a line: space and tab, nothing else. */
   def isSpace(c: Char): Boolean = c == ' ' || c == '\t'
