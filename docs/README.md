@@ -15,9 +15,7 @@ and to a format of its own, is [Why cfg](motivation.md).
 | `cfg-hocon` | [A loader on Typesafe Config](hocon.md) for HOCON, JSON, `.properties` and YAML, with HOCON's substitutions. |
 | `cfg-psi` | [A loader for Psi](psi/README.md): merging, substitutions and includes, formatters, tags, errors collected rather than thrown, and no dependencies but our own `reflect`. |
 | `cfg-psi-yaml`, `cfg-psi-hocon` | [Directives](psi/directives.md#importing-yaml-and-hocon) that import a YAML or a HOCON file into Psi. |
-
-`cfg-decoder`, which reads a tree as the program's own types, is in the repository and not published yet
-([Decoding](decoder.md)).
+| `cfg-decoder` | [Decoders](decoder.md): a tree, whatever loaded it, read as the program's own types, case classes among them. No dependencies but `cfg`. |
 
 Every loader depends on `cfg`, so one of them is all a project needs:
 
@@ -25,8 +23,8 @@ Every loader depends on `cfg`, so one of them is all a project needs:
 libraryDependencies += "io.h8" %% "cfg-yaml" % "@VERSION@"
 ```
 
-Every artifact is built for Scala 2.13 and 3. `cfg` and `cfg-psi` are built for Scala.js as well, with `%%%`; in
-JavaScript Psi parses sources given as text, reading no URL ([Loading](psi/api.md#in-javascript)). For JavaScript
+Every artifact is built for Scala 2.13 and 3. `cfg`, `cfg-decoder` and `cfg-psi` are built for Scala.js as well, with
+`%%%`; in JavaScript Psi parses sources given as text, reading no URL ([Loading](psi/api.md#in-javascript)). For JavaScript
 itself, Psi is the npm package `@h8io/psi`. Java has no edition of its own and calls the Scala library
 ([From Java](psi/java.md)).
 
@@ -55,7 +53,7 @@ with `cfg-psi-hocon`, which Typesafe Config reads.
 - [Why cfg](motivation.md) — how the project came to be what it is.
 - [The tree](tree.md) — what every loader gives, and how a program reads it.
 - [YAML](yaml.md) and [HOCON](hocon.md) — the two loaders on other libraries.
-- [Decoding](decoder.md) — a tree read as the program's own types, not published yet.
+- [Decoding](decoder.md) — a tree read as the program's own types.
 - [Psi](psi/README.md) — the format, page by page, then [loading it](psi/api.md) and [extending it](psi/extending.md)
   from a program; [importing YAML and HOCON](psi/directives.md#importing-yaml-and-hocon) into it.
 - [Compatibility](compatibility.md) — what stays as it is from 1.0 on.

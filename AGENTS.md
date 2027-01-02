@@ -103,9 +103,9 @@ follow, in its PR. `docs/psi/editors.md` describes them, from their READMEs, and
   the loaders depend on more (`format.md` §6).
 - **`decoder`** (sbt projects `decoderJVM`, `decoderJS`, artifact `cfg-decoder`, package `h8io.cfg.decoder`) — reads a
   tree, whatever loaded it, as the types of a program: `Decoder`, its errors, `semiauto.deriveDecoder` (see
-  [Conventions](#conventions) for its macros). Depends on `cfg` alone. Not published yet (`publish / skip`), nor in the
-  API docs. Its design notes are `design/decoder.md`, read and kept as `format.md` is for Psi, and its guide
-  `docs/decoder.md` follows every change it describes. No error of it may show the text of a secret (§3 of the notes).
+  [Conventions](#conventions) for its macros). Depends on `cfg` alone. Its design notes are `design/decoder.md`, read
+  and kept as `format.md` is for Psi, and its guide `docs/decoder.md` follows every change it describes. No error of
+  it may show the text of a secret (§3 of the notes).
 - **Scala.js** — `cfg`, `decoder` and `psi` are cross-projects (`sbt-scalajs-crossproject`, `CrossType.Full`): the code in
   `shared/`, the platform's in `jvm/` and `js/`. In JavaScript no URL is read, so Psi there has `parse`, `check` and the
   builder, and no `#include` (its name stays reserved), and its messages name no character, `Character.getName` being
