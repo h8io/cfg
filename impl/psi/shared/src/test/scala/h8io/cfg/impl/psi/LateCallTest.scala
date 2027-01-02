@@ -334,6 +334,55 @@ class LateCallTest extends AnyFlatSpec with Matchers {
     errors("a: !\"s\"\na := #cat()") should matchPattern { case List(_: MissingArgument) => }
   }
 
+  "A source parsed used again" should "count what its late calls and its formatters are given" in {
+    def one(f: Node.ISome[Id] => Fragment): Directive =
+      new Directive {
+        val parameters: Seq[Parameter] = Seq(Parameter("n", required = true))
+        def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] =
+          arguments("n") match {
+            case node: Node.ISome[?] => Right(f(node))
+            case other => fail(other.toString)
+          }
+      }
+    val empty = Psi.parse("e", "").fold(e => fail(e.toString), identity)
+    val keeps = new NodeToString {
+      val parameters: Seq[Parameter] = Nil
+      def apply(
+          arguments: Node.IMap[Id.Root]): Either[TransformerError, Node.Some => Either[TransformerError, String]] =
+        Right(_ => Right("k"))
+    }
+    // the lowest node limit under which `text`, parsed once and given twice, loads
+    def least(text: String): Int = (0 to 200).find { nodes =>
+      var parsed: Option[Fragment] = None
+      val again = new Directive {
+        val parameters: Seq[Parameter] = Nil
+        def apply(arguments: Node.IMap[Id.Root], context: DirectiveContext): Either[DirectiveError, Fragment] = {
+          if (parsed.isEmpty) parsed = Some(context.parse("t", text))
+          Right(parsed.get)
+        }
+      }
+      Psi.builder.withDirective("again", again).withDirective("drop", one(_ => Fragment(empty)))
+        .withDirective("echo", one(node => Fragment(node))).withTransformer("keeps", keeps)
+        .withTransformer("same", StringToString.keeps).withSizeLimit(nodes, 1000).build
+        .fold(e => fail(e.toString), loader => loader).parse("s", "v: 1\na: #again\nb: #again").isRight
+    }.getOrElse(fail("never loads: " + text))
+    def items(n: Int): String = "[$v" + ", 1" * n + "]"
+    // each with how many times an argument's element counts: once for the second use, and where an early call gave it,
+    // once as it was built
+    val places = Seq[(Int => String, Int)](
+      (n => s"#drop(${items(n)})*", 1),
+      (n => s"c: #drop(${items(n)})", 1),
+      (n => s"c: #drop(${items(n)})*", 1),
+      (n => s"c: !#drop(${items(n)})", 1),
+      (n => s"c: #drop({ p: #drop(${items(n)}) })", 1),
+      (n => s"""c: "{#drop(${items(n)}); keeps}"""", 1),
+      (n => s"""c: "x{$$v}{#drop(${items(n)}); keeps}"""", 1),
+      (n => s"c: \"\"\"; same\n{#drop(${items(n)}); keeps}\n\"\"\"", 1),
+      (n => s"""c: "{#echo([1${", 1" * n}]); keeps}"""", 2)
+    )
+    for ((text, times) <- places) withClue(text(1))(least(text(11)) - least(text(1)) shouldBe 10 * times)
+  }
+
   "A call in quotes" should "go as deep as a value, the error ending the call, not the source" in {
     val shallow = builder.withDepthLimit(2).build.fold(e => fail(e.toString), identity)
     shallow.parse("s", "k: \"{#cat(" + "[" * 9 + "]" * 9 + ")}\"\nl: [").left.map(_.errors) shouldBe
