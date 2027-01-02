@@ -1772,7 +1772,8 @@ mistake is worse than stopping.
   `Node` are, before the substitutions, each counted as it is built and every use of the fragment
   counted again, a YAML alias as many times as it is used (session 39), and so are the nodes of a
   source a handler parsed, but on its first use in the load that parsed it: a fragment kept and
-  given again, in that load or a later one, copies what was read once. The first call to go past
+  given again, in that load or a later one, copies what was read once, what its late calls are
+  given and what its formatters are counted with them (session 73). The first call to go past
   the limit gives nothing, and its error, `FragmentTooLarge`, is the load's, as the read limit's
   is, so that a handler that drops the fragment it was found in does not drop it; grafts count on
   from there. The built-in `join` (§9) is
@@ -4385,7 +4386,8 @@ An external review again, each finding reproduced; the rules stand, and the code
 - **A fragment used again deeper** (§11) was measured without the arguments of its late calls and without what the
   formatters in its strings are given, and went past the depth limit; far enough past it, with no substitution being
   followed, the load gave a tree not resolved, which threw when read. Both are measured now, a late call a level, its
-  arguments below it, as where it is written.
+  arguments below it, as where it is written. Nor were those nodes counted on the uses after the first: under a limit
+  of 400, 50 uses of a source with a call of 1 000 arguments resolved 50 000 nodes. They count now, at the user's word.
 - **In JavaScript** what `tagged` and `secret` make is frozen: one made to hold itself hung the load or overflowed the
   stack, and a tag set to a number went past its check. What `secret` holds many times is hidden once, and a node a
   transformer gives may hold no more nodes than the node limit, or the transformer fails: nodes that share their parts

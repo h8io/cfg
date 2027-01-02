@@ -530,8 +530,13 @@ private[psi] object Expand {
     statements.iterator.map {
       case field: AST.Field => field.keys.size - 1 + size(field.value)
       case absent: AST.Absent => (absent.keys.size - 1).toLong
-      case _ => 1L
+      case AST.DirectiveStatement(late, _, _) => size(late)
+      case _: AST.InjectionStatement => 1L
     }.sum
+
+  /** How many nodes `late`, a late call, holds: one where it stands, and those of its arguments, resolved for it. */
+  private def size(late: AST.Call): Long =
+    1 + late.bound.iterator.flatMap(_.arguments).map { case (_, argument) => size(argument.value) }.sum
 
   /** How many nodes `value` holds, itself among them. */
   private def size(value: AST.Value): Long =
@@ -540,9 +545,18 @@ private[psi] object Expand {
       case AST.Sequence(elements, _, _) => 1 + elements.iterator.map(element => size(element.value)).sum
       // what a call gave, whose root the node it makes stands for
       case AST.Contents(AST.Injected.Given(_, gave), _, _) => size(gave)
+      case AST.Contents(AST.Injected.Calling(late), _, _) => size(late)
+      case AST.DirectiveValue(late, _) => size(late)
+      // a scalar, and what its late calls and its formatters are given
+      case AST.Concatenation(parts, _, _) =>
+        1 + parts.iterator.map {
+          case Token.Calling(late, _) => size(late)
+          case Token.Gave(_, gave, _) => size(gave)
+          case _ => 0L
+        }.sum
+      case AST.FormattedBlock(inner, _) => size(inner)
       case AST.Secret(marked) => size(marked)
-      // a scalar, a `null` and the rest, a marked block among them, being a scalar
-      case _ => 1
+      case _: AST.Scalar | _: AST.Null | _: AST.Substitution | _: AST.Contents => 1
     }
 
   /** How many levels `statements` open below where they stand, a dotted key's keys after the first counted. */
