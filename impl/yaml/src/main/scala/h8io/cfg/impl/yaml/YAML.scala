@@ -6,7 +6,7 @@ import org.snakeyaml.engine.v2.api.YamlUnicodeReader
 import org.snakeyaml.engine.v2.exceptions.YamlEngineException
 import org.snakeyaml.engine.v2.nodes.{MappingNode, Node as YamlNode}
 
-import java.io.{ByteArrayInputStream, IOException}
+import java.io.{ByteArrayInputStream, IOException, InputStream, SequenceInputStream}
 import java.net.URL
 import java.nio.charset.CharacterCodingException
 import scala.annotation.varargs
@@ -101,13 +101,19 @@ object YAML {
     connection.setConnectTimeout(connectTimeout)
     connection.setReadTimeout(readTimeout)
     val stream = connection.getInputStream
-    try compose(settings(url.toString), new YamlUnicodeReader(stream))
+    try compose(settings(url.toString), reader(stream))
     catch {
       case e: YamlEngineException
           if e.getCause.isInstanceOf[IOException] && !e.getCause.isInstanceOf[CharacterCodingException] =>
         throw e.getCause
     } finally stream.close()
   }
+
+  /** A reader of `stream`, its first bytes, as many as the longest byte order mark has, given in one read:
+    * `YamlUnicodeReader` looks for a mark in what its first read gives, and a connection may give less.
+    */
+  private[yaml] def reader(stream: InputStream): YamlUnicodeReader =
+    new YamlUnicodeReader(new SequenceInputStream(new ByteArrayInputStream(stream.readNBytes(4)), stream))
 
   private def rootOf(node: YamlNode): MappingNode =
     node match {
