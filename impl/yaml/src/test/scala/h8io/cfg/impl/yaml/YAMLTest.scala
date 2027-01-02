@@ -1,5 +1,6 @@
 package h8io.cfg.impl.yaml
 
+import h8io.cfg.impl.yaml.Nodes.{compose, settings, wrap}
 import h8io.cfg.impl.yaml.context.*
 import h8io.cfg.{Id, Node}
 import org.scalatest.Inside
@@ -7,6 +8,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import org.snakeyaml.engine.v2.exceptions.YamlEngineException
 
+import java.io.ByteArrayInputStream
 import java.nio.file.Files
 
 class YAMLTest extends AnyFlatSpec with Matchers with Inside {
@@ -123,6 +125,24 @@ class YAMLTest extends AnyFlatSpec with Matchers with Inside {
       server.close()
       answering.join()
     }
+  }
+
+  it should "read a byte order mark that comes split across reads" in {
+    def read(bytes: Array[Byte]): String = {
+      // one byte a read
+      val stream = new ByteArrayInputStream(bytes) {
+        override def read(buffer: Array[Byte], from: Int, length: Int): Int =
+          super.read(buffer, from, math.min(length, 1))
+      }
+      wrap(Id.Root, compose(settings("x.yaml"), YAML.reader(stream))).toString
+    }
+    List("UTF-8", "UTF-16LE", "UTF-16BE", "UTF-32LE", "UTF-32BE").foreach { encoding =>
+      withClue(encoding)(read("\uFEFFa: b\n".getBytes(encoding)) shouldBe "a: b\n")
+    }
+    read("a: b\n".getBytes("UTF-8")) shouldBe "a: b\n"
+    read("a: \u00e9\n".getBytes("UTF-8")) shouldBe "a: \u00e9\n"
+    read("{}".getBytes("UTF-8")) shouldBe "{}\n"
+    read(Array.emptyByteArray) shouldBe "{}\n"
   }
 
   it should "fail on a source whose bytes are no text as on one that cannot be parsed" in {
