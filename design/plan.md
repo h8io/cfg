@@ -385,8 +385,8 @@ it belongs: the format in `format.md`, the build and the conventions in `AGENTS.
    directives and `PsiBuildError`, which got a `message`, likewise.
 5. **MiMa and tasty-mima.** Not in the way of 1.0 (session 66): set up right after 1.0.0 is released,
    which they compare with, before any other change of the 1.x. They check
-   the modules on Maven Central (item 6): `cfg`, `cfg-yaml`, `cfg-hocon`, `cfg-psi`, `cfg-psi-yaml`
-   and `cfg-psi-hocon`; `pages`, `cfg-all` and `psiNpm` are not on Maven Central. The
+   the modules on Maven Central (item 6): `cfg`, `cfg-yaml`, `cfg-hocon`, `cfg-psi`, `cfg-psi-yaml`,
+   `cfg-psi-hocon` and `cfg-decoder`; `pages`, `cfg-all` and `psiNpm` are not on Maven Central. The
    declarations of `@h8io/psi`, `index.d.ts`, are written by hand and have no such check.
 6. **Which artifacts 1.0 promises for** (`format.md` §12, session 66). Decided: every one on Maven
    Central, `cfg-hocon` and `cfg-psi-hocon` for trusted input only, and `@h8io/psi` by semantic

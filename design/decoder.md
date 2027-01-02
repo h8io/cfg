@@ -3,7 +3,7 @@
 Working document for a module that turns a config tree into the program's own types: a `Node` into an
 `Int`, a `List[String]`, a case class.
 
-**Status:** everything in §10 is coded but the release, which waits until the module is trusted. §1 lists what the user has decided, the questions that stood before coding
+**Status:** everything in §10 is coded, and the module is published from the first release after 0.12.1. §1 lists what the user has decided, the questions that stood before coding
 among it (§9); what is not coded of §§2–8 is proposed, and stands unless the user objects. As in
 [`format.md`](format.md), a decision is recorded in its section and logged in §11, so that a question
 already argued through is not reopened.
@@ -353,3 +353,9 @@ the rest, however new it is then. If it is not trusted by that time, it stays un
 - **A review** found a `ZoneId` of many segments overflowing the stack in a regular expression, `1e-2147483648` as a
   `BigDecimal` throwing, and an offset with seconds refused. And `1e5` in HOCON is `100000`, an `Int`, which these
   notes had as `100000.0`.
+
+### Session 3 — 2027-01-02
+
+- **The module is published** (step 6 of §10), at the user's word, after it was tried in a program that reads its
+  parameters with it. It has the version of the other artifacts, so it reaches 1.0 with them, and the promise of
+  `docs/compatibility.md` holds for it then.

@@ -5,8 +5,8 @@ What stays as it is from 1.0 on, until a 2.0. A release before 1.0 may change an
 ## Artifacts
 
 Every artifact has one version, and they are released together. The promise holds for each on Maven Central: `cfg`,
-`cfg-yaml`, `cfg-hocon`, `cfg-psi`, `cfg-psi-yaml` and `cfg-psi-hocon`. A program compiled against one release runs
-with a later one of the same major version.
+`cfg-yaml`, `cfg-hocon`, `cfg-psi`, `cfg-psi-yaml`, `cfg-psi-hocon` and `cfg-decoder`. A program compiled against one
+release runs with a later one of the same major version.
 
 - **`cfg-hocon` and `cfg-psi-hocon`** are held to it for [trusted input](hocon.md#trusted-input-only) only: that deep
   input overflows the stack there is no broken promise.

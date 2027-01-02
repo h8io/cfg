@@ -3,11 +3,11 @@
 `cfg-decoder` turns a tree into the program's own types: a node into an `Int`, a `List[String]`, a case class. It reads
 what any loader gives, and it only reads: nothing writes a value back as a tree.
 
-:::note
+```scala
+libraryDependencies += "io.h8" %% "cfg-decoder" % "@VERSION@"
+```
 
-`cfg-decoder` is not published yet. This page describes what is in the repository, and it may change.
-
-:::
+It depends on `cfg` alone; the loader is a dependency of its own.
 
 ```scala mdoc:silent
 import h8io.cfg.decoder.{Decoder, Secret}

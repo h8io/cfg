@@ -121,14 +121,12 @@ val cfg = crossProject(JVMPlatform, JSPlatform)
   .settings(name := ProjectName)
   .jsSettings(coverageEnabled := false)
 
-// Reads a tree, whatever loaded it, as the types of a program (design/decoder.md); not published until it is trusted.
-// Publishing it, `publish / skip` goes, and so does its exclusion from unidoc below
+// Reads a tree, whatever loaded it, as the types of a program (design/decoder.md)
 val decoder = crossProject(JVMPlatform, JSPlatform)
   .crossType(CrossType.Full)
   .in(file("decoder"))
   .settings(
     name := "cfg-decoder",
-    publish / skip := true,
     // the macro that derives a decoder on Scala 2, which brings the compiler's reflection API along where it expands
     libraryDependencies ++= scalaReflect(scalaVersion.value)
   )
@@ -237,7 +235,7 @@ val pages = (project in file("pages"))
     cleanFiles += baseDirectory.value / "target",
     ScalaUnidoc / unidoc / target := baseDirectory.value / "target" / s"scala-${scalaBinaryVersion.value}" / "unidoc",
     ScalaUnidoc / unidoc / unidocProjectFilter :=
-      inAnyProject -- inProjects(root, thisProjectRef.value, cfg.js, decoder.jvm, decoder.js, psi.js, psiNpm),
+      inAnyProject -- inProjects(root, thisProjectRef.value, cfg.js, decoder.js, psi.js, psiNpm),
     // sbt-unidoc concatenates the modules' separately resolved classpaths, so snakeyaml-engine 3.0.1 (pulled by
     // typesafe-config-yaml into hocon) shadows 3.2 (yaml). Use this project's own classpath, resolved as a whole.
     ScalaUnidoc / unidoc / fullClasspath := (Compile / fullClasspath).value,
