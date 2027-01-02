@@ -116,6 +116,17 @@ class SemiautoTest extends AnyFlatSpec with Matchers {
     "def any[A] = deriveDecoder[A]" shouldNot compile
   }
 
+  it should "ask for the decoder of a field's own type, a literal one not taken for the type it widens to" in {
+    implicit val one: Decoder[1] = Decoder[Int].emap(n => if (n == 1) Right(1: 1) else Left("is not 1"))
+    val decoder = deriveDecoder[Version]
+    decoder(map("version" -> "1")) shouldBe Right(Version(1))
+    message(decoder(map("version" -> "2"))) should include("is not 1")
+  }
+
+  it should "not compile where a field of a literal type has a decoder of the type it widens to alone" in {
+    "deriveDecoder[Version]" shouldNot compile
+  }
+
   it should "not compile where a field has no decoder, nothing being derived for it unasked" in {
     "deriveDecoder[Holder]" shouldNot compile
     "implicit val plain: Decoder[Plain] = Decoder[Int].map(new Plain(_)); deriveDecoder[Holder]" should compile
@@ -151,6 +162,8 @@ object SemiautoTest {
   final case class Box[A](value: A, more: List[A] = Nil)
 
   final case class Empty()
+
+  final case class Version(version: 1)
 
   final case class Names(`max-size`: Int, `type`: String)
 

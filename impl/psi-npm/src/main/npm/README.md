@@ -58,5 +58,6 @@ A handler fails by throwing `HandlerError(message, hint)`, reported where it was
 out of the load. A directive gives a value — strings, numbers, booleans, `null`, arrays, objects, nodes, or
 `tagged(tag, value)` or `secret(value)`, its every scalar a secret — a source parsed by `context.parse(name, text)`, or
 `undefined` for nothing at all. What a directive gives is a secret anyway when an argument held one. An object
-written `{ value: "…" }` by hand is a map, its scalars in the clear: a secret is what `secret` made. A handler may be an
-object of a class, its methods and fields inherited too.
+written `{ value: "…" }` by hand is a map, its scalars in the clear: a secret is what `secret` made. What `tagged` and
+`secret` make is frozen. A node a transformer gives may hold no more nodes than `nodeLimit`. A handler may be an object
+of a class, its methods and fields inherited too.

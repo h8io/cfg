@@ -202,7 +202,8 @@ export interface Options {
   environment?: Record<string, string>;
   /** How deep the tree loaded may go; 128 by default. */
   depthLimit?: number;
-  /** How many nodes substitutions and directives may add; 1 000 000 by default. */
+  /** How many nodes substitutions and directives may add, and one value a transformer gives may hold; 1 000 000 by
+   * default. */
   nodeLimit?: number;
   /** How many characters concatenations may build; 10 000 000 by default. */
   characterLimit?: number;

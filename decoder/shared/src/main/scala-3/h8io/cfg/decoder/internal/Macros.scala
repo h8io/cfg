@@ -39,7 +39,7 @@ object Macros {
     val params = symbol.primaryConstructor.paramSymss.filterNot(_.exists(_.isType)).flatten
     val fields =
       symbol.caseFields.zip(params).zipWithIndex.map { case ((field, param), i) =>
-        tpe.memberType(field).widen.asType match {
+        tpe.memberType(field).asType match {
           case '[t] =>
             Expr.summon[Decoder[t]] match {
               case Some(decoder) =>

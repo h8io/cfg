@@ -671,30 +671,32 @@ private[psi] final class Parser(lexer: Lexer, base: Int, limit: Int) {
   private def indented(newline: Token, tag: Option[cfg.Tag]): Content = {
     val threshold = deeper
     val mark = lexer.mark()
-    @tailrec def first(): Token = {
+    // the first token of the block, and where its line starts: at the doc comment that starts it, if one does
+    @tailrec def first(comment: Option[SourceLocation]): (Token, SourceLocation) = {
       val token = lexer.next(KeyMode)
       token.kind match {
-        case Newline | DocComment(_) => first()
-        case _ => token
+        case Newline => first(None)
+        case DocComment(_) => first(comment.orElse(Some(token.location)))
+        case _ => (token, comment.getOrElse(token.location))
       }
     }
-    val after = first()
+    val (after, start) = first(None)
     // a fatal error ahead ends the source, and is all that is reported
     if (after.kind == End && lexer.halted) fail(after, NothingIndented(newline.location))
     rewind(mark)
     after.kind match {
       case End => fail(newline, NothingIndented(newline.location))
       case RightBrace | RightBracket | RightParen if closes(after) => fail(newline, NothingIndented(newline.location))
-      case _ if after.location.column <= threshold => fail(newline, NothingIndented(newline.location))
-      case _ => new Content(after.location, tag, after.location.column)
+      case _ if start.column <= threshold => fail(newline, NothingIndented(newline.location))
+      case _ => new Content(start, tag, start.column)
     }
   }
 
-  /** A block opened by indentation, its first token at `at`, the lines of its block starting at its column: a map, a
-    * sequence of `- ` elements, or one value, which takes `tag` too. A line with no `- ` is a field's place: a
-    * substitution or a call alone there injects when marked with a `*`, and two or more lines of values make a map when
-    * any is a substitution or a call. The first item on its line goes below to a block deeper than `first`, as it would
-    * after a `- `.
+  /** A block opened by indentation, its first token, or the doc comment before it on its line, at `at`, the lines of
+    * its block starting at its column: a map, a sequence of `- ` elements, or one value, which takes `tag` too. A line
+    * with no `- ` is a field's place: a substitution or a call alone there injects when marked with a `*`, and two or
+    * more lines of values make a map when any is a substitution or a call. The first item on its line goes below to a
+    * block deeper than `first`, as it would after a `- `.
     */
   private final class Content(at: SourceLocation, tag: Option[cfg.Tag], first: Int) extends Item {
     // the state of the block is kept in fields, not in locals: a value nested in a value recurses through `apply` and

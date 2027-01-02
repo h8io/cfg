@@ -62,7 +62,8 @@ private[npm] object Handlers {
   /** A link of a formatter, taking a node or a string, `from`, a node unless said, and giving a node or a string, `to`,
     * a string unless said: the two types JavaScript can name.
     */
-  final class TransformerJS(handler: js.Dictionary[Any], what: String, limit: Int) extends Transformer[Any, Any] {
+  final class TransformerJS(handler: js.Dictionary[Any], what: String, limit: Int, nodeLimit: Int)
+      extends Transformer[Any, Any] {
     private val takesNode = kind(handler, "from", what, node = true)
     private val givesNode = kind(handler, "to", what, node = false)
 
@@ -84,8 +85,12 @@ private[npm] object Handlers {
                   // a node of the tree given back goes on as it is, at its own position
                   case node: NodeJS => Right(node.underlying)
                   case _ =>
-                    try Right(wrap(Id.Root, Values.fromJS(gave, limit)))
-                    catch {
+                    try {
+                      val tree = Values.fromJS(gave, limit)
+                      if (Values.fits(tree, nodeLimit)) Right(wrap(Id.Root, tree))
+                      else Left(HandlerFailure(
+                        "what it gives is larger than the node limit, " + nodeLimit.toString, None))
+                    } catch {
                       case e: Values.TooDeep =>
                         Left(HandlerFailure("what it gives is deeper than the depth limit, " + e.limit.toString, None))
                     }
@@ -108,8 +113,8 @@ private[npm] object Handlers {
     new DirectiveJS(checked(handler, what), what, limit)
   }
 
-  def transformer(name: String, handler: Any, limit: Int): Transformer[Any, Any] = {
+  def transformer(name: String, handler: Any, limit: Int, nodeLimit: Int): Transformer[Any, Any] = {
     val what = "transformer '" + name + "'"
-    new TransformerJS(checked(handler, what), what, limit)
+    new TransformerJS(checked(handler, what), what, limit, nodeLimit)
   }
 }
